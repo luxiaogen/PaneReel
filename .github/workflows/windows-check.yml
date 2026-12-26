@@ -1,0 +1,38 @@
+name: Offline Windows x64 tests
+on:
+  push:
+    branches: [test/defi-step2-windows]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify offline artifacts
+        shell: pwsh
+        run: |
+          if ((Get-FileHash tests.zip -Algorithm SHA256).Hash -ne (Get-Content checksums.txt -First 1)) {
+            throw "Test archive hash mismatch"
+          }
+          Get-Content checksums.txt
+          Expand-Archive tests.zip -DestinationPath tests
+          Get-ChildItem tests -Filter *.exe | Get-FileHash
+      - name: Run pin, scratchpad and seam tests
+        shell: pwsh
+        run: |
+          .\tests\lib-tests.exe --test-threads=1 "engine::pins::" "engine::scratchpad::" "engine::tests::edge_" "unpin_takes_pending" "drift_mod_choices"
+          if ($LASTEXITCODE -ne 0) { throw "Targeted tests failed" }
+      - name: Run full Rust test suite
+        if: always()
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($suite in 'lib', 'main', 'ctl', 'settings') {
+            & ".\tests\$suite-tests.exe" --test-threads=1
+            if ($LASTEXITCODE -ne 0) { $failed += $suite }
+          }
+          if ($failed.Count) { throw "Failed suites $failed" }
