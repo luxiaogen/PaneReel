@@ -42,9 +42,9 @@ jobs:
         shell: powershell
         timeout-minutes: 3
         run: |
-          if ((Get-FileHash Drift-v0.5-step2-Windows-x64.zip -Algorithm SHA256).Hash -ne (Get-Content checksums.txt)[2]) {
+          if ((Get-FileHash Drift-v0.5-step3-Windows-x64.zip -Algorithm SHA256).Hash -ne (Get-Content checksums.txt)[2]) {
             throw "App archive hash mismatch"
           }
-          Expand-Archive Drift-v0.5-step2-Windows-x64.zip -DestinationPath .
-          Set-Location Drift-v0.5-step2-Windows-x64
+          Expand-Archive Drift-v0.5-step3-Windows-x64.zip -DestinationPath .
+          Set-Location Drift-v0.5-step3-Windows-x64
           ..\smoke.ps1
