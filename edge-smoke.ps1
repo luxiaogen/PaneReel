@@ -4,6 +4,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class EdgeProbe {
+    [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
     public struct Bounds { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
@@ -36,13 +37,28 @@ function Test-Pin($win) {
     $win -and !$win.is_floating -and !$win.is_minimized -and $null -eq $win.layout.pos_in_scrolling_layout -and
         [Probe]::IsWindowVisible($win.id) -and ![EdgeProbe]::IsIconic($win.id)
 }
+function Write-Trace($label) {
+    $w = Get-Tile $wide
+    $r = [EdgeProbe]::Frame($wide)
+    Write-Host "EDGE $label iconic=$([EdgeProbe]::IsIconic($wide)) count=$(Get-Count) x=$($w.layout.tile_pos_in_workspace_view[0]) w=$($w.layout.tile_size[0]) native=$($r.Left),$($r.Top),$($r.Right),$($r.Bottom) focus=$([Probe]::GetForegroundWindow())"
+}
+function Assert-Restored {
+    $w = Get-Tile $wide
+    $r = [EdgeProbe]::Frame($wide)
+    $neighbor = [EdgeProbe]::Frame($id)
+    if ($w.is_floating -or $w.is_minimized -or $w.layout.pos_in_scrolling_layout[0] -ne 1 -or
+        $w.layout.tile_pos_in_workspace_view[0] -lt $stripStart -or
+        $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] -gt $screen.Width -or
+        !(Test-Fit) -or $r.Right -gt $neighbor.Left) { throw 'Restored tile overlaps or lost its strip position' }
+}
 function Move-ToEdge {
     Focus-Tile $id
     Wait-For 'partially exposed large window minimized by Drift' { [EdgeProbe]::IsIconic($wide) }
     Start-Sleep -Milliseconds 500
     $w = Get-Tile $wide
     $p = [EdgeProbe]::Frame($other)
-    $exposed = $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] - $p.Right
+    $exposed = $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] - $stripStart
+    Write-Trace 'at edge'
     Write-Host "SMOKE edge width=$exposed min=$minimum minimized=$(Get-Count) pinRight=$($p.Right)"
     if (!$w.layout.pos_in_scrolling_layout -or $w.is_minimized -or $exposed -le 0 -or $exposed -ge $minimum -or
         ![EdgeProbe]::IsIconic($wide) -or !(Test-Pin (Get-Tile $other)) -or $p.Left -lt $screen.Left -or $p.Right -gt $screen.Right) {
@@ -50,6 +66,7 @@ function Move-ToEdge {
     }
 }
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+if ([EdgeProbe]::GetDpiForSystem() -ne 96 -or $screen.Left -ne 0) { throw 'Expected the cloud runner primary display at 100% scale' }
 $fixed = [int]($screen.Width * 0.23)
 $minimum = [int]($screen.Width * 0.40)
 $large = $null
@@ -80,10 +97,14 @@ try {
         $pin = Get-Tile $other
         $a = [EdgeProbe]::Frame($id)
         $b = [EdgeProbe]::Frame($other)
-        (Test-Pin $pin) -and $tile.layout.pos_in_scrolling_layout[0] -eq 1 -and
+        [Probe]::IsWindowVisible($id) -and ![EdgeProbe]::IsIconic($id) -and $a.Right -le $screen.Right -and
+            $a.Top -ge $screen.Top -and $a.Bottom -le $screen.Bottom -and
+            [Math]::Abs(($a.Right - $a.Left) - $tile.layout.window_size[0]) -le 2 -and
+            (Test-Pin $pin) -and $tile.layout.pos_in_scrolling_layout[0] -eq 1 -and
             $tile.layout.tile_size[0] -eq $width -and $pin.layout.tile_size[0] -eq $width -and
             $a.Left -ge $b.Right -and [Math]::Abs(($a.Right - $a.Left) - ($b.Right - $b.Left)) -le 2
     }
+    $stripStart = (Get-Tile $id).layout.tile_pos_in_workspace_view[0]
     Write-Host "SMOKE inherited tile width=$width"
     $large = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',"$PSScriptRoot\wide-form.ps1",$minimum -NoNewWindow -PassThru
     Wait-For 'minimum-size form opened' { [Probe]::FindWindow([IntPtr]::Zero,'Drift wide fixture') -ne [IntPtr]::Zero }
@@ -95,14 +116,22 @@ try {
     Invoke-Control action set-column-width '69%' --id $id
     Focus-Tile $wide
     Wait-For 'large window initially fits' { Test-Fit }
+    Start-Sleep -Milliseconds 700
+    Write-Trace 'initial'
     $initial = Get-Count
     Move-ToEdge
     $once = Get-Count
     if ($once -ne $initial + 1) { throw 'Expected exactly one minimize on approach' }
     # Pan the camera only. Never activate or restore the minimized tile ourselves.
-    for ($i=0; $i -lt [Math]::Ceiling($screen.Width/200); $i++) { Invoke-Control action scroll-left }
+    for ($i=0; $i -lt [Math]::Ceiling($screen.Width/200); $i++) {
+        Invoke-Control action scroll-left
+        Start-Sleep -Milliseconds 180
+        Write-Trace "scroll $i"
+    }
     Wait-For 'scroll alone restored large window inside viewport' { Test-Fit }
     Start-Sleep -Milliseconds 600
+    Assert-Restored
+    if ([Probe]::GetForegroundWindow().ToInt64() -ne $id) { throw 'Auto restore stole focus' }
     if ((Get-Count) -ne $once -or !(Test-Fit)) { throw 'Unstable automatic restore' }
     Move-ToEdge
     $twice = Get-Count
@@ -110,6 +139,8 @@ try {
     if (![EdgeProbe]::ShowWindowAsync($wide, 9)) { throw 'External SW_RESTORE failed' }
     Wait-For 'external restore brought large window into view' { Test-Fit }
     Start-Sleep -Seconds 3
+    Write-Trace 'external restore'
+    Assert-Restored
     if ((Get-Count) -ne $twice -or !(Test-Fit)) { throw 'Manual restore loop or overlap' }
     Write-Host "SMOKE OK no repeat minimize after SW_RESTORE count=$twice"
     Stop-DriftTest
