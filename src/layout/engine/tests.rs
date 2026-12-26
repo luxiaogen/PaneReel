@@ -7545,6 +7545,87 @@ fn test_is_over_gap() {
 // windows left behind, narrow columns)
 // -----------------------------------------------------------------------
 
+// Actions 51939652930: a 244 px pin leaves 756 px for a 549 + 8 + 519 px strip.
+fn wide_edge_strip() -> (TilingEngine, OutputId, WindowId, WindowId) {
+    let mut engine = TilingEngine::new(LayoutConfig {
+        outer_gaps: (8, 8, 8, 8),
+        column_gap: 8,
+        ..Default::default()
+    });
+    let output = OutputId::from_name("wide");
+    let area = Rect::new(0, 0, 1024, 720);
+    engine.register_monitor(output, area, area);
+    let [wide, neighbor, pin] = [100, 101, 102].map(WindowId::new);
+    for id in [wide, neighbor, pin] {
+        engine
+            .tiled_windows
+            .insert(id, make_window(id.as_isize(), 0, 0));
+    }
+    let m = engine.monitors.get_mut(&output).unwrap();
+    let mut left = crate::layout::workspace::Workspace::new();
+    left.add_window_to_new_column_with_width(pin, Some(244));
+    m.pins[0] = Some(left);
+    m.add_window_with_width(wide, Some(549));
+    m.add_window_with_width(neighbor, Some(519));
+    m.set_focus(neighbor);
+    engine.reveal_focused_column(output);
+    assert_eq!(strip_scroll(&engine), 320);
+    (engine, output, wide, pin)
+}
+
+#[test]
+fn edge_auto_restore_bounds_refresh_keeps_pan_and_pin_focus() {
+    let (mut engine, output, wide, pin) = wide_edge_strip();
+    let backend = BackendHandle::default_for_test();
+    engine.monitors.get_mut(&output).unwrap().set_focus(pin);
+    // First 200 px pan exposes 429 px. Windows reports the new minimum before END.
+    scroll_strip_to(&mut engine, 120);
+    engine.edge_states.insert(wide, EdgeState::Restoring);
+    let now = std::time::Instant::now();
+    engine
+        .native_bounds_cache
+        .insert(wide, native_bounds::NativeBoundsCache::new(1, None, now));
+    let sample = crate::backend::NativeBoundsSample {
+        context: Default::default(),
+        bounds: crate::backend::NativeBounds {
+            min_width: 410,
+            ..Default::default()
+        },
+    };
+    let query = engine
+        .native_bounds_query(wide, sample.context, now)
+        .unwrap();
+    engine.finish_native_bounds_query(query, Some(sample), now, &backend);
+    assert_eq!(engine.native_limits(wide).min_width, 410);
+    assert_eq!(strip_scroll(&engine), 120);
+    assert!(engine.handle_edge_restore(wide, &backend));
+    engine.scroll(ScrollDirection::Left, &backend);
+    assert_eq!(strip_scroll(&engine), 0);
+    assert_eq!(focus_window_of(&engine), Some(pin));
+    assert!(!engine.edge_auto(wide));
+}
+
+#[test]
+fn edge_external_restore_supersedes_pending_neighbor_scroll() {
+    let (mut engine, output, wide, _) = wide_edge_strip();
+    let backend = BackendHandle::default_for_test();
+    engine.configure_motion(&crate::config::AnimationsConfig {
+        enabled: true,
+        legacy_easing: true,
+        duration: 100,
+        ..Default::default()
+    });
+    // Before the first frame the restored column still fits, so reveal is a no-op.
+    scroll_strip_to(&mut engine, 0);
+    engine.queue_view(output, 0, 320);
+    engine.edge_states.insert(wide, EdgeState::Auto);
+    assert!(engine.handle_edge_restore(wide, &backend));
+    engine.tick_animations(200);
+    assert_eq!(strip_scroll(&engine), 0);
+    assert_eq!(focus_window_of(&engine), Some(wide));
+    assert!(!engine.edge_auto(wide));
+}
+
 #[test]
 fn shared_edges_handle_negative_origins_vertical_stacks_and_minimums() {
     let view = Rect::new(-1280, -100, 1280, 900);

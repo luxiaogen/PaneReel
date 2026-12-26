@@ -212,6 +212,12 @@ impl TilingEngine {
         } else {
             // END without a Drift restore request is a taskbar selection.
             self.edge_states.insert(id, EdgeState::Manual);
+            // If the tile already fits this frame, reveal won't retarget an
+            // old scroll. Don't let its next frame undo the user's selection.
+            if let Some((output, _, _)) = self.locate_window(id) {
+                self.animation
+                    .cancel(&crate::layout::AnimationTarget::ScrollX(output));
+            }
             self.focus_action_window(id, backend);
         }
         true

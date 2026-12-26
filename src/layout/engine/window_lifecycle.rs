@@ -1265,7 +1265,12 @@ impl TilingEngine {
                 self.place_float(query.window_id, rect, backend);
             }
         } else if let Some((output, _, _)) = self.locate_window(query.window_id) {
-            self.reveal_focused_column(output);
+            // A minimize/restore can change native tracking limits. Reflow the
+            // strip, but don't undo the pan by revealing the previous column
+            // (including the remembered one when focus is on a pin).
+            if !self.edge_auto(query.window_id) {
+                self.reveal_focused_column(output);
+            }
             self.apply_layout_for_monitor(output, backend);
         }
     }
