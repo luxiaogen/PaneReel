@@ -1407,10 +1407,9 @@ impl TilingEngine {
     pub fn unregister_monitor(&mut self, output_id: &OutputId) {
         info!("Unregistering monitor {}", output_id);
         // MonitorSet.remove() already clears focused if this was the focused id.
-        let Some(mut gone) = self.monitors.remove(output_id) else {
+        let Some(gone) = self.monitors.remove(output_id) else {
             return;
         };
-        gone.release_pins();
         if self.monitors.focused_id().is_none() {
             // Re-focus the next available monitor (first in insertion order).
             let next_id = self.monitors.keys().next().copied();
@@ -1527,9 +1526,11 @@ impl TilingEngine {
     /// workspace, in its original order.
     fn move_workspaces_to(&mut self, kept: &mut UnpluggedMonitor, host: OutputId) {
         let gone = kept.monitor.output_id;
-        let Some(host_work) = self.monitors.get(&host).map(|m| m.work_area) else {
+        let Some(target) = self.monitors.get_mut(&host) else {
             return;
         };
+        let host_work = target.work_area;
+        let inherited_pin = kept.monitor.migrate_pins_to(target);
         kept.host = Some(host);
         for from in kept.monitor.workspace_ids() {
             let floats: Vec<(WindowId, Rect)> = self
@@ -1607,6 +1608,10 @@ impl TilingEngine {
             m.workspace = active;
         }
         self.maintain_empty_workspace(host);
+        if inherited_pin {
+            self.refresh_maximized_widths(host);
+            self.reveal_focused_column(host);
+        }
     }
 
     /// The monitor `output` is plugged in again: the windows of its workspaces that are still
@@ -1769,8 +1774,16 @@ impl TilingEngine {
                     .map(|tile| (tile.window_id, 0))
             })
         };
-        old.focus_window = focus.map(|(window, _)| window);
-        old.focus_column = focus.map(|(_, column)| column);
+        if !old
+            .focus_window
+            .is_some_and(|id| old.pin_index(id).is_some())
+        {
+            old.focus_window = focus
+                .map(|(window, _)| window)
+                .or_else(|| old.pin_focus(0))
+                .or_else(|| old.pin_focus(1));
+            old.focus_column = focus.map(|(_, column)| column);
+        }
         self.monitors.insert(output, old);
         self.maintain_empty_workspace(output);
         if let Some(host) = host {
@@ -1929,6 +1942,15 @@ impl TilingEngine {
                 .map(|(output, workspace, _)| (output, Some(workspace)))
                 .unwrap_or_else(|| (self.get_target_output(&window), None)),
         };
+        // Quit restores the original HWND location. A surviving scratchpad window
+        // may have last floated on another display, even if admitted after startup.
+        let saved = scratchpad::Member::read(window_id);
+        if saved.is_some() {
+            // Remembered user placement supersedes one-time sizing rules. Applying
+            // either here would retile the member and erase its scratchpad marker.
+            rules.open_fullscreen = None;
+            rules.open_maximized_to_edges = None;
+        }
         let dialog_owner = auto_float
             .then(|| WindowId::new(root_owner_of(hwnd)))
             .filter(|id| id.as_isize() != hwnd);
@@ -1937,7 +1959,17 @@ impl TilingEngine {
             && rules.open_on_workspace.is_none()
             && rules.open_in_workspace.is_none()
         {
-            if let Some((output, workspace)) = dialog_owner.and_then(|id| {
+            if let Some(output) = saved.and_then(|member| {
+                self.monitors.iter().find_map(|(id, monitor)| {
+                    monitor
+                        .bounds
+                        .contains_point(member.rect.center())
+                        .then_some(*id)
+                })
+            }) {
+                rule_output = output;
+                rule_workspace = None;
+            } else if let Some((output, workspace)) = dialog_owner.and_then(|id| {
                 self.float_location(id)
                     .or_else(|| self.locate_window(id).map(|(o, w, _)| (o, w)))
             }) {
@@ -1951,7 +1983,7 @@ impl TilingEngine {
         crate::input::rule_scroll::update(window_id, rules.policy.scroll_factor);
         self.remember_open_rules(window_id, rule_output, rule_workspace, &window, &rules);
 
-        if rules.float {
+        if rules.float || saved.is_some() {
             // A floating window belongs to a workspace like any other: the active one
             // of the monitor it opens on, unless the rules name another.
             let output_id = rule_output;
@@ -1975,7 +2007,10 @@ impl TilingEngine {
                 }
             }
             self.register_float(window_id, output_id, workspace, rect);
-            if !at_startup {
+            if let Some(member) = saved {
+                self.scratchpad.insert(window_id, member.state);
+                self.place_float(window_id, member.rect, backend);
+            } else if !at_startup {
                 // Centred, at the size the rules ask for: the window goes there.
                 let _ = backend.set_window_position(
                     hwnd,
@@ -2265,7 +2300,7 @@ impl TilingEngine {
         self.edge_minimums.remove(&window_id);
         let minimized = self.minimized.remove(&window_id);
         self.floating_windows.remove(&window_id);
-        self.scratchpad.remove(&window_id);
+        self.detach_scratchpad(window_id);
         self.float_homes.remove(&window_id);
         self.float_memory.remove(&window_id);
         self.window_sizing.remove(&window_id);
@@ -5693,7 +5728,7 @@ impl TilingEngine {
         if let Some(rect) = self.float_action_rect(window_id, backend) {
             self.float_memory.insert(window_id, rect);
         }
-        self.scratchpad.remove(&window_id);
+        self.detach_scratchpad(window_id);
         self.float_homes.remove(&window_id);
         self.floating_windows.remove(&window_id);
         if let Some(ws) = self
@@ -9094,6 +9129,7 @@ impl TilingEngine {
     /// of windows frozen in the wiri tile positions.
     pub fn restore_all(&mut self, backend: &BackendHandle) {
         self.cancel_composited_transitions(backend);
+        self.remember_scratchpad();
         self.native_clips.restore_all();
         self.recent_reset();
         use windows::Win32::Foundation::HWND;
@@ -9672,7 +9708,7 @@ mod tests {
         engine
     }
 
-    fn make_window(hwnd: isize, x: i32, y: i32) -> WindowInfo {
+    pub(super) fn make_window(hwnd: isize, x: i32, y: i32) -> WindowInfo {
         WindowInfo {
             hwnd,
             title: format!("Window {}", hwnd),

@@ -185,6 +185,13 @@ impl AnimationManager {
         self.animations.get(target).map(|a| a.current())
     }
 
+    // An unpin rebases the strip. Resolve against the destination of any pending scroll.
+    pub(crate) fn take_scroll_target(&mut self, output: OutputId) -> Option<i32> {
+        self.animations
+            .remove(&AnimationTarget::ScrollX(output))
+            .map(|a| a.end.round() as i32)
+    }
+
     /// Rebase one coordinate space while retaining its timeline and momentum.
     pub(crate) fn translate(&mut self, target: &AnimationTarget, delta: f64) {
         if let Some(animation) = self.animations.get_mut(target) {
@@ -338,6 +345,19 @@ mod tests {
 
         // Animation should be done after 200ms total
         assert!(!mgr.has_active());
+    }
+
+    #[test]
+    fn unpin_takes_pending_scroll_destination_on_its_output_only() {
+        let a = OutputId::from_name("a");
+        let b = OutputId::from_name("b");
+        let mut mgr = AnimationManager::new(true, 200, Easing::Linear);
+        mgr.animate(AnimationTarget::ScrollX(a), 0.0, 900.0);
+        mgr.animate(AnimationTarget::ScrollX(b), 0.0, 400.0);
+        mgr.tick(25);
+        assert_eq!(mgr.take_scroll_target(a), Some(900));
+        assert_eq!(mgr.take_scroll_target(a), None);
+        assert!(mgr.get_value(&AnimationTarget::ScrollX(b)).is_some());
     }
 
     #[test]

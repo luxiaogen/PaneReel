@@ -24,10 +24,37 @@ impl Monitor {
         strip.columns.insert(index, column);
     }
 
-    fn toggle_pin(&mut self, window: WindowId, edge: usize) {
+    // Use the logical strip, not cached HWNDs (which may be clipped or parked).
+    fn visible_strip_columns(
+        &self,
+        default_width: i32,
+        gap: i32,
+        view: i32,
+    ) -> Option<(usize, usize)> {
+        let ws = self.workspace()?;
+        if ws.layout_mode != WorkspaceLayout::Scrolling {
+            return None; // BStack and Spiral show all columns.
+        }
+        let mut left = -ws.scroll_offset.x;
+        let mut full = None;
+        let mut partial = None;
+        for (i, column) in ws.columns.iter().enumerate() {
+            let right = left + column.resolved_width(default_width);
+            if left >= 0 && right <= view {
+                full.get_or_insert((i, i)).1 = i;
+            } else if right > 0 && left < view {
+                partial.get_or_insert((i, i)).1 = i;
+            }
+            left = right + gap;
+        }
+        full.or(partial)
+    }
+
+    fn toggle_pin(&mut self, window: WindowId, edge: usize, visible: Option<(usize, usize)>) {
         if let Some(current) = self.pin_index(window) {
             if current == edge {
-                self.return_pin(edge, None);
+                let at = visible.map(|(first, last)| if edge == 0 { first } else { last + 1 });
+                self.return_pin(edge, at);
             } else {
                 self.pins.swap(current, edge);
             }
@@ -70,17 +97,32 @@ impl Monitor {
         true
     }
 
-    /// Hotplug migrates whole workspaces. Return pins before taking its snapshot.
-    pub(super) fn release_pins(&mut self) {
-        if self.pins.iter().all(Option::is_none) {
-            return;
-        }
+    /// The host owns free edges. A conflicting column travels with its old workspace.
+    pub(super) fn migrate_pins_to(&mut self, host: &mut Monitor) -> bool {
+        let mut inherited = false;
         for edge in 0..2 {
-            self.return_pin(edge, None);
+            if self.pins[edge]
+                .as_ref()
+                .map_or(true, |pin| pin.columns.is_empty())
+            {
+                continue;
+            }
+            if host.pins[edge]
+                .as_ref()
+                .map_or(true, |pin| pin.columns.is_empty())
+            {
+                host.pins[edge] = self.pins[edge].take();
+                inherited = true;
+            } else {
+                self.return_pin(edge, None);
+            }
         }
-        if let Some(window) = self.focus_window {
-            self.set_focus(window);
+        if inherited && host.focus_window.is_none() {
+            if let Some(id) = host.pin_focus(0).or_else(|| host.pin_focus(1)) {
+                host.set_focus(id);
+            }
         }
+        inherited
     }
 }
 
@@ -117,8 +159,40 @@ impl TilingEngine {
                 self.leave_sizing_states(window, false, backend);
             }
         }
-        let monitor = self.monitors.get_mut(&output).unwrap();
-        monitor.toggle_pin(target.window, usize::from(right));
+        let edge = usize::from(right);
+        let visible = if self.monitors.get(&output).unwrap().pin_index(target.window) == Some(edge)
+        {
+            self.refresh_strip_widths(output);
+            let cfg = self.active_workspace_config(output).clone();
+            let monitor = self.monitors.get_mut(&output).unwrap();
+            if let Some(x) = self.animation.take_scroll_target(output) {
+                monitor.workspace_mut().unwrap().scroll_offset.x = x;
+            }
+            let view = Self::view_width_for_monitor(monitor, &cfg);
+            let width = Self::workspace_default_width(monitor.workspace().unwrap(), view, &cfg);
+            monitor.visible_strip_columns(width, cfg.column_gap, view)
+        } else {
+            None
+        };
+        self.monitors
+            .get_mut(&output)
+            .unwrap()
+            .toggle_pin(target.window, edge, visible);
+        // Pin changes resize the strip, including columns whose width is
+        // temporarily overridden by maximization. Reveal against the new widths.
+        self.refresh_maximized_widths(output);
+        if let Some((first, _)) = visible {
+            // The old first visible slot anchors the expanded strip, including a
+            // left insertion at that slot. Re-resolve proportional widths first.
+            self.refresh_strip_widths(output);
+            let cfg = self.active_workspace_config(output).clone();
+            let monitor = self.monitors.get_mut(&output).unwrap();
+            let view = Self::view_width_for_monitor(monitor, &cfg);
+            let ws = monitor.workspace_mut().unwrap();
+            let width = Self::workspace_default_width(ws, view, &cfg);
+            ws.scroll_offset.x = ws.column_x_and_width(first, width, cfg.column_gap).0;
+            ws.fit_scroll(width, cfg.column_gap, view);
+        }
         self.maintain_empty_workspace(output);
         self.reveal_focused_column(output);
         self.apply_layout_for_monitor(output, backend);
@@ -213,16 +287,16 @@ mod tests {
     fn swaps_edges_and_replaces_an_occupied_pin_without_losing_tiles() {
         let mut m = monitor();
         let [a, b, c] = [1, 2, 3].map(WindowId::new);
-        m.toggle_pin(a, 0);
-        m.toggle_pin(b, 1);
-        m.toggle_pin(a, 1);
+        m.toggle_pin(a, 0, None);
+        m.toggle_pin(b, 1, None);
+        m.toggle_pin(a, 1, None);
         assert_eq!(m.pin_index(b), Some(0));
         assert_eq!(m.pin_index(a), Some(1));
-        m.toggle_pin(c, 1);
+        m.toggle_pin(c, 1, None);
         assert_eq!(m.pin_index(c), Some(1));
         assert_eq!(m.workspace().unwrap().find_window_column(a), Some(0));
-        m.toggle_pin(c, 1);
-        m.toggle_pin(b, 0);
+        m.toggle_pin(c, 1, None);
+        m.toggle_pin(b, 0, None);
         assert_eq!(m.workspace().unwrap().columns.len(), 3);
         assert_eq!(m.focus_window, Some(b));
         assert_eq!(m.focus_column, Some(0));
@@ -233,11 +307,11 @@ mod tests {
         let mut m = monitor();
         let [a, b] = [1, 2].map(WindowId::new);
         assert!(m.workspace_mut().unwrap().edit_stack(a, Some(true)));
-        m.toggle_pin(a, 0);
+        m.toggle_pin(a, 0, None);
         m.switch_workspace(1);
         assert_eq!(m.pin_index(b), Some(0));
         assert_eq!(m.focus_window, Some(a));
-        m.toggle_pin(a, 0);
+        m.toggle_pin(a, 0, None);
         assert_eq!(m.workspace().unwrap().columns[0].tiles.len(), 2);
         assert_eq!(m.workspace().unwrap().columns[0].width, Some(900));
         assert!(m.workspaces[&0].find_window_column(b).is_none());
@@ -249,7 +323,7 @@ mod tests {
             let mut m = monitor();
             let [a, b, c] = [1, 2, 3].map(WindowId::new);
             assert!(m.edit_stack(a, Some(true)));
-            m.toggle_pin(a, edge);
+            m.toggle_pin(a, edge, None);
             for right in [false, true] {
                 assert!(!m.edit_stack(a, Some(right)));
                 assert!(!m.edit_stack(c, Some(right)));
@@ -264,14 +338,20 @@ mod tests {
     }
 
     #[test]
-    fn disconnect_releases_both_pins_once_into_the_current_workspace() {
+    fn unplug_two_occupied_edges_release_each_pin_once() {
         let mut m = monitor();
         let [a, b] = [1, 2].map(WindowId::new);
-        m.toggle_pin(a, 0);
-        m.toggle_pin(b, 1);
+        m.toggle_pin(a, 0, None);
+        m.toggle_pin(b, 1, None);
         m.switch_workspace(1);
-        m.release_pins();
-        m.release_pins();
+        let mut host = monitor();
+        for edge in 0..2 {
+            let id = WindowId::new(10 + edge as isize);
+            host.add_window_with_width(id, Some(400));
+            host.toggle_pin(id, edge, None);
+        }
+        m.migrate_pins_to(&mut host);
+        m.migrate_pins_to(&mut host);
         assert!(m.pins.iter().all(Option::is_none));
         let ws = m.workspace().unwrap();
         assert_eq!(ws.columns.len(), 2);
@@ -281,11 +361,115 @@ mod tests {
     }
 
     #[test]
+    fn unpin_prefers_fully_visible_columns_on_either_edge() {
+        for edge in 0..2 {
+            let mut m = monitor();
+            for i in 4..=6 {
+                m.add_window_with_width(WindowId::new(i), Some(900));
+            }
+            let pin = WindowId::new(6);
+            m.toggle_pin(pin, edge, None);
+            // 910..1810 and 1820..2720 are full; the adjacent columns peek in.
+            m.workspace_mut().unwrap().scroll_offset.x = 850;
+            let visible = m.visible_strip_columns(900, 10, 1950);
+            assert_eq!(visible, Some((1, 2)));
+            m.toggle_pin(pin, edge, visible);
+            assert_eq!(m.focus_column, Some([1, 3][edge]));
+            assert_eq!(
+                m.workspace().unwrap().find_window_column(pin),
+                m.focus_column
+            );
+        }
+    }
+
+    #[test]
+    fn unpin_in_non_scrolling_layouts_keeps_the_outer_edge() {
+        for mode in [WorkspaceLayout::BStack, WorkspaceLayout::Spiral] {
+            let mut m = monitor();
+            let pin = WindowId::new(4);
+            m.add_window_with_width(pin, Some(600));
+            m.toggle_pin(pin, 1, None);
+            m.workspace_mut().unwrap().layout_mode = mode;
+            let visible = m.visible_strip_columns(900, 0, 600);
+            m.toggle_pin(pin, 1, visible);
+            assert_eq!(m.focus_column, Some(3));
+        }
+    }
+
+    #[test]
+    fn unpin_uses_partial_columns_only_when_none_fit() {
+        for edge in 0..2 {
+            let mut m = monitor();
+            m.add_window_with_width(WindowId::new(4), Some(900));
+            let pin = WindowId::new(4);
+            m.toggle_pin(pin, edge, None);
+            m.workspace_mut().unwrap().scroll_offset.x = 1200;
+            let visible = m.visible_strip_columns(900, 10, 400);
+            assert_eq!(visible, Some((1, 1)));
+            m.toggle_pin(pin, edge, visible);
+            assert_eq!(m.focus_column, Some([1, 2][edge]));
+        }
+    }
+
+    #[test]
+    fn unplug_inherits_free_side_and_keeps_host_pin_on_conflict() {
+        let mut gone = monitor();
+        let [a, b, c] = [1, 2, 3].map(WindowId::new);
+        assert!(gone.edit_stack(a, Some(true)));
+        gone.toggle_pin(a, 0, None);
+        gone.toggle_pin(c, 1, None);
+        let area = Rect::new(0, 0, 1200, 800);
+        let mut host = Monitor::new(OutputId::from_name("host"), area, area);
+        let resident = WindowId::new(7);
+        host.add_window_with_width(resident, Some(320));
+        host.toggle_pin(resident, 1, None);
+        gone.migrate_pins_to(&mut host);
+        assert_eq!(host.pin_index(a), Some(0));
+        assert_eq!(host.pin_index(b), Some(0));
+        assert_eq!(host.pin_focus(0), Some(a));
+        assert_eq!(host.pin_index(resident), Some(1));
+        assert_eq!(host.focus_window, Some(resident));
+        assert_eq!(gone.workspace().unwrap().find_window_column(c), Some(0));
+        assert_eq!(gone.workspace().unwrap().columns.len(), 1);
+        assert!(gone.pins.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn unpin_empty_or_gap_only_view_falls_back_to_strip_ends() {
+        for edge in 0..2 {
+            let mut m = monitor();
+            let pin = WindowId::new(3);
+            m.toggle_pin(pin, edge, None);
+            m.workspace_mut().unwrap().scroll_offset.x = 900;
+            let gap_only = m.visible_strip_columns(900, 10, 10);
+            assert_eq!(gap_only, None);
+            m.toggle_pin(pin, edge, gap_only);
+            assert_eq!(m.focus_column, Some(edge * 2));
+        }
+    }
+
+    #[test]
+    fn unplug_reuses_an_empty_pin_slot_after_its_window_closed() {
+        let mut gone = monitor();
+        let pin = WindowId::new(1);
+        gone.toggle_pin(pin, 0, None);
+        let area = Rect::new(0, 0, 1200, 800);
+        let mut host = Monitor::new(OutputId::from_name("host"), area, area);
+        let closed = WindowId::new(9);
+        host.add_window_with_width(closed, Some(300));
+        host.toggle_pin(closed, 0, None);
+        host.remove_window(closed);
+        gone.migrate_pins_to(&mut host);
+        assert_eq!(host.pin_index(pin), Some(0));
+        assert!(gone.workspace().unwrap().find_window_column(pin).is_none());
+    }
+
+    #[test]
     fn pinning_last_column_reveals_remaining_strip() {
         let mut m = monitor();
         let output = m.output_id;
         m.workspace_mut().unwrap().scroll_offset.x = 2000;
-        m.toggle_pin(WindowId::new(3), 0);
+        m.toggle_pin(WindowId::new(3), 0, None);
         let mut engine = TilingEngine::new(LayoutConfig::default());
         engine.monitors.insert(output, m);
         engine.monitors.set_focused(output);
@@ -296,21 +480,101 @@ mod tests {
     }
 
     #[test]
-    fn unregister_migrates_both_pins_as_normal_columns() {
+    fn unpin_right_stays_visible_after_maximized_neighbor_expands() {
+        let mut cfg = LayoutConfig::default();
+        cfg.column_gap = 0;
+        cfg.outer_gaps = (0, 0, 0, 0);
+        let mut engine = TilingEngine::new(cfg);
+        engine.configure_motion(&crate::config::AnimationsConfig {
+            enabled: false,
+            ..Default::default()
+        });
+        let output = OutputId::from_name("one");
+        let area = Rect::new(0, 0, 1200, 800);
+        engine.register_monitor(output, area, area);
+        let backend = BackendHandle::default_for_test();
+        let pin = WindowId::new(2);
+        let m = engine.monitors.get_mut(&output).unwrap();
+        m.add_window_with_width(WindowId::new(1), Some(400));
+        m.add_window_with_width(pin, Some(600));
+        m.toggle_pin(pin, 1, None);
+        m.workspace_mut().unwrap().columns[0].toggle_maximized(600);
+        engine
+            .tiled_windows
+            .insert(pin, super::super::tests::make_window(pin.as_isize(), 0, 0));
+        engine.toggle_pin(true, &backend);
+        let ws = engine.monitors.get(&output).unwrap().workspace().unwrap();
+        assert_eq!(ws.find_window_column(pin), Some(1));
+        assert_eq!(ws.columns[0].width, Some(1200));
+        assert_eq!(ws.scroll_offset.x, 600);
+    }
+
+    #[test]
+    fn reconnect_last_display_keeps_focus_on_its_pin() {
+        let mut m = monitor();
+        let output = m.output_id;
+        let pin = WindowId::new(3);
+        m.toggle_pin(pin, 0, None);
+        let area = m.bounds;
+        let mut engine = TilingEngine::new(LayoutConfig::default());
+        engine.monitors.insert(output, m);
+        engine.monitors.set_focused(output);
+        engine.unregister_monitor(&output);
+        engine.register_monitor(output, area, area);
+        let m = engine.monitors.get(&output).unwrap();
+        assert_eq!(m.pin_index(pin), Some(0));
+        assert_eq!(m.focus_window, Some(pin));
+        assert_eq!(m.focus_column, None);
+    }
+
+    #[test]
+    fn inheriting_a_pin_keeps_the_host_focused_column_in_view() {
+        let mut cfg = LayoutConfig::default();
+        cfg.column_gap = 0;
+        cfg.outer_gaps = (0, 0, 0, 0);
+        let mut engine = TilingEngine::new(cfg);
+        engine.configure_motion(&crate::config::AnimationsConfig {
+            enabled: false,
+            ..Default::default()
+        });
+        let host = OutputId::from_name("host");
+        let area = Rect::new(0, 0, 1200, 800);
+        engine.register_monitor(host, area, area);
+        let m = engine.monitors.get_mut(&host).unwrap();
+        m.add_window_with_width(WindowId::new(7), Some(600));
+        m.add_window_with_width(WindowId::new(8), Some(600));
+        let mut gone = monitor();
+        let output = gone.output_id;
+        gone.toggle_pin(WindowId::new(3), 1, None);
+        engine.monitors.insert(output, gone);
+        engine.unregister_monitor(&output);
+        let m = engine.monitors.get(&host).unwrap();
+        assert_eq!(m.focus_window, Some(WindowId::new(8)));
+        assert_eq!(m.workspace().unwrap().scroll_offset.x, 600);
+    }
+
+    #[test]
+    fn unregister_inherits_both_free_edges_without_duplicate_tiles() {
         let mut m = monitor();
         let [a, b] = [1, 2].map(WindowId::new);
         let gone = m.output_id;
-        m.toggle_pin(a, 0);
-        m.toggle_pin(b, 1);
+        m.toggle_pin(a, 0, None);
+        m.toggle_pin(b, 1, None);
         let host = OutputId::from_name("remaining");
         let area = Rect::new(0, 0, 1200, 800);
         let mut engine = TilingEngine::new(LayoutConfig::default());
         engine.register_monitor(host, area, area);
         engine.monitors.insert(gone, m);
         engine.unregister_monitor(&gone);
-        for id in [a, b] {
-            assert!(!engine.is_pinned(id));
-            assert_eq!(engine.locate_window(id).map(|loc| loc.0), Some(host));
+        for (edge, id) in [a, b].into_iter().enumerate() {
+            assert_eq!(engine.pin_location(id), Some((host, edge)));
+            assert!(engine.locate_window(id).is_none());
+        }
+        engine.register_monitor(gone, area, area);
+        for (edge, id) in [a, b].into_iter().enumerate() {
+            assert_eq!(engine.pin_location(id), Some((host, edge)));
+            assert!(engine.locate_window(id).is_none());
+            assert_eq!(engine.monitors.get(&gone).unwrap().pin_index(id), None);
         }
     }
 
@@ -321,9 +585,9 @@ mod tests {
         cfg.column_gap = 12;
         cfg.outer_gaps = (0, 0, 0, 0);
         let view = |m: &Monitor| TilingEngine::tiling_work_rect(m, &cfg);
-        m.toggle_pin(WindowId::new(1), 0);
+        m.toggle_pin(WindowId::new(1), 0, None);
         assert_eq!(view(&m), Rect::new(-600, 10, 600, 800));
-        m.toggle_pin(WindowId::new(2), 1);
+        m.toggle_pin(WindowId::new(2), 1, None);
         assert_eq!(view(&m), Rect::new(-800, 10, 400, 800));
         let engine = TilingEngine::new(cfg.clone());
         let pins = engine.pin_positions(&m, &cfg);

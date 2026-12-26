@@ -1191,7 +1191,11 @@ mod tests {
         {
             let mut ws = Workspace::new();
             for index in 0..count {
-                ws.add_window_to_new_column_with_width(WindowId::new(first + index), Some(400));
+                let hwnd = first + index;
+                let window = WindowId::new(hwnd);
+                e.tiled_windows
+                    .insert(window, super::super::tests::make_window(hwnd, 0, 0));
+                ws.add_window_to_new_column_with_width(window, Some(400));
             }
             ws.scroll_offset.x = offset;
             m.insert_workspace(workspace, ws);

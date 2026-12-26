@@ -877,6 +877,13 @@ mod tests {
         let (mut engine, backend, output) = fixture();
         strip(&mut engine, output, &[&[1], &[2]]);
         let float = WindowId::new(70);
+        // Focusing either layer requires managed windows as well as strip geometry.
+        for hwnd in [1, 2, 70] {
+            engine.tiled_windows.insert(
+                WindowId::new(hwnd),
+                super::super::tests::make_window(hwnd, 10, 10),
+            );
+        }
         engine.register_float(float, output, 0, Rect::new(10, 10, 400, 300));
         focus(&mut engine, output, 2);
         // `focus-floating` reaches the float even though the engine focus is a tile.
