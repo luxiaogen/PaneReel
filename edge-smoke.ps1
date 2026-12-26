@@ -62,6 +62,9 @@ function Assert-Restored {
 function Move-ToEdge {
     if ([Probe]::GetForegroundWindow().ToInt64() -ne $id) { throw 'Lost foreground before scroll' }
     Invoke-Control action scroll-right
+    Assert-AtEdge
+}
+function Assert-AtEdge {
     Wait-For 'partially exposed large window minimized by Drift' { [EdgeProbe]::IsIconic($wide) }
     Start-Sleep -Milliseconds 500
     $w = Get-Tile $wide
@@ -158,6 +161,48 @@ try {
     Assert-Restored
     if ((Get-Count) -ne $twice -or !(Test-Fit)) { throw 'Manual restore loop or overlap' }
     Write-Host "SMOKE OK no repeat minimize after SW_RESTORE count=$twice"
+    # Wide layout from Actions 51939652930. The two normal columns cannot
+    # be fully visible together. Exercise the external and automatic paths separately.
+    Invoke-Control action set-column-width '73%' --id $wide
+    Invoke-Control action set-column-width '69%' --id $id
+    Focus-Tile $wide
+    Start-Sleep -Milliseconds 900
+    $initialLayout = (Get-Tile $wide).layout
+    $neighborWidth = (Get-Tile $id).layout.tile_size[0]
+    if ($initialLayout.tile_size[0] + $neighborWidth -le $screen.Width - $stripStart) {
+        throw 'Expected the pair to be wider than the remaining viewport'
+    }
+    Write-Trace 'wide start'
+    Assert-Restored
+    Focus-Tile $id
+    Assert-AtEdge
+    $startCount = Get-Count
+    if (![EdgeProbe]::ShowWindowAsync($wide, 9)) { throw 'Wide external SW_RESTORE failed' }
+    Start-Sleep -Seconds 3
+    Write-Trace 'wide external'
+    Assert-Restored
+    if ((Get-Count) -ne $startCount -or [Probe]::GetForegroundWindow().ToInt64() -ne $wide -or !(Get-Tile $wide).is_focused) {
+        throw 'Wide external restore lost focus or was minimized again'
+    }
+    Write-Host 'SMOKE OK wide external SW_RESTORE kept focus and the full column'
+    Focus-Tile $id
+    Assert-AtEdge
+    Focus-Tile $other
+    Start-Sleep -Milliseconds 750
+    Write-Trace 'wide before pan'
+    if (![EdgeProbe]::IsIconic($wide)) { throw 'Wide target restored before pan' }
+    $startCount = Get-Count
+    $startX = (Get-Tile $wide).layout.tile_pos_in_workspace_view[0]
+    $steps = [Math]::Ceiling(($stripStart - $startX) / 200)
+    if ($steps -lt 1) { throw 'Expected to pan back from the edge' }
+    for ($i=0; $i -lt $steps; $i++) { Invoke-Control action scroll-left }
+    Start-Sleep -Seconds 3
+    Write-Trace 'wide after pan'
+    Assert-Restored
+    if ((Get-Count) -ne $startCount -or [Probe]::GetForegroundWindow().ToInt64() -ne $other) {
+        throw 'Wide pan stole focus or minimized the window again'
+    }
+    Write-Host 'SMOKE OK wide scroll restored the full column without stealing pin focus'
     Stop-DriftTest
 } finally {
     if ($large -and !$large.HasExited) { $large.Kill() }
