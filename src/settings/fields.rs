@@ -116,9 +116,17 @@ pub const FIELDS: &[FieldSpec] = &[
     FieldSpec {
         key: "mod_key",
         label: "Mod shortcut prefix",
-        hint: "Changes shortcuts written with Mod in the config",
+        hint: "Try Windows + Alt if Alt + Shift switches input languages",
         page: 2,
-        kind: FieldKind::Choice(&["ctrl-alt", "alt", "ctrl", "super", "win-alt", "ctrl-shift"]),
+        kind: FieldKind::Choice(&[
+            "ctrl-alt",
+            "alt-shift",
+            "alt",
+            "ctrl",
+            "super",
+            "win-alt",
+            "ctrl-shift",
+        ]),
     },
     FieldSpec {
         key: "focus_follows_mouse",
@@ -469,7 +477,7 @@ pub fn shortcut_reference(config: &Config) -> String {
     if config.binds.extend_defaults {
         for (mods, key, action) in crate::backend::message_loop::default_hotkeys(
             prefix,
-            prefix | crate::input::MOD_SHIFT,
+            prefix | crate::input::secondary_modifier(prefix),
             crate::backend::message_loop::terminal_action_from_config(Some(config)),
         ) {
             rows.push((
@@ -533,7 +541,7 @@ pub fn shortcut_fragment(
     if config.binds.extend_defaults {
         let defaults = crate::backend::message_loop::default_hotkeys(
             prefix,
-            prefix | crate::input::MOD_SHIFT,
+            prefix | crate::input::secondary_modifier(prefix),
             crate::input::Action::Spawn(Vec::new()),
         );
         if let crate::input::keynames::ChordTrigger::Key(key) = identity.trigger {

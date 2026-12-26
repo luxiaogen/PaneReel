@@ -404,6 +404,8 @@ pub struct Monitor {
     /// DPI scaling factor (1.0 = 96 DPI, 1.5 = 144 DPI, 2.0 = 192 DPI)
     pub scale_factor: f64,
     pub workspaces: HashMap<i32, Workspace>,
+    /// Left and right one-column strips shared by this output's workspaces.
+    pub(crate) pins: [Option<Workspace>; 2],
     /// Visible order is independent of stable local keys and session IPC ids.
     workspace_order: Vec<i32>,
     pub active_workspace: i32,
@@ -436,6 +438,7 @@ impl Monitor {
             work_area,
             scale_factor,
             workspaces,
+            pins: [None, None],
             workspace_order: vec![0],
             active_workspace: 0,
             previous_workspace: None,
@@ -551,6 +554,9 @@ impl Monitor {
         self.focus_column = None;
         self.focus_window = None;
         self.restore_focus_in_active_workspace();
+        if self.focus_window.is_none() {
+            self.focus_window = self.pin_focus(0).or_else(|| self.pin_focus(1));
+        }
     }
 
     /// Give the freshly activated workspace a focused window again: the one
@@ -639,6 +645,11 @@ impl Monitor {
     pub fn set_focus(&mut self, window_id: WindowId) {
         self.focus_window = Some(window_id);
         self.focus_ring.push(window_id);
+        if let Some(edge) = self.pin_index(window_id) {
+            self.pins[edge].as_mut().unwrap().remember_focus(window_id);
+            self.focus_column = None;
+            return;
+        }
         // The column remembers its active tile and the workspace its active column; in a
         // tabbed column focus and visibility are the same selection (remember_focus shows the tab).
         if let Some(workspace) = self.workspace_mut() {
@@ -652,6 +663,16 @@ impl Monitor {
     pub fn remove_window(&mut self, window_id: WindowId) {
         // Remove from MRU ring unconditionally.
         self.focus_ring.remove(window_id);
+        if let Some(edge) = self.pin_index(window_id) {
+            self.pins[edge].as_mut().unwrap().remove_window(window_id);
+            if self.focus_window == Some(window_id) {
+                self.focus_window = self.pin_focus(edge).or_else(|| self.pin_focus(1 - edge));
+                if self.focus_window.is_none() {
+                    self.restore_focus_in_active_workspace();
+                }
+            }
+            return;
+        }
 
         // A window that closes while it is parked on an inactive workspace must
         // leave that workspace too; otherwise it lingers as a ghost tile that

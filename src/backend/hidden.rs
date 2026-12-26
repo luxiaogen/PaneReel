@@ -586,6 +586,19 @@ mod tests {
     }
 
     #[test]
+    fn parked_group_recovery_skips_closed_reused_and_already_shown_windows() {
+        let group = [1, 2, 3, 4].map(|id| win(id, 42, "Editor"));
+        let live = |id| {
+            (id != 2).then(|| WindowProbe {
+                pid: if id == 3 { 43 } else { 42 },
+                class: "Editor".into(),
+                visible: id == 4,
+            })
+        };
+        assert_eq!(select_restorable(&group, live), vec![1]);
+    }
+
+    #[test]
     fn test_select_restorable_checks_pid_class_and_visibility() {
         let entries = vec![
             win(1, 10, "A"), // hidden, same pid + class: restore

@@ -85,6 +85,24 @@ pub fn workspace_gap(view: Rect, zoom: f64) -> i32 {
     ((view.size.h as f64 * 0.1 * zoom).round() as i32).max(1)
 }
 
+/// Move only the overview camera. Horizontal limits are unscaled strip
+/// pixels, while both pointer deltas and the returned x are screen pixels.
+pub(crate) fn browse(
+    view: Rect,
+    zoom: f64,
+    rows: usize,
+    (x, row): (i32, f64),
+    delta: Point,
+    (left, right): (i32, i32),
+) -> (i32, f64) {
+    let stride = workspace_size(view, zoom).h as f64 + f64::from(workspace_gap(view, zoom));
+    let screen = |v| (f64::from(v) * zoom).round() as i32;
+    (
+        x.saturating_add(delta.x).clamp(screen(left), screen(right)),
+        (row + f64::from(delta.y) / stride).clamp(0.0, rows.saturating_sub(1) as f64),
+    )
+}
+
 /// Round half away from zero, like niri's `round_logical_in_physical` at scale 1.
 fn round_logical(value: f64) -> i32 {
     if value >= 0.0 {
@@ -290,6 +308,32 @@ mod depth_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn free_pan_moves_in_pixels_without_snapping_to_a_row() {
+        let view = Rect::new(-1366, 15, 1366, 728);
+        let p = browse(view, 0.5, 3, (0, 0.0), Point::new(60, 100), (-100, 600));
+        assert_eq!(p, (60, 0.25));
+        assert_eq!(
+            browse(view, 0.5, 3, p, Point::new(-60, -100), (-100, 600)),
+            (0, 0.0)
+        );
+    }
+
+    #[test]
+    fn free_pan_stops_at_the_strip_ends_and_the_first_and_last_rows() {
+        let view = Rect::new(0, 0, 1366, 728);
+        let end = browse(view, 0.5, 3, (25, 0.5), Point::new(900, 1200), (-100, 600));
+        assert_eq!(end, (300, 2.0));
+        assert_eq!(
+            browse(view, 0.5, 3, end, Point::new(-900, -1200), (-100, 600)),
+            (-50, 0.0)
+        );
+        assert_eq!(
+            browse(view, 0.5, 1, end, Point::new(1, 1), (0, 0)),
+            (0, 0.0)
+        );
+    }
 
     #[test]
     fn adjacent_tiles_share_pixel_edges_at_fractional_zoom() {

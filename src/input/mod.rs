@@ -5,6 +5,7 @@ mod double_alt;
 pub mod focus;
 pub mod gestures;
 pub mod grab;
+pub(crate) mod hold_guide;
 pub mod hot_corner;
 pub mod hotkey;
 pub mod interactive;
@@ -160,6 +161,15 @@ pub enum Action {
     /// niri `consume-or-expel-window-left`: a lone window joins the column on its
     /// left, one of several leaves its column to the left.
     ConsumeOrExpelWindowLeft,
+    PreviousFloat,
+    ActivateWindow,
+    PinLeft,
+    PinRight,
+    ToggleScratchpad,
+    ScratchpadWindow,
+    JoinLeft,
+    JoinRight,
+    Unjoin,
     /// niri `consume-or-expel-window-right`.
     ConsumeOrExpelWindowRight,
     /// niri `move-window-up`: swap the focused window with the one above it in its
@@ -618,6 +628,15 @@ pub fn parse_action_flagged(name: &str, args: &[String], quoted: &[bool]) -> Opt
         }
         "move-window-up" => Some(Action::MoveWindowUp),
         "move-window-down" => Some(Action::MoveWindowDown),
+        "focus-floating-previous" if args.is_empty() => Some(Action::PreviousFloat),
+        "activate-window" if args.is_empty() => Some(Action::ActivateWindow),
+        "pin-column-left" if args.is_empty() => Some(Action::PinLeft),
+        "pin-column-right" if args.is_empty() => Some(Action::PinRight),
+        "toggle-scratchpad" if args.is_empty() => Some(Action::ToggleScratchpad),
+        "toggle-scratchpad-window" if args.is_empty() => Some(Action::ScratchpadWindow),
+        "join-window-left" if args.is_empty() => Some(Action::JoinLeft),
+        "join-window-right" if args.is_empty() => Some(Action::JoinRight),
+        "unjoin-windows" if args.is_empty() => Some(Action::Unjoin),
         "consume-or-expel-window-left" => Some(Action::ConsumeOrExpelWindowLeft),
         "consume-or-expel-window-right" => Some(Action::ConsumeOrExpelWindowRight),
         "move-column-left" | "move-left" => Some(Action::MoveColumnLeft),
@@ -876,6 +895,7 @@ pub fn mod_key_flags(name: &str) -> Option<u32> {
         .collect();
     match canon.as_str() {
         "ctrlalt" | "altctrl" | "controlalt" | "altcontrol" => Some(MOD_CTRL | MOD_ALT),
+        "altshift" | "shiftalt" => Some(MOD_ALT | MOD_SHIFT),
         "alt" => Some(MOD_ALT),
         "ctrl" | "control" => Some(MOD_CTRL),
         "super" | "win" | "meta" => Some(MOD_WIN),
@@ -885,6 +905,17 @@ pub fn mod_key_flags(name: &str) -> Option<u32> {
         "ctrlshift" | "shiftctrl" | "controlshift" | "shiftcontrol" => Some(MOD_CTRL | MOD_SHIFT),
         "winctrl" | "superctrl" | "metactrl" | "ctrlwin" | "ctrlsuper" => Some(MOD_WIN | MOD_CTRL),
         _ => None,
+    }
+}
+
+/// The second layer needs a free modifier when Mod already includes Shift.
+pub fn secondary_modifier(prefix: u32) -> u32 {
+    if prefix & MOD_SHIFT == 0 {
+        MOD_SHIFT
+    } else if prefix & MOD_CTRL == 0 {
+        MOD_CTRL
+    } else {
+        MOD_ALT
     }
 }
 
@@ -1246,6 +1277,8 @@ mod tests {
 
     #[test]
     fn test_mod_key_flags_accepts_niri_and_wiri_spellings() {
+        assert_eq!(mod_key_flags("alt-shift"), Some(MOD_ALT | MOD_SHIFT));
+        assert_eq!(mod_key_flags("Shift+Alt"), Some(MOD_ALT | MOD_SHIFT));
         assert_eq!(mod_key_flags("ctrl-alt"), Some(MOD_CTRL | MOD_ALT));
         assert_eq!(mod_key_flags("Ctrl+Alt"), Some(MOD_CTRL | MOD_ALT));
         assert_eq!(mod_key_flags("Super"), Some(MOD_WIN));

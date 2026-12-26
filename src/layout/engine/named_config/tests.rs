@@ -77,6 +77,7 @@ fn seed_contents(engine: &mut TilingEngine, output: OutputId, workspace: i32) ->
                 Rect::new(40, 60, 320, 240),
                 None,
             ),
+            order: 7,
             seq: 7,
             width_preset_idx: Some(1),
             width_preset_list,
@@ -95,6 +96,7 @@ fn seed_contents(engine: &mut TilingEngine, output: OutputId, workspace: i32) ->
             output,
             workspace,
             slot: before_minimize.slot_of(minimized),
+            pin: None,
             was_fullscreen: true,
         },
     );

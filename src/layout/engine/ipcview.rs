@@ -61,6 +61,11 @@ impl TilingEngine {
         let mut layouts = HashMap::new();
         for (output, monitor) in self.monitors.iter() {
             let scale = monitor.scale_factor.max(0.01);
+            let cfg = self.active_workspace_config(*output);
+            for (window, rect) in self.pin_positions(monitor, cfg) {
+                let inset = self.rule_border_inset(window, cfg);
+                layouts.insert(window, layout_geometry(rect, monitor.bounds, scale, inset));
+            }
             for (workspace_id, workspace) in &monitor.workspaces {
                 let cfg = self.effective_config_for_workspace(*output, *workspace_id);
                 // Inactive workspaces may have a different layout from the active one.
@@ -83,7 +88,7 @@ impl TilingEngine {
                     positions,
                     &modes,
                     work,
-                    monitor.work_area,
+                    Self::strip_work_area(monitor, cfg),
                     monitor.bounds,
                 );
                 for (window, rect) in positions {
@@ -123,6 +128,18 @@ impl TilingEngine {
     fn ipc_places(&self) -> HashMap<WindowId, Place> {
         let mut places = HashMap::new();
         for (output, monitor) in self.monitors.iter() {
+            for pin in monitor.pins.iter().flatten() {
+                for tile in pin.columns.iter().flat_map(|column| &column.tiles) {
+                    places.insert(
+                        tile.window_id,
+                        Place {
+                            output: *output,
+                            workspace: monitor.active_workspace,
+                            slot: None,
+                        },
+                    );
+                }
+            }
             for (&workspace, strip) in monitor.workspaces.iter() {
                 for (column_idx, column) in strip.columns.iter().enumerate() {
                     for (tile_idx, tile) in column.tiles.iter().enumerate() {

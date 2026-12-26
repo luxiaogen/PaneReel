@@ -294,7 +294,10 @@ impl TilingEngine {
             }
         }
         for minimized in self.minimized.values_mut() {
-            if minimized.output == source && minimized.workspace == workspace {
+            if minimized.pin.is_none()
+                && minimized.output == source
+                && minimized.workspace == workspace
+            {
                 minimized.output = destination;
                 minimized.workspace = destination_key;
             }

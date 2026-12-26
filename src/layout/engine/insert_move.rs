@@ -456,6 +456,7 @@ impl TilingEngine {
                 .remove_window(window);
         }
         if was_floating {
+            self.scratchpad.remove(&window);
             self.floating_windows.remove(&window);
             if let Some(home) = self.float_homes.remove(&window) {
                 let rect = Self::live_window_rect(window).unwrap_or(home.rect);

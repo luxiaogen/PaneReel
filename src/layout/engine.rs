@@ -30,6 +30,7 @@ mod foreground_runtime;
 mod insert_move;
 mod ipcview;
 mod lane_l;
+mod scratchpad;
 pub use lane_l::FocusLayer;
 #[cfg(test)]
 mod decor_dpi_tests;
@@ -64,6 +65,7 @@ mod interactive;
 mod motion;
 mod named_config;
 mod native_bounds;
+mod pins;
 mod placement_preview;
 pub use native_bounds::NativeBoundsQuery;
 mod native_clip;
@@ -148,6 +150,8 @@ struct FloatHome {
     /// Where the window floats (visible rectangle, screen coordinates).
     rect: Rect,
     position_history: super::floating_position::PositionHistory,
+    /// Stable list position for previous-float, independent of raises.
+    order: u64,
     /// Position in the float stack: a higher number is raised more recently.
     seq: u64,
     /// Preset order is configured, not necessarily ascending by width.
@@ -168,6 +172,8 @@ struct MinimizedWindow {
     /// Where it sat in its strip.  `None` for a floating window, which keeps its
     /// float state and needs no place to come back to.
     slot: Option<crate::layout::workspace::WindowSlot>,
+    /// Identity of the pinned strip, independent of its current edge.
+    pin: Option<u64>,
     /// It was fullscreen when it was minimized.
     was_fullscreen: bool,
 }
@@ -314,6 +320,18 @@ fn parked_rect(rect: Rect, view: Rect, park_y: i32) -> Rect {
     } else {
         Rect::new(view.loc.x, park_y, rect.size.w, rect.size.h)
     }
+}
+
+/// Preserve the column model. Only a real width limit on a partially
+/// exposed tile calls for native minimization. Fully offscreen tiles park.
+fn clip_to_view(tile: Rect, view: Rect, native_min_width: u32, park_y: i32) -> Option<Rect> {
+    let Some(visible) = overview_geometry::intersect(tile, view) else {
+        return Some(Rect::new(view.loc.x, park_y, tile.size.w, tile.size.h));
+    };
+    if visible.size.w < tile.size.w && visible.size.w < native_min_width {
+        return None;
+    }
+    Some(visible)
 }
 
 /// State stored while overview mode is active.
@@ -737,6 +755,7 @@ pub struct TilingEngine {
     /// is expected to have an entry; a float without one (a test that fills the set
     /// directly) is treated as living on the focused monitor's active workspace.
     float_homes: HashMap<WindowId, FloatHome>,
+    scratchpad: HashMap<WindowId, scratchpad::State>,
     /// Only populated during a native application's caption/edge modal loop.
     native_moves: HashMap<WindowId, Rect>,
     /// The geometry a window had the last time it floated, so that floating it
@@ -938,7 +957,7 @@ pub struct TilingEngine {
     /// The focused monitor's active workspace as the last layout pass saw it: the main loop's
     /// workspace watch is woken (see `note_focused_workspace`) when this changes, instead of
     /// the loop looking every 33 ms.
-    last_noted_workspace: Option<i32>,
+    last_noted_workspace: Option<(OutputId, i32)>,
     frame_in_progress: bool,
     /// True while `apply_layout_for_monitor` is committing a SetWindowPos batch.  A size
     /// change reported meanwhile is wiri's own, not the window's: the self-resize
@@ -975,6 +994,7 @@ impl TilingEngine {
             fullscreen_windows: HashSet::new(),
             floating_windows: HashSet::new(),
             float_homes: HashMap::new(),
+            scratchpad: HashMap::new(),
             native_moves: HashMap::new(),
             float_memory: HashMap::new(),
             float_seq: 0,
@@ -1291,9 +1311,10 @@ impl TilingEngine {
     pub fn unregister_monitor(&mut self, output_id: &OutputId) {
         info!("Unregistering monitor {}", output_id);
         // MonitorSet.remove() already clears focused if this was the focused id.
-        let Some(gone) = self.monitors.remove(output_id) else {
+        let Some(mut gone) = self.monitors.remove(output_id) else {
             return;
         };
+        gone.release_pins();
         if self.monitors.focused_id().is_none() {
             // Re-focus the next available monitor (first in insertion order).
             let next_id = self.monitors.keys().next().copied();
@@ -1302,6 +1323,25 @@ impl TilingEngine {
             }
         }
         let host = self.monitors.focused_id();
+        self.overview_camera.secondary_browse.remove(output_id);
+        if self.overview_camera.output == Some(*output_id) {
+            if let Some(next) = host {
+                self.overview_camera.secondary_browse.remove(&next);
+                self.overview_camera.output = Some(next);
+                self.overview_camera.render_index =
+                    self.overview_camera_target(next).unwrap_or(0.0);
+                self.overview_camera.pan = None;
+                self.overview_camera.browsing = None;
+                self.overview_camera.browse_x = 0;
+            } else {
+                if let Some(sink) = &self.thumbnail_overview {
+                    sink.exit();
+                }
+                self.overview = None;
+                self.overview_camera = Default::default();
+                crate::a11y::announce_overview(false);
+            }
+        }
         let mut kept = UnpluggedMonitor {
             monitor: gone,
             host: None,
@@ -2111,6 +2151,7 @@ impl TilingEngine {
 
     pub fn remove_window(&mut self, window_id: WindowId, backend: &BackendHandle) {
         self.held_sources.remove(&window_id);
+        self.sticky_windows.remove(&window_id);
         crate::input::low_level_hook::cancel_window_grab(window_id);
         self.native_clips.remove(window_id);
         // Preserve a tabbed column's sizing before deleting its former owner.
@@ -2126,6 +2167,7 @@ impl TilingEngine {
         self.fullscreen_windows.remove(&window_id);
         let minimized = self.minimized.remove(&window_id);
         self.floating_windows.remove(&window_id);
+        self.scratchpad.remove(&window_id);
         self.float_homes.remove(&window_id);
         self.float_memory.remove(&window_id);
         self.window_sizing.remove(&window_id);
@@ -2168,7 +2210,8 @@ impl TilingEngine {
             // close while it is parked on an inactive workspace.
             let found_output = self
                 .locate_window(window_id)
-                .map(|(output_id, _, _)| output_id);
+                .map(|(output_id, _, _)| output_id)
+                .or_else(|| self.pin_location(window_id).map(|(output, _)| output));
             if let Some(output_id) = found_output {
                 if let Some(monitor) = self.monitors.get_mut(&output_id) {
                     monitor.remove_window(window_id);
@@ -2256,7 +2299,11 @@ impl TilingEngine {
         let per_monitor = &self.config_per_monitor;
         let per_workspace = &self.config_per_workspace;
         for (output, monitor) in self.monitors.iter_mut() {
-            for workspace in monitor.workspaces.values_mut() {
+            for workspace in monitor
+                .workspaces
+                .values_mut()
+                .chain(monitor.pins.iter_mut().flatten())
+            {
                 let cfg = Self::workspace_layout_in(per_workspace, *output, workspace)
                     .or_else(|| per_monitor.get(output))
                     .unwrap_or(global);
@@ -2457,6 +2504,7 @@ impl TilingEngine {
                     output,
                     workspace,
                     slot: None,
+                    pin: None,
                     was_fullscreen,
                 },
             );
@@ -2464,24 +2512,29 @@ impl TilingEngine {
             return;
         }
 
-        let Some((output, workspace, _)) = self.locate_window(window_id) else {
-            return;
-        };
-        let Some(mut slot) = self
-            .monitors
-            .get(&output)
-            .and_then(|m| m.workspaces.get(&workspace))
-            .and_then(|w| w.slot_of(window_id))
-        else {
+        let (output, workspace, pin, strip) =
+            if let Some((output, edge)) = self.pin_location(window_id) {
+                let monitor = self.monitors.get(&output).unwrap();
+                let strip = monitor.pins[edge].as_ref().unwrap();
+                (output, monitor.active_workspace, Some(strip.ipc_id), strip)
+            } else if let Some((output, workspace, _)) = self.locate_window(window_id) {
+                (
+                    output,
+                    workspace,
+                    None,
+                    &self.monitors.get(&output).unwrap().workspaces[&workspace],
+                )
+            } else {
+                return;
+            };
+        let Some(mut slot) = strip.slot_of(window_id) else {
             return;
         };
         // Windows minimized from this workspace before: where they sat relative to this
         // one, so that all of them come back in the old order whichever is restored first.
-        for earlier in self
-            .minimized
-            .values()
-            .filter(|m| m.output == output && m.workspace == workspace)
-        {
+        for earlier in self.minimized.values().filter(|m| {
+            m.output == output && m.pin == pin && (pin.is_some() || m.workspace == workspace)
+        }) {
             if let Some(earlier_slot) = &earlier.slot {
                 slot.learn_from(earlier_slot);
             }
@@ -2495,6 +2548,7 @@ impl TilingEngine {
                 output,
                 workspace,
                 slot: Some(slot),
+                pin,
                 was_fullscreen,
             },
         );
@@ -2528,6 +2582,7 @@ impl TilingEngine {
             output,
             workspace,
             slot,
+            pin,
             was_fullscreen,
         } = minimized;
 
@@ -2556,6 +2611,19 @@ impl TilingEngine {
             let Some(monitor) = self.monitors.get_mut(&output) else {
                 return;
             };
+            if let Some(pinned) = monitor
+                .pins
+                .iter_mut()
+                .flatten()
+                .find(|ws| Some(ws.ipc_id) == pin)
+            {
+                pinned.put_back(slot);
+                monitor.set_focus(window_id);
+                self.monitors.set_focused(output);
+                self.maintain_empty_workspace(output);
+                self.apply_layout_for_monitor(output, backend);
+                return;
+            }
             let active = monitor.active_workspace;
             let strip = monitor
                 .workspaces
@@ -2607,7 +2675,7 @@ impl TilingEngine {
     }
 
     fn view_width_for_monitor(monitor: &Monitor, config: &LayoutConfig) -> i32 {
-        Self::view_width_for_work_area(monitor.work_area, config)
+        Self::view_width_for_work_area(Self::strip_work_area(monitor, config), config)
     }
 
     fn view_width_for_work_area(work_area: Rect, config: &LayoutConfig) -> i32 {
@@ -2664,10 +2732,12 @@ impl TilingEngine {
             .unwrap_or(0);
         self.refresh_strip_widths(focused_output);
         let cfg = self.active_workspace_config(focused_output).clone();
-        let focus_col = self
-            .monitors
-            .get(&focused_output)
-            .and_then(|m| m.focus_column);
+        let focus_col = self.monitors.get(&focused_output).and_then(|m| {
+            m.focus_column.or_else(|| {
+                m.pin_index(m.focus_window?)?;
+                m.workspace()?.remembered_focus().map(|(index, _)| index)
+            })
+        });
         let view_width = self
             .monitors
             .get(&focused_output)
@@ -2925,7 +2995,10 @@ impl TilingEngine {
     /// the one it was last told about.  A compare per layout pass; the notification is a
     /// stored permit, so a change that nobody is waiting for yet is not lost.
     fn note_focused_workspace(&mut self) {
-        let now = self.monitors.focused().map(|m| m.active_workspace_id());
+        let now = self
+            .monitors
+            .focused()
+            .map(|m| (m.output_id, m.active_workspace_id()));
         if workspace_changed(&mut self.last_noted_workspace, now) {
             crate::ipc::notify_workspace_maybe_changed();
         }
@@ -2943,6 +3016,7 @@ impl TilingEngine {
         backend: &BackendHandle,
         activate_focus: bool,
     ) {
+        self.carry_scratchpad(output_id);
         self.refresh_source_placements(backend);
         self.note_focused_workspace();
         self.refresh_strip_widths(output_id);
@@ -3004,7 +3078,7 @@ impl TilingEngine {
             self.retarget_overview_vertical_camera();
         }
         if overview_active {
-            self.refresh_overview_sources(output_id, backend);
+            self.refresh_overview_sources(backend);
         }
         if !overview_active {
             self.hide_inactive_tabs_for_monitor(output_id, backend);
@@ -3127,7 +3201,7 @@ impl TilingEngine {
                     positions,
                     &draw_modes,
                     work_rect,
-                    monitor.work_area,
+                    Self::strip_work_area(monitor, &eff_cfg),
                     monitor.bounds,
                 )
             };
@@ -3176,6 +3250,54 @@ impl TilingEngine {
                 .map(|(wid, r)| (wid, parked_rect(r, view, park_y)))
                 .collect()
         };
+
+        let mut positions = positions;
+        let pinned = !overview_active
+            && monitor
+                .pins
+                .iter()
+                .any(|p| p.as_ref().is_some_and(|s| !s.columns.is_empty()));
+        let multi_display = !overview_active && self.monitors.len() > 1;
+        let mut clipped = HashSet::new();
+        let mut too_narrow = HashSet::new();
+        let park_y = self.parking_y();
+        if pinned || multi_display {
+            let bounds = monitor.bounds;
+            positions.retain_mut(|(id, rect)| {
+                if draw_modes.get(id) == Some(&DrawMode::Exact) {
+                    return true;
+                }
+                let crosses = multi_display
+                    && self
+                        .monitors
+                        .values()
+                        .any(|m| !m.bounds.intersects(bounds) && m.bounds.intersects(*rect));
+                if !pinned && !crosses {
+                    return true;
+                }
+                // Pins only reserve horizontal space. Keep the vertical position
+                // of a workspace slide unless it crosses a real display seam.
+                let mut view = if crosses { bounds } else { *rect };
+                if pinned {
+                    view.loc.x = work_rect.loc.x;
+                    view.size.w = work_rect.size.w;
+                }
+                let Some(visible) =
+                    clip_to_view(*rect, view, self.native_limits(*id).min_width, park_y)
+                else {
+                    too_narrow.insert(*id);
+                    return false;
+                };
+                if visible != *rect {
+                    clipped.insert(*id);
+                    *rect = visible;
+                }
+                true
+            });
+        }
+        if pinned {
+            positions.extend(self.pin_positions(monitor, &eff_cfg));
+        }
 
         // Snapshot positions for later write-back to Tile.cached_bounds so that
         // LayoutElement::bounds() returns the most recently computed rect.
@@ -3323,7 +3445,19 @@ impl TilingEngine {
             // shown with the DWM border colour instead of with geometry.
             // A tile that is fullscreen or maximized to the edges has no border around it.
             let inset = if draw_mode == DrawMode::Inset {
-                self.rule_border_inset(window_id, &eff_cfg)
+                let inset = self.rule_border_inset(window_id, &eff_cfg);
+                if clipped.contains(&window_id) {
+                    // Give up border pixels before violating a native minimum.
+                    let min = self.native_limits(window_id);
+                    let spare = rect
+                        .size
+                        .w
+                        .saturating_sub(min.min_width.max(1))
+                        .min(rect.size.h.saturating_sub(min.min_height.max(1)));
+                    inset.min((spare / 2) as i32)
+                } else {
+                    inset
+                }
             } else {
                 0
             };
@@ -3332,7 +3466,10 @@ impl TilingEngine {
                 rect,
                 &eff_cfg,
                 inset,
-                !overview_active && draw_mode == DrawMode::Inset,
+                !overview_active
+                    && !pinned
+                    && !clipped.contains(&window_id)
+                    && draw_mode == DrawMode::Inset,
             );
             let inset_rect = geometry.window;
             requested_tile_widths.insert(window_id, inset_rect.size.w as i32 + 2 * inset);
@@ -3502,6 +3639,8 @@ impl TilingEngine {
                 if !opening
                     && prior.rect != Rect::new(0, 0, 0, 0)
                     && !scalar_frame
+                    // Never animate to or from the parking area through the screen below.
+                    && !((multi_display || pinned) && (prior.rect.loc.y >= park_y || inset_rect.loc.y >= park_y))
                     && self.queue_rect(window_id, prior.rect, inset_rect)
                 {
                     applied_windows.insert(window_id);
@@ -3715,6 +3854,28 @@ impl TilingEngine {
             overview_active || self.transitions.workspace_active(output_id),
         );
 
+        // Let the normal WindowMinimized / WindowRestored path own the slot.
+        // Never minimize merely because a slide passes through a narrow frame.
+        if !too_narrow.is_empty()
+            && slide_offset_y == 0
+            && self
+                .animation
+                .get_value(&crate::layout::AnimationTarget::WorkspaceX(output_id))
+                .is_none()
+            && !self.transitions.preparing
+            && !self.transitions.workspace_active(output_id)
+            && self
+                .animation
+                .get_value(&crate::layout::AnimationTarget::ScrollX(output_id))
+                .is_none()
+        {
+            for &id in &too_narrow {
+                if !self.native_move_resize_active(id) && !self.source_is_held(id) {
+                    let _ = backend.minimize_window(id.as_isize());
+                }
+            }
+        }
+
         // Bring the focused window to the foreground if it changed since last layout.
         // A size-only apply leaves both native focus and last_activated untouched.
         // Only the focused monitor's focus drives Win32 activation.  The attempt is
@@ -3726,7 +3887,7 @@ impl TilingEngine {
         {
             let current_focus = self.monitors.get(&output_id).and_then(|m| m.focus_window);
             if let Some(wid) = current_focus {
-                if Some(wid) != self.last_activated {
+                if Some(wid) != self.last_activated && !too_narrow.contains(&wid) {
                     self.activate_now(wid, backend);
                 }
             }
@@ -3739,7 +3900,11 @@ impl TilingEngine {
     /// focus target, from the layout pass.  A refusal (foreground lock) is
     /// logged once here and never retried until the focus target changes again.
     fn activate_now(&mut self, wid: WindowId, backend: &BackendHandle) {
-        if self.activation_suppressed || self.source_is_held(wid) {
+        // A focused overview EDIT owns native focus until the camera closes.
+        if (self.is_overview() && self.thumbnail_overview.is_some())
+            || self.activation_suppressed
+            || self.source_is_held(wid)
+        {
             return;
         }
         self.remember_action_focus(wid);
@@ -3805,6 +3970,14 @@ impl TilingEngine {
         // Whatever the window is (tiled, floating, unmanaged), it is what the user is
         // looking at now.
         self.record_ipc_foreground(window_id);
+        if let Some((output, _)) = self.pin_location(window_id) {
+            self.monitors.set_focused(output);
+            self.monitors.get_mut(&output).unwrap().set_focus(window_id);
+            self.focus_layer = Some(FocusLayer::Tiling);
+            self.last_activated = Some(window_id);
+            self.apply_layout_for_monitor(output, backend);
+            return None;
+        }
         if self.floating_windows.contains(&window_id) {
             // niri's focus layers: a float the user selected is the floating layer.
             self.focus_layer = Some(FocusLayer::Floating);
@@ -4847,6 +5020,7 @@ impl TilingEngine {
     ) -> Option<WindowId> {
         foreground
             .and_then(|fg| self.managed_window_for(fg.hwnd, fg.root_owner))
+            .filter(|id| !self.parked(*id))
             .or_else(|| self.state_target().map(|target| target.window))
     }
 
@@ -4854,17 +5028,18 @@ impl TilingEngine {
     /// reported as the foreground one, else the focused tile, else the topmost
     /// floating window.  This is what an action acts on when it cannot ask the OS.
     pub fn state_target(&self) -> Option<ActionTarget> {
-        if let Some(wid) = self
-            .os_foreground
-            .filter(|w| self.floating_windows.contains(w) && self.tiled_windows.contains_key(w))
-        {
+        if let Some(wid) = self.os_foreground.filter(|w| {
+            self.floating_windows.contains(w)
+                && self.tiled_windows.contains_key(w)
+                && !self.parked(*w)
+        }) {
             return Some(ActionTarget::float(wid));
         }
         if let Some(wid) = self
             .monitors
             .focused()
             .and_then(|m| m.focus_window)
-            .filter(|w| self.tiled_windows.contains_key(w))
+            .filter(|w| self.tiled_windows.contains_key(w) && !self.parked(*w))
         {
             return Some(if self.floating_windows.contains(&wid) {
                 ActionTarget::float(wid)
@@ -4874,7 +5049,11 @@ impl TilingEngine {
         }
         self.floating_windows
             .iter()
-            .filter(|w| self.tiled_windows.contains_key(*w) && !self.minimized.contains_key(*w))
+            .filter(|w| {
+                self.tiled_windows.contains_key(*w)
+                    && !self.minimized.contains_key(*w)
+                    && !self.parked(**w)
+            })
             .max_by_key(|w| self.float_homes.get(*w).map_or(0, |h| h.seq))
             .map(|w| ActionTarget::float(*w))
     }
@@ -4894,6 +5073,9 @@ impl TilingEngine {
     ) -> Option<ActionTarget> {
         if let Some(fg) = foreground {
             if let Some(wid) = self.managed_window_for(fg.hwnd, fg.root_owner) {
+                if self.parked(wid) {
+                    return None;
+                }
                 if self.floating_windows.contains(&wid) {
                     self.record_ipc_foreground(wid);
                     self.touch_float(wid);
@@ -4904,7 +5086,7 @@ impl TilingEngine {
                     });
                 }
                 self.sync_os_foreground(wid, backend);
-                if self.locate_window(wid).is_some() {
+                if self.locate_window(wid).is_some() || self.is_pinned(wid) {
                     return Some(ActionTarget {
                         window: wid,
                         floating: false,
@@ -4987,6 +5169,7 @@ impl TilingEngine {
                     rect,
                     self.tiled_windows.get(&window_id).map(|info| info.bounds),
                 ),
+                order: seq,
                 seq,
                 width_preset_idx: None,
                 width_preset_list: Vec::new(),
@@ -5111,7 +5294,7 @@ impl TilingEngine {
             {
                 continue;
             }
-            if home.workspace == active && !layer_hidden {
+            if home.workspace == active && !layer_hidden && !self.parked(*wid) {
                 to_show.push(*wid);
             } else {
                 to_hide.push(*wid);
@@ -5262,6 +5445,7 @@ impl TilingEngine {
         if let Some(rect) = self.float_action_rect(window_id, backend) {
             self.float_memory.insert(window_id, rect);
         }
+        self.scratchpad.remove(&window_id);
         self.float_homes.remove(&window_id);
         self.floating_windows.remove(&window_id);
         if let Some(ws) = self
@@ -5595,6 +5779,10 @@ impl TilingEngine {
     /// when that is not the active one) and bring it to the top of the float stack.
     /// `false` when `window_id` is not a floating window.
     pub fn focus_float(&mut self, window_id: WindowId, backend: &BackendHandle) -> bool {
+        if self.parked(window_id) {
+            self.show_scratchpad(Some(window_id), backend);
+            return true;
+        }
         if !self.floating_windows.contains(&window_id) {
             return false;
         }
@@ -5707,6 +5895,9 @@ impl TilingEngine {
         workspace_id: i32,
         backend: &BackendHandle,
     ) {
+        if self.scratchpad.contains_key(&window_id) {
+            return;
+        }
         let Some((output, _)) = self.float_location(window_id) else {
             return;
         };
@@ -5735,6 +5926,7 @@ impl TilingEngine {
                             rect,
                             self.tiled_windows.get(&window_id).map(|info| info.bounds),
                         ),
+                        order: seq,
                         seq,
                         width_preset_idx: None,
                         width_preset_list: Vec::new(),
@@ -6601,7 +6793,7 @@ impl TilingEngine {
     }
 
     fn finish_overview_close(&mut self, backend: &BackendHandle) {
-        self.overview_camera = overview::OverviewCamera::default();
+        let camera = std::mem::take(&mut self.overview_camera);
         let focused_output = match self.monitors.focused_id() {
             Some(o) => o,
             None => return,
@@ -6621,8 +6813,19 @@ impl TilingEngine {
         // invariant on the way out, before deciding which tiles to hide.
         self.maintain_empty_workspace(focused_output);
 
-        // Hide every tile that isn't on the active workspace of the focused
-        // monitor.  Other monitors' active workspaces stay visible.
+        // All displays supplied live sources. Restore inactive tabs, rows and
+        // floats on each without activating a window behind the user's choice.
+        if camera.output.is_some() {
+            let others: Vec<_> = self
+                .monitors
+                .keys()
+                .copied()
+                .filter(|o| *o != focused_output)
+                .collect();
+            for other in others {
+                self.apply_layout_for_monitor_with_activation(other, backend, false);
+            }
+        }
         let to_hide: Vec<WindowId> = {
             let mut acc: Vec<WindowId> = Vec::new();
             if let Some(monitor) = self.monitors.get(&focused_output) {
@@ -6650,7 +6853,17 @@ impl TilingEngine {
         }
 
         // Re-scroll to the focused column
-        self.scroll_to_focused_column(focused_output, backend);
+        if camera.dismissed {
+            self.apply_layout_for_monitor_with_activation(focused_output, backend, false);
+        } else if let Some(wid) = camera
+            .selected_float
+            .filter(|id| self.is_floating(*id) && !self.is_minimized(*id))
+        {
+            self.apply_layout_for_monitor_with_activation(focused_output, backend, false);
+            self.focus_float(wid, backend);
+        } else {
+            self.scroll_to_focused_column(focused_output, backend);
+        }
     }
 
     /// Check if overview mode is active
@@ -8145,6 +8358,19 @@ impl TilingEngine {
         self.consume_or_expel_window(true, backend);
     }
 
+    pub fn edit_stack(&mut self, join_right: Option<bool>, backend: &BackendHandle) {
+        let Some((output, window)) = self.column_op_target() else {
+            return;
+        };
+        let changed = self
+            .monitors
+            .get_mut(&output)
+            .is_some_and(|m| m.edit_stack(window, join_right));
+        if changed {
+            self.finish_column_op(output, backend);
+        }
+    }
+
     fn consume_or_expel_window(&mut self, right: bool, backend: &BackendHandle) {
         let Some((output, window)) = self.column_op_target() else {
             return;
@@ -9118,7 +9344,7 @@ fn restorable_bounds(original: Rect, work_areas: &[Rect], nth: usize) -> Rect {
 }
 
 /// True when `now` is not what was `last` noted; `last` follows `now`.
-fn workspace_changed(last: &mut Option<i32>, now: Option<i32>) -> bool {
+fn workspace_changed(last: &mut Option<(OutputId, i32)>, now: Option<(OutputId, i32)>) -> bool {
     if *last == now {
         false
     } else {
@@ -9134,12 +9360,26 @@ mod tests {
 
     #[test]
     fn workspace_watch_fires_only_when_the_focused_workspace_differs() {
+        let output = OutputId::from_name("a");
         let mut last = None;
         assert!(!workspace_changed(&mut last, None), "nothing to report yet");
-        assert!(workspace_changed(&mut last, Some(0)), "the first workspace");
-        assert!(!workspace_changed(&mut last, Some(0)), "same workspace");
-        assert!(workspace_changed(&mut last, Some(1)));
-        assert!(workspace_changed(&mut last, Some(0)), "back again");
+        assert!(
+            workspace_changed(&mut last, Some((output, 0))),
+            "the first workspace"
+        );
+        assert!(
+            !workspace_changed(&mut last, Some((output, 0))),
+            "same workspace"
+        );
+        assert!(workspace_changed(&mut last, Some((output, 1))));
+        assert!(
+            workspace_changed(&mut last, Some((output, 0))),
+            "back again"
+        );
+        assert!(workspace_changed(
+            &mut last,
+            Some((OutputId::from_name("b"), 0))
+        ));
         assert!(
             workspace_changed(&mut last, None),
             "the focused monitor went away"
@@ -9150,13 +9390,14 @@ mod tests {
     #[test]
     fn a_layout_pass_notes_the_workspace_a_switch_ended_on() {
         let mut engine = make_engine();
+        let output = engine.focused_output().unwrap();
         let backend = BackendHandle::default_for_test();
         engine.apply_all(&backend);
-        assert_eq!(engine.last_noted_workspace, Some(0));
+        assert_eq!(engine.last_noted_workspace, Some((output, 0)));
         engine.switch_workspace(1, &backend);
-        assert_eq!(engine.last_noted_workspace, Some(1));
+        assert_eq!(engine.last_noted_workspace, Some((output, 1)));
         engine.switch_workspace(0, &backend);
-        assert_eq!(engine.last_noted_workspace, Some(0));
+        assert_eq!(engine.last_noted_workspace, Some((output, 0)));
     }
 
     fn make_engine() -> TilingEngine {
@@ -9240,7 +9481,7 @@ mod tests {
         assert_eq!(column_windows(&engine, output), vec![vec![100]]);
 
         assert!(engine.handle_window_destroyed(WindowId::new(100), &backend));
-        assert_eq!(engine.last_noted_workspace, Some(0));
+        assert_eq!(engine.last_noted_workspace, Some((output, 0)));
         assert!(column_windows(&engine, output).is_empty());
     }
 
@@ -16673,6 +16914,46 @@ mod tests {
     // Runtime-defect regression tests (live desktop: focus loop, ghost tiles,
     // windows left behind, narrow columns)
     // -----------------------------------------------------------------------
+
+    #[test]
+    fn shared_edges_handle_negative_origins_vertical_stacks_and_minimums() {
+        let view = Rect::new(-1280, -100, 1280, 900);
+        let right = Rect::new(-200, 0, 400, 600);
+        let visible = Rect::new(-200, 0, 200, 600);
+        assert_eq!(clip_to_view(right, view, 0, 1900), Some(visible));
+        assert_eq!(clip_to_view(right, view, 200, 1900), Some(visible));
+        assert_eq!(clip_to_view(right, view, 201, 1900), None);
+        let bottom = Rect::new(-900, 640, 500, 320);
+        assert_eq!(
+            clip_to_view(bottom, view, 100, 1900),
+            Some(Rect::new(-900, 640, 500, 160))
+        );
+    }
+
+    #[test]
+    fn pin_and_seam_resize_only_the_exposed_part_until_native_minimum() {
+        let strip = Rect::new(500, 0, 600, 800);
+        for x in [0, 800] {
+            let tile = Rect::new(x, 20, 800, 600);
+            for min in [0, 240, 300] {
+                let visible = clip_to_view(tile, strip, min, 1900).unwrap();
+                assert_eq!(visible, Rect::new(x.max(500), 20, 300, 600));
+            }
+            assert_eq!(clip_to_view(tile, strip, 360, 1900), None);
+            // Parking preserves the original width. A visual crop is the
+            // intersection of the source and strip, with no source resize.
+            let outside = Rect::new(1100, 20, 800, 600);
+            assert_eq!(
+                clip_to_view(outside, strip, 360, 1900),
+                Some(Rect::new(500, 1900, 800, 600))
+            );
+            assert_eq!(
+                overview_geometry::intersect(tile, strip).unwrap().size.w,
+                300
+            );
+            assert_eq!(tile.size.w, 800);
+        }
+    }
 
     #[test]
     fn test_parked_rect_keeps_visible_tiles_and_parks_off_screen_ones() {

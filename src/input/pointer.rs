@@ -81,7 +81,7 @@ pub fn effective_binds(config: &Config) -> Vec<EffectiveBind> {
             for m in mods.split('+') {
                 flags |= match m {
                     "Mod" => mod_key,
-                    "Shift" => super::MOD_SHIFT,
+                    "Shift" => super::secondary_modifier(mod_key),
                     "Ctrl" => super::MOD_CTRL,
                     "Alt" => super::MOD_ALT,
                     _ => 0,
@@ -304,6 +304,14 @@ mod tests {
         assert!(none.is_empty());
         let defaults = effective_binds(&parse("binds { extend-defaults true; }"));
         assert_eq!(defaults.len(), DEFAULT_BINDS.len());
+        let alt_shift = effective_binds(&parse(
+            "input { mod-key \"alt-shift\"; }\nbinds { extend-defaults true; }",
+        ));
+        assert_eq!(alt_shift.len(), DEFAULT_BINDS.len());
+        assert!(alt_shift.iter().any(|b| {
+            b.modifiers == super::super::MOD_ALT | super::super::MOD_SHIFT
+                && b.action == Action::FocusWorkspaceNext
+        }));
         let down = defaults
             .iter()
             .find(|b| {

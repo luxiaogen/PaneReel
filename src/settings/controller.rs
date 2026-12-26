@@ -216,7 +216,7 @@ pub fn companion_path(name: &str) -> Result<PathBuf> {
 
 pub fn startup_manager(config: &Path) -> Result<crate::hooks::StartupManager> {
     Ok(
-        crate::hooks::StartupManager::for_executable(&companion_path("wiri.exe")?)
+        crate::hooks::StartupManager::for_executable(&companion_path("Drift.exe")?)
             .with_config(config),
     )
 }
@@ -224,7 +224,7 @@ pub fn startup_manager(config: &Path) -> Result<crate::hooks::StartupManager> {
 pub fn startup_enabled(config: &Path) -> Result<bool> {
     let manager = startup_manager(config)?;
     if let Some(existing) = manager.get_registered_path_checked()? {
-        verify_startup_entry(&existing, &companion_path("wiri.exe")?, config)?;
+        verify_startup_entry(&existing, &companion_path("Drift.exe")?, config)?;
         Ok(true)
     } else {
         Ok(false)
@@ -234,7 +234,7 @@ pub fn startup_enabled(config: &Path) -> Result<bool> {
 pub fn set_startup(config: &Path, enabled: bool) -> Result<()> {
     let manager = startup_manager(config)?;
     if let Some(existing) = manager.get_registered_path_checked()? {
-        let exe = companion_path("wiri.exe")?;
+        let exe = companion_path("Drift.exe")?;
         verify_startup_entry(&existing, &exe, config)?;
     } else if !enabled {
         return Ok(());
@@ -317,7 +317,7 @@ pub async fn start(config: &Path) -> Result<String> {
     let version = crate::version_string();
     let observed = inspect_status_at(&pipe, config, &version, None, REQUEST_TIMEOUT).await;
     ensure!(observed.stopped, "{}", observed.message);
-    let daemon = companion_path("wiri.exe")?;
+    let daemon = companion_path("Drift.exe")?;
     ensure!(
         daemon.is_file(),
         "Wiri.exe is missing beside Settings. Repair the installation."

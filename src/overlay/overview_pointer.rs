@@ -1,12 +1,35 @@
 //! Pure overview pointer state: click vs drag, insertion gaps, and high-resolution wheel.
 use super::thumbnail_overview::{OverviewCommand, OverviewContext};
+use crate::layout::workspace::ColumnDrop;
 use crate::utils::{Rect, WindowId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropTarget {
     Workspace(i32),
+    Card(i32, ColumnDrop),
     /// Before this workspace; None means below the last workspace.
     InsertBefore(Option<i32>),
+}
+
+/// The outer quarters insert a column. The middle half joins a stack.
+/// Ignore the moving thumbnail so the underlying target remains reachable.
+pub fn card_drop(
+    window: WindowId,
+    tiles: impl Iterator<Item = (WindowId, Rect)>,
+    x: i32,
+    y: i32,
+) -> Option<ColumnDrop> {
+    let (id, rect) = tiles
+        .into_iter()
+        .find(|&(id, rect)| id != window && super::thumbnail_overview::contains(rect, x, y))?;
+    let quarter = rect.size.w as i32 / 4;
+    Some(if x < rect.loc.x + quarter {
+        ColumnDrop::Before(id)
+    } else if x >= rect.right() - quarter {
+        ColumnDrop::After(id)
+    } else {
+        ColumnDrop::Stack(id)
+    })
 }
 
 pub fn drop_target(context: &OverviewContext, x: i32, y: i32) -> Option<DropTarget> {
@@ -47,7 +70,7 @@ pub struct Pointer {
     pressed: Option<(OverviewCommand, i32, i32)>,
     current: (i32, i32),
     dragging: bool,
-    right: Option<i32>,
+    right: Option<(i32, Option<i32>)>,
     wheel_remainder: i32,
     anchor: Option<Rect>,
     touch: Option<Touch>,
@@ -95,10 +118,16 @@ impl Pointer {
         if let Some((_, ox, oy)) = self.pressed {
             self.dragging |= i64::from(x - ox).pow(2) + i64::from(y - oy).pow(2) >= 64;
         }
-        if let Some(last) = &mut self.right {
-            let delta = last.saturating_sub(x);
-            *last = x;
-            return Some(OverviewCommand::ScrollView(delta));
+        if let Some((last_x, last_y)) = &mut self.right {
+            let dx = *last_x - x;
+            *last_x = x;
+            return Some(if let Some(previous) = last_y {
+                let dy = *previous - y;
+                *previous = y;
+                OverviewCommand::Pan(dx, dy)
+            } else {
+                OverviewCommand::ScrollView(dx)
+            });
         }
         if let (Some(touch), Some((_, ox, oy))) = (&mut self.touch, self.pressed) {
             if touch.long {
@@ -136,8 +165,8 @@ impl Pointer {
     pub fn motion(&mut self, x: i32, y: i32) -> Option<OverviewCommand> {
         self.move_to(x, y)
     }
-    pub fn right_press(&mut self, x: i32) {
-        self.right = Some(x);
+    pub fn right_press(&mut self, x: i32, y: Option<i32>) {
+        self.right = Some((x, y));
     }
     pub fn right_release(&mut self) {
         self.right = None;
@@ -152,6 +181,27 @@ impl Pointer {
             _ => None,
         }
     }
+    pub(super) fn drag_display<'a>(
+        &self,
+        context: &'a OverviewContext,
+    ) -> Option<&'a OverviewContext> {
+        let (_, x, y) = self.pressed?;
+        context.at(x, y)
+    }
+
+    pub(super) fn dwell_target(&self, context: &OverviewContext, x: i32, y: i32) -> Option<u64> {
+        self.dragging_window()?;
+        let display = self.drag_display(context)?;
+        if !super::thumbnail_overview::contains(display.bounds, x, y) {
+            return None;
+        }
+        display
+            .workspaces
+            .iter()
+            .find(|ws| !ws.active && super::thumbnail_overview::contains(ws.rect, x, y))
+            .map(|ws| ws.ipc_id)
+    }
+
     pub fn release(
         &mut self,
         context: Option<&OverviewContext>,
@@ -160,12 +210,14 @@ impl Pointer {
     ) -> Option<OverviewCommand> {
         self.motion(x, y);
         let dragged = self.dragging_window();
+        let source = context.and_then(|c| self.drag_display(c));
         let pressed = self.pressed.take();
         let panned = self.touch.take().is_some_and(|touch| touch.panning);
         self.dragging = false;
         if let Some((window, _, _)) = dragged {
-            return context
-                .and_then(|c| drop_target(c, x, y))
+            // Row keys are display-local. A drag crossing a seam cannot be
+            // applied to a same-numbered row back on the source display.
+            return drop_target(source?, x, y)
                 .map(|target| OverviewCommand::DropWindow { window, target });
         }
         if panned {
@@ -212,6 +264,7 @@ mod tests {
     use crate::overlay::thumbnail_overview::OverviewWorkspace;
     fn context() -> OverviewContext {
         OverviewContext {
+            secondary: Vec::new(),
             bounds: Rect::new(-100, 0, 800, 800),
             focused: None,
             workspaces: vec![
@@ -220,6 +273,24 @@ mod tests {
             ],
         }
     }
+    #[test]
+    fn dwell_and_drop_never_retarget_a_same_numbered_row_on_another_monitor() {
+        let mut c = context();
+        let mut above = context();
+        above.bounds.loc.y = -800;
+        for ws in &mut above.workspaces {
+            ws.rect.loc.y -= 800;
+            ws.ipc_id += 100;
+        }
+        c.secondary.push(above);
+        let mut p = Pointer::default();
+        p.press(OverviewCommand::SelectWindow(WindowId::new(1)), 200, -600);
+        p.motion(200, -300);
+        assert_eq!(p.dwell_target(&c, 200, -300), Some(101));
+        assert_eq!(p.dwell_target(&c, 200, 500), None);
+        assert_eq!(p.release(Some(&c), 200, 500), None);
+    }
+
     #[test]
     fn drop_distinguishes_workspaces_and_all_three_insertion_regions() {
         let c = context();
@@ -234,6 +305,18 @@ mod tests {
         }
         assert_eq!(drop_target(&c, -101, 50), None);
     }
+    #[test]
+    fn card_edges_insert_while_center_joins_and_stale_drag_image_is_ignored() {
+        let (a, b) = (WindowId::new(1), WindowId::new(2));
+        let r = Rect::new(-200, 0, 200, 120);
+        let at = |x| card_drop(a, [(a, r), (b, r)].into_iter(), x, 50);
+        assert_eq!(at(-200), Some(ColumnDrop::Before(b)));
+        assert_eq!(at(-150), Some(ColumnDrop::Stack(b)));
+        assert_eq!(at(-50), Some(ColumnDrop::After(b)));
+        assert_eq!(at(0), None);
+        assert_eq!(card_drop(a, [(a, r)].into_iter(), -100, 50), None);
+    }
+
     #[test]
     fn click_does_not_move_and_real_drag_does_not_close() {
         let id = WindowId::new(5);
@@ -349,8 +432,12 @@ mod tests {
         assert_eq!(p.wheel(240).len(), 2);
         assert_eq!(p.motion(40, 40), None);
         assert_eq!(p.motion(80, 80), None);
-        p.right_press(80);
+        p.right_press(80, None);
         assert_eq!(p.motion(100, 80), Some(OverviewCommand::ScrollView(-20)));
+        p.right_release();
+        p.right_press(100, Some(80));
+        assert_eq!(p.motion(90, 110), Some(OverviewCommand::Pan(10, -30)));
+        assert_eq!(p.motion(90, 90), Some(OverviewCommand::Pan(0, 20)));
         p.cancel();
         assert_eq!(p.motion(200, 80), None);
     }

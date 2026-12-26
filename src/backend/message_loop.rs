@@ -11,9 +11,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
-    GetMessageW, PostQuitMessage, PostThreadMessageW, RegisterClassW, ShowWindow, TranslateMessage,
-    SW_MINIMIZE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_DISPLAYCHANGE, WM_USER, WNDCLASSW,
-    WNDCLASS_STYLES,
+    GetMessageW, KillTimer, PostQuitMessage, PostThreadMessageW, RegisterClassW, SetTimer,
+    ShowWindow, TranslateMessage, SW_MINIMIZE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY,
+    WM_DISPLAYCHANGE, WM_TIMER, WM_USER, WNDCLASSW, WNDCLASS_STYLES,
 };
 
 use super::BackendHandle;
@@ -28,6 +28,7 @@ const WM_STOP_MESSAGE_LOOP: u32 = WM_USER + 100;
 /// Custom message sent to the hotkey thread to trigger re-registration
 const WM_RELOAD_HOTKEYS: u32 = WM_USER + 102;
 const WM_SETTINGS_FOCUS: u32 = WM_USER + 103;
+const HOLD_GUIDE_TIMER: usize = (WM_USER + 318) as usize;
 
 /// Reuse the existing foreground WinEvent stream, with no extra polling timer.
 pub(crate) fn settings_foreground_changed() {
@@ -56,11 +57,11 @@ const MOD_WIN: u32 = 0x0008;
 // (gap zone) or passed through to the window (content zone).  The engine helper
 // `TilingEngine::is_over_gap` is implemented in `src/layout/engine.rs`.
 
-/// Resolve a `mod-key` config string to a (prefix, prefix+shift) pair of Win32 modifier flags.
+/// Resolve a `mod-key` config string to a (prefix, movement prefix) pair of Win32 modifier flags.
 /// A value wiri does not know falls back to Ctrl+Alt (config loading already warned about it).
 fn resolve_mod_prefix(name: &str) -> (u32, u32) {
     let prefix = crate::input::mod_key_flags(name).unwrap_or(crate::input::DEFAULT_MOD_KEY);
-    (prefix, prefix | MOD_SHIFT)
+    (prefix, prefix | crate::input::secondary_modifier(prefix))
 }
 
 /// Turn one config bind into a `(modifiers, vk, action)` hotkey row, or say why
@@ -869,7 +870,13 @@ impl MessageLoop {
                 {
                     continue;
                 }
+                if msg.message == WM_TIMER && msg.hwnd == hwnd && msg.wParam.0 == HOLD_GUIDE_TIMER {
+                    let _ = KillTimer(hwnd, HOLD_GUIDE_TIMER);
+                    update_hold_guide(hwnd, &engine);
+                    continue;
+                }
                 if msg.message == WM_RELOAD_HOTKEYS && msg.hwnd.0.is_null() {
+                    crate::input::low_level_hook::cancel_hold_guide();
                     crate::input::focus::reload();
                     crate::input::dnd::configure(engine.clone(), backend_handle.clone());
                     crate::input::touchpen::shutdown();
@@ -936,6 +943,9 @@ impl MessageLoop {
                                         &quit_tx,
                                     );
                                 }
+                            }
+                            crate::input::dispatch::Work::HoldGuide => {
+                                update_hold_guide(hwnd, &engine)
                             }
                             crate::input::dispatch::Work::Task(task) => task(),
                         }
@@ -1159,6 +1169,8 @@ pub(crate) fn perform_action_on(
         None => crate::layout::query_foreground(),
     };
     let target = match action {
+        // An explicit activation must never fall back to another selection.
+        Action::ActivateWindow if window.is_some() => None,
         Action::Quit
         | Action::Spawn(_)
         | Action::SpawnCmd(_)
@@ -1256,6 +1268,7 @@ pub(crate) fn perform_action_on(
         Action::GridPan(pan) => engine.write().unified_grid_pan(*pan, backend),
         Action::ToggleKeyboardShortcutsInhibit => {
             keyboard::ENGINE.lock().toggle_inhibit();
+            crate::input::low_level_hook::cancel_hold_guide();
             info!(
                 "Keyboard shortcuts inhibited: {}",
                 keyboard::ENGINE.lock().inhibited()
@@ -1634,6 +1647,47 @@ pub(crate) fn perform_action_on(
                 engine.write().expel_window_from_column(backend);
             }
         }
+        Action::PreviousFloat => {
+            engine.write().previous_float(backend);
+        }
+        Action::ActivateWindow => {
+            if let Some(id) = window
+                .map(WindowId::new)
+                .or_else(|| target.map(|t| t.window))
+            {
+                engine.write().focus_action_window(id, backend);
+            }
+        }
+        Action::PinLeft => {
+            if float_of(target).is_none() {
+                engine.write().toggle_pin(false, backend);
+            }
+        }
+        Action::PinRight => {
+            if float_of(target).is_none() {
+                engine.write().toggle_pin(true, backend);
+            }
+        }
+        Action::ToggleScratchpad => {
+            engine
+                .write()
+                .toggle_scratchpad(target.map(|t| t.window), backend);
+        }
+        Action::ScratchpadWindow => {
+            if let Some(t) = target {
+                engine.write().toggle_scratchpad_window(t.window, backend);
+            }
+        }
+        Action::JoinLeft | Action::JoinRight | Action::Unjoin => {
+            if float_of(target).is_none() {
+                let side = match action {
+                    Action::JoinLeft => Some(false),
+                    Action::JoinRight => Some(true),
+                    _ => None,
+                };
+                engine.write().edit_stack(side, backend);
+            }
+        }
         Action::ConsumeOrExpelWindowLeft => {
             if float_of(target).is_none() {
                 engine.write().consume_or_expel_window_left(backend);
@@ -1845,11 +1899,50 @@ pub(crate) fn perform_action_on(
     }
 }
 
+/// The UI thread owns a single transient timer. Delayed work and stale WM_TIMER
+/// messages always recheck the latest chord and its original deadline.
+fn update_hold_guide(hwnd: HWND, engine: &Arc<parking_lot::RwLock<TilingEngine>>) {
+    use crate::input::low_level_hook::{hold_allowed, hold_deadline, hold_still_down};
+    let Some(deadline) = hold_deadline() else {
+        return;
+    };
+    let enabled = {
+        let engine = engine.read();
+        !engine.is_overview()
+            && engine
+                .full_config()
+                .is_some_and(|cfg| resolve_mod_prefix(&cfg.input.mod_key).0.count_ones() == 2)
+    };
+    if !enabled || crate::window::foreground_is_settings() || !hold_allowed() {
+        return;
+    }
+    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+    if !remaining.is_zero() {
+        unsafe {
+            SetTimer(
+                hwnd,
+                HOLD_GUIDE_TIMER,
+                remaining.as_millis() as u32 + 1,
+                None,
+            );
+        }
+    } else if hold_still_down() {
+        present_hotkey_overlay(engine, Some(deadline));
+    }
+}
+
 /// Toggle the "Important Hotkeys" sheet from the live registered bindings and the config's
 /// `hotkey-overlay` options.  Shared by the `show-hotkey-overlay` action and the startup path in
 /// `main` (nothing is on screen at startup, so there the toggle only opens it).  Returns how many
 /// rows the sheet has.
 pub fn show_hotkey_overlay(engine: &Arc<parking_lot::RwLock<TilingEngine>>) -> usize {
+    present_hotkey_overlay(engine, None)
+}
+
+fn present_hotkey_overlay(
+    engine: &Arc<parking_lot::RwLock<TilingEngine>>,
+    hold: Option<std::time::Instant>,
+) -> usize {
     let Some(cs) = crate::overlay::bindings_cheatsheet::get_global_cheatsheet() else {
         info!("ShowKeyBindings: cheatsheet overlay not installed (main.rs wiring missing)");
         return 0;
@@ -1892,9 +1985,13 @@ pub fn show_hotkey_overlay(engine: &Arc<parking_lot::RwLock<TilingEngine>>) -> u
         None => guide,
     };
     let was_visible = cs.is_visible();
-    cs.toggle(guide);
+    if let Some(deadline) = hold {
+        cs.show_hint(guide, deadline);
+    } else {
+        cs.toggle(guide);
+    }
     // niri announces the hotkey list when it opens (not when it closes).
-    if !was_visible {
+    if !was_visible && cs.is_visible() {
         crate::a11y::announce_hotkey_list();
     }
     count

@@ -29,7 +29,7 @@ pub fn select(
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("wiri")
+                .join("Drift")
                 .join("config.kdl"),
             explicit: false,
         }
@@ -61,7 +61,7 @@ impl ConfigPath {
             .open(&self.path)
         {
             Ok(mut file) => {
-                file.write_all(include_bytes!("../../resources/default_config.kdl"))?;
+                file.write_all(include_bytes!("../../resources/drift.kdl"))?;
                 Ok(true)
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
@@ -95,7 +95,7 @@ mod tests {
         assert!(!regular.explicit);
         assert_eq!(
             regular.path,
-            PathBuf::from("profile").join("wiri/config.kdl")
+            PathBuf::from("profile").join("Drift/config.kdl")
         );
     }
     #[test]

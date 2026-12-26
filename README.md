@@ -1,221 +1,142 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiri-banner-dark.svg">
-    <img src="docs/assets/wiri-banner-light.svg" alt="wiri: a scrollable-tiling window manager for Windows" width="860">
-  </picture>
-</p>
+# Drift
+
+**Windows x64 滚动平铺窗口管理器** · Rust · v0.5 试用版
+
+Drift 把窗口排成一列列，按 `Alt+Shift+←` 或 `Alt+Shift+→` 就能左右切换。想找其他工作区的窗口，按 `Alt+Shift+O` 打开总览，滚动浏览后单击缩略图，或按 `Esc` 返回。
 
 <p align="center">
-  wiri is a scrollable-tiling window manager for Windows: windows sit in columns on an endless strip, and opening a new window never resizes the others.
+  <img src="assets/readme/themes.svg" width="100%" alt="Drift 配色示意。夜航使用深蓝背景和薄荷绿焦点环，晴空使用浅蓝背景和蓝色焦点环。">
 </p>
 
-<p align="center">
-  <a href="https://github.com/jolionlands/wiri/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/jolionlands/wiri/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="Platform: Windows x64 and ARM64" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20ARM64-0078D4">
-  <img alt="Built with Rust" src="https://img.shields.io/badge/built%20with-Rust-DEA584?logo=rust&logoColor=black">
-  <a href="https://github.com/jolionlands/wiri/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/jolionlands/wiri?color=8957e5"></a>
-</p>
+配色示意　[夜航](examples/themes/night.kdl) · [晴空](examples/themes/sky.kdl)　｜　[如何应用主题](#调整窗口配色)
 
-<p align="center">
-  <a href="https://github.com/jolionlands/wiri/releases/latest"><img alt="Download wiri for Windows (x64 and ARM64)" src="https://img.shields.io/badge/Download-Windows%20x64%20%7C%20ARM64-2ea44f?style=for-the-badge&logo=windows11&logoColor=white"></a>
-</p>
+## 第一次运行
 
-<p align="center">
-  <a href="docs/assets/demo.mp4"><img src="docs/assets/demo.webp" alt="wiri on a live desktop: columns on an endless strip, move and resize, tabbed columns, workspaces, the pannable overview, floating and fullscreen, and the unified XY grid" width="860"></a>
-  <br>
-  <em>wiri on a live desktop, recorded by <a href="scripts/demo/record-demo.ps1">scripts/demo/record-demo.ps1</a>. Click it for the full-quality MP4.</em>
-</p>
+已有旧配置时，先退出旧实例，双击 **Try Drift.cmd** 可直接试用随包的 `drift.kdl`，保留用户目录里的配置。双击 **Drift.exe** 仍然使用原来的配置路径。
 
-## Status
+1. 保存工作，退出 Wiri 等其他平铺窗口管理器。解压 `Drift-v0.5-Windows-x64.zip`，让三个 exe 留在同一目录。
+2. 打开记事本和浏览器，双击 **Try Drift.cmd**。脚本会先校验随包配置，成功后启动 Drift。它会立即排列已有窗口。资源管理器、微信和系统设置默认浮动。
+3. 按 `Alt+Shift+R` 切换列宽，再用 `Alt+Shift+←` 或 `Alt+Shift+→` 切换窗口，观察焦点环的位置。
 
-Download prebuilt binaries for x86_64 and ARM64 Windows from the [latest release](https://github.com/jolionlands/wiri/releases/latest). The measurements below come from one x64 laptop, and multi-monitor, mixed-DPI and ARM64 testing on real hardware are still in progress.
+**退出**时按 `Ctrl+Alt+Shift+Q`，或右键托盘图标选择 **Quit Drift**。便携包里的 `Exit Drift.cmd` 也能请求正常退出，让 Drift 尝试恢复窗口位置。
 
-## Why wiri
+## 调整窗口配色
 
-- **niri's model, on Windows.** Windows are columns on an endless strip, and each monitor has its own stack of dynamic workspaces. Opening a window never resizes the others.
-- **Light and quick.** Idle CPU measures effectively zero, and a key press has the window in its new place in under 6 ms at the median. See [Performance](#performance).
-- **Speaks niri's language.** The config uses niri's KDL syntax, so `binds {}` blocks and `window-rule`s paste in as they are. `wiri-ctl` mirrors `niri msg`, with niri-shaped JSON for windows and workspaces.
-- **Tested on a real desktop.** An automated harness sends real keyboard input to real windows and checks the results. The run behind v0.1.0 passed 911 of its 915 checks.
+用 **Try Drift.cmd** 启动时，配置文件是解压目录里的 `drift.kdl`。两个主题已放在同一目录，直接在这个文件末尾加下方的 `include` 即可。用 **Drift.exe** 启动时，按下面的步骤修改用户配置。
 
-## Screenshots
+### 用设置面板改焦点环
 
-| | |
-| :---: | :---: |
-| ![The overview: workspaces zoomed out](docs/assets/shot-overview.png)<br>**Overview.** The workspaces zoomed out, with live window thumbnails. Toggle it with `Ctrl+Alt+Space`. | ![A tabbed column](docs/assets/shot-tabbed.png)<br>**Tabbed column.** A tab indicator sits on the column's edge, and the second window is the one shown. |
-| ![A focused window with a focus ring and border](docs/assets/shot-decorated.png)<br>**Focus ring and border.** The focused window gets a coloured ring and border. The others keep a grey frame. | ![The keyboard shortcuts guide](docs/assets/shot-hotkeys.png)<br>**Keyboard shortcuts.** `Mod+Shift+/` shows every bound key, grouped by what it does, as key caps. Any key closes it. |
-| ![A workspace switch in progress](docs/assets/shot-workspace-slide.png)<br>**Workspace switch.** Caught mid-animation: the windows slide as the workspace changes. | ![Three tiled columns with gaps](docs/assets/shot-three-windows.png)<br>**Columns on the strip.** Three columns with gaps. The focused window has a blue ring. |
+单击托盘里的 Drift 图标，或双击 **wiri-settings.exe**。打开 **Layout**，按下表修改，再点 **Save changes**。切回一个平铺窗口查看效果。
 
-Screenshots come from the live desktop test harness on a 1366×768 display.
+| 设置项 | 作用 | 示例值 |
+| --- | --- | --- |
+| Active border color | 当前窗口的边框 | `#5EEAD4` |
+| Focus ring color | 边框外的焦点环 | `#5EEAD4` |
+| Focus ring width | 环的宽度，填 0 隐藏 | `3` |
 
-## Quick start
+### 应用整套配色
 
-**Download:** grab the zip for your machine from the [latest release](https://github.com/jolionlands/wiri/releases/latest) (`x86_64` for most PCs, `aarch64` for Windows on ARM), unzip it and run `wiri.exe`. Each zip has a `.sha256` file to check it against. The binaries are not code-signed yet, so SmartScreen may ask before the first start.
+选一套示例。两套都保留原来的快捷键、列宽和浮动规则，应用内部的配色由应用自己控制。
 
-**Build from source:** you need [Rust](https://rustup.rs) and Git. In PowerShell:
+| 颜色 | [夜航 · night.kdl](examples/themes/night.kdl) | [晴空 · sky.kdl](examples/themes/sky.kdl) |
+| --- | --- | --- |
+| 当前窗口 | `#5EEAD4` | `#2563EB` |
+| 其他窗口 | `#425571` | `#99B4CF` |
+| 总览背景 | `#101C2C` | `#E8F1FB` |
 
-```pwsh
-git clone https://github.com/jolionlands/wiri.git
-cd wiri
-cargo build --release
-.\target\release\wiri.exe
-```
-
-The build produces `wiri.exe` (the window manager), `wiri-ctl.exe` (the command-line client), and `wiri-settings.exe` (native configuration). Open Settings to configure Wiri before starting window management. This branch also builds a per-user Windows installer with Start Menu shortcuts, repair and removal: see [Windows setup](docs/WINDOWS-SETUP.md). Public v0.1.0 downloads contain the earlier two-binary portable release; the setup/settings build has not been published there.
-
-A tray icon appears when the manager runs. Click it to open Settings; the context menu retains the other commands. To quit, run `wiri-ctl quit`, use the tray menu, or press `Ctrl+Alt+Shift+Q`. Turn on **Start with Windows** on the Settings Home page for the selected config. The daemon's CLI alternative is `wiri.exe --register-autostart`; it writes only to your per-user Run key.
-
-wiri normally reads `%APPDATA%\wiri\config.kdl`. Use [native Settings](docs/NATIVE-SETTINGS.md) for common changes, or edit the KDL directly. The full walkthrough is in [docs/QUICKSTART.md](docs/QUICKSTART.md).
-
-## Default key bindings
-
-All defaults use **Ctrl+Alt** as the modifier, and you can remap any of them in your config.
-
-| Key combo | Action |
-| --- | --- |
-| `Ctrl+Alt+←/→` | Focus column left / right |
-| `Ctrl+Alt+↑/↓` | Focus up / down within a column |
-| `Ctrl+Alt+Shift+←/→` | Move the focused column left / right |
-| `Ctrl+Alt+H/L` | Scroll the view left / right (vim-keys) |
-| `Ctrl+Alt+1..9` | Switch to workspace N |
-| `Ctrl+Alt+Space` | Toggle overview (zoom out) |
-| `←` / `→` in overview | Focus columns and scroll along the workspace |
-| `↑` / `↓` in overview | Focus the previous or next workspace |
-| `Enter` / `Esc` in overview | Open the selection or close the overview |
-| ``Ctrl+Alt+` `` | Focus the previous window |
-| `Ctrl+Alt+F` | Toggle fullscreen |
-| `Ctrl+Alt+T` | Toggle floating |
-| `Ctrl+Alt+Q` | Close the focused window |
-| `Ctrl+Alt+Return` | Open `cmd.exe` |
-| `Ctrl+Alt+Shift+Q` | Quit wiri |
-| `Alt` + left-drag | Interactive move |
-| `Alt` + right-drag | Interactive resize at the window edge |
-
-## Configuration
-
-wiri reads [KDL](https://kdl.dev), the config syntax niri uses. This is a trimmed copy of [`examples/minimal.kdl`](examples/minimal.kdl):
+1. 右键 Drift 托盘图标，选择 **Open config folder**。默认目录是 `%APPDATA%\Drift`。先备份其中的 `config.kdl`，保留同目录的其他配置文件。
+2. 把上表里的两个 `.kdl` 文件保存到这个目录，和 `config.kdl` 放在一起。从 GitHub 下载时选择 **Download raw file**，确认文件名末尾没有多出 `.txt`。
+3. 打开 `config.kdl`，在**文件末尾**另起一行，粘贴下面这行并保存。
 
 ```kdl
-version "1.0"
-
-input {
-    mod-key "ctrl-alt"
-}
-
-// Keep wiri's built-in binds. Without extend-defaults, a binds block
-// binds only what it lists.
-binds {
-    extend-defaults
-}
-
-layout {
-    gaps 12
-    column-width 700
-
-    border {
-        width 3
-        inactive-color "#3c3836"
-        active-color "#83a598"
-    }
-}
-
-animations {
-    on
-    duration 180
-    easing "ease-out-cubic"
-}
+include "night.kdl"
 ```
 
-Add your own binds to the same `binds` block. A bind on the same keys as a built-in wins. [`examples/cheatsheet.kdl`](examples/cheatsheet.kdl) binds every action to a memorable chord, which is a good way to learn the keymap. A mistake in the file is reported with its line and column, and the last good config stays in use. For every option, see [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md) (section 4).
+4. 从托盘菜单选择 **Reload config**。按 `Alt+Shift+O` 检查总览背景，按 `Esc` 返回，再切换窗口看焦点环。
 
-## Unified XY grid (opt-in wiri extension)
+- **切换到晴空**　把刚才那一行改为 `include "sky.kdl"`，保存并重载。
+- **恢复原配色**　删掉自己加的那一行，保存并重载。
+- **微调颜色**　编辑选中的主题文件。`active-color` 控制当前窗口，`inactive-color` 控制其他窗口，`backdrop-color` 控制总览背景。
 
-With `unified-grid` on, the desktop is one 2D grid: every workspace row on a monitor shares one horizontal camera, so moving up or down lands on the column under you, and you can move diagonally in one step. Columns keep their own widths. Without the flag, wiri behaves exactly like niri.
+> 首次启动会把[内置配置](resources/drift.kdl)写到用户目录。解压目录里的 `drift.kdl` 只是样本。如果用过 `--config`、`WIRI_CONFIG` 或 `NIRI_CONFIG`，以托盘打开的目录和实际指定的文件为准。
 
-```kdl
-layout {
-    unified-grid
-    unified-grid-chord-ms 150   // two arrows within this window make one diagonal move; 0 turns it off
-}
+### 只切换设置窗口的深浅色
 
-binds {
-    Mod+Alt+U { focus-up-left; }
-    Mod+Alt+I { focus-up-right; }
-    Mod+Alt+J { focus-down-left; }
-    Mod+Alt+L { focus-down-right; }
-}
+设置窗口默认跟随 Windows 的深浅色和强调色，高对比度优先。先关闭设置窗口，在解压目录打开 PowerShell，运行下面的命令即可临时使用深色界面。
+
+```powershell
+.\wiri-settings.exe --theme dark
 ```
 
-The same four directions exist as `move-window-up-left` … `move-window-down-right` and `pan-up-left` … `pan-down-right`, from binds, `wiri-ctl action` and IPC. Hold one arrow and press the perpendicular one to make a single diagonal move; a single press never waits. It can be turned on for one monitor only. The overview draws the same grid: with the flag on, every workspace row of the zoomed-out view uses that monitor's one camera, so columns line up across rows, and the diagonal actions, the two-arrow chord and a two-axis scroll pan the overview camera diagonally too. The full design is in [docs/design/unified-grid.md](docs/design/unified-grid.md).
+将 `dark` 换成 `light` 可用浅色，换成 `system` 可跟随系统。这个参数只影响本次打开的设置窗口。
 
+## 键鼠速查
 
-## Scripting with wiri-ctl
+### 避开输入法切换快捷键
 
-`wiri-ctl` talks to the running daemon over a named pipe. Its output is readable by default, and `--json` gives raw output for scripts.
+默认 `Mod` 是 `Alt+Shift`。如果它会切换输入语言，推荐改用 `Win+Alt`。
 
-```pwsh
-wiri-ctl state                          # summary of the running daemon
-wiri-ctl switch-workspace 3             # jump to workspace 3
-wiri-ctl windows --json | jq '.result'  # raw window list, niri-shaped (needs jq)
-wiri-ctl events --types '*'             # stream events as they happen
-```
+- **用设置面板**　单击 Drift 托盘图标，进入 **Input & shortcuts → Keyboard → Mod shortcut prefix**，选 **Windows + Alt**，点 **Save changes**。恢复默认时选 **Alt + Shift**。设置会通过同目录的包含文件保存，后续可在面板里继续改。
+- **直接改文件**　用 **Try Drift.cmd** 启动就编辑同目录的 [drift.kdl](resources/drift.kdl)。直接运行 **Drift.exe** 时默认编辑 `%APPDATA%\Drift\config.kdl`。把已有 `input` 块中的 `mod-key "alt-shift"` 替换成 `mod-key "win-alt"`，保存后在托盘选择 **Reload config**。
 
-## niri parity
+改完按 `Win+Alt+O` 打开总览，单独按住 `Win+Alt` 约 600 毫秒显示快捷键。下表的 `Alt+Shift` 随 Mod 改变，鼠标操作也一样。**退出始终用 `Ctrl+Alt+Shift+Q`**。如果你选择 `ctrl-alt`，还要把 `Ctrl+Mod+` 改成 `Shift+Mod+`，避免移动和聚焦使用同一组合键。
 
-wiri is checked against niri's main branch (snapshot of 22 October 2026). Each feature row is checked in the code, not in the docs. At the latest recount, from 30 October 2026:
+### 默认键位
 
-- **314 of 397** applicable features are done (79.1%), **83** are partial, and **none** are missing. Rows move to done only after their live checks pass in a full desktop run.
-- All **143** niri actions are recognised. The nine that are specific to Wayland compositors return an explicit error.
-
-Row-by-row status and open items are in [docs/parity/README.md](docs/parity/README.md).
-
-## Performance
-
-These figures come from one Windows 11 x64 laptop (Intel Core i5-8350U, 1366×768 display at 96 DPI). Each figure is from a single run, with synthetic keyboard input.
-
-| What | Result |
+| 操作 | 默认绑定 |
 | --- | --- |
-| Idle CPU over 30 seconds | 0 ms, below the counter's 15.6 ms resolution |
-| Key press to window repositioned (10 keys, timed at the target window) | median 5.85 ms, max 7.54 ms |
-| Launch to first tiled layout | about 64 ms (one cold start) |
-| Animation frame interval | 16.7 ms (60 Hz), about 0.13 ms of CPU per frame |
-| Memory at rest | about 4.4 MiB private, 17.8 MiB working set |
+| 左右切列 | `Alt+Shift+←/→` 或 `Alt+Shift+H/L` |
+| 同列上下切换 | `Alt+Shift+↑/↓` 或 `Alt+Shift+K/J` |
+| 工作区提示 | 切换时在目标屏上方短暂显示编号或名称，实心圆标记当前位置，最多显示 5 个圆点 |
+| 上一个 / 下一个工作区 | `Alt+Shift+I/U` |
+| 左右移动整列 | `Ctrl+Alt+Shift+←/→` |
+| 同列内移动窗口 | `Ctrl+Alt+Shift+↑/↓` 或 `Ctrl+Alt+Shift+K/J` |
+| 整列移到上方 / 下方工作区 | `Ctrl+Alt+Shift+I/U` 或 `Ctrl+Alt+Shift+PageUp/PageDown` |
+| 切换工作区 / 移动整列到指定工作区 | `Alt+Shift+1…9` / `Ctrl+Alt+Shift+1…9` |
+| 居中 / 浮动 / 标签列 | `Alt+Shift+C/V/W` |
+| 合入相邻列或拆出 | `Alt+Shift+[` 或 `Alt+Shift+]` |
+| 切换工作区 / 切换列 | 按住 `Alt+Shift` 纵向 / 横向滚轮 |
+| 移动 / 缩放窗口 | 按住 `Alt+Shift` 左键 / 右键拖动 |
+| 最近窗口 / 同应用窗口 | `Alt+Shift+Tab` / Alt+Shift+反引号 |
+| 切换列宽 / 最大化当前列 | `Alt+Shift+R/F` |
+| 固定当前列到左侧 / 右侧 | `Alt+Shift+P` / `Ctrl+Alt+Shift+P`，同侧再按一次取消 |
+| 加入或移出暂存区 | `Ctrl+Alt+Shift+S`。首次加入会收起，移出后保持浮动，按 `Alt+Shift+V` 回到平铺 |
+| 取出或收起暂存区 | `Alt+Shift+S` 显示整组，在同屏切换工作区时跟随。聚焦组内窗口再按收起，最小化的窗口保持最小化 |
+| 打开或关闭总览 | `Alt+Shift+O` |
+| 总览中浏览 | 滚轮上下，`Shift` + 滚轮左右，或按住右键拖动 |
+| 总览中搜索 | 输入窗口名或应用名，Tab 切换，Enter 激活，Esc 清空后再按一次退出。系统拒绝聚焦时自动退出总览。Ctrl+W 请求关闭所选窗口 |
+| 总览中整理卡片 | 拖到目标卡片中央合并，拖到左右外侧四分之一区域独立成列。拖到两行间新建工作区 |
+| 加入左列 / 加入右列 / 单独拆出 | Alt+Shift 加分号、单引号、句号。合并不能跨越固定列，拆出的窗口紧靠原固定列 |
+| 轮换浮窗 / 激活窗口 | Alt+Shift 加逗号按列表倒序循环浮窗，Alt+Shift 加回车激活目标窗口。全屏时也保留目标 |
+| 返回上一窗口 | 鼠标前进侧键，会占用浏览器的前进键 |
+| 查看快捷键 | 单独按住 `Alt+Shift` 约 600 毫秒，或按 `Alt+Shift+/` |
+| 退出 Drift | `Ctrl+Alt+Shift+Q` |
 
-The key-press figure runs from the real `SendInput` call to the moved window's own UI thread receiving its new position, so it excludes only drawing the frame. The memory figures come from the same measured run ([details](docs/parity/2026-10-29-test-laptop-r4.md#owned-target-acknowledgement-performance)). These are x64 numbers, and ARM64 measurements are still to come. The method and the raw numbers are in [docs/PERF.md](docs/PERF.md).
+## 多屏和触控板
 
-## Coming soon
+- `Alt+Shift+O` 在各屏同时打开总览。搜索框位于打开总览的屏幕，搜索范围包括各屏上的窗口和未选中的标签，不含已收起的暂存窗口和最小化窗口。
+- 默认开启自由滚动。鼠标在哪块屏幕上，滚轮和右键拖动就浏览那块屏幕。在副屏点击卡片或工作区即可切换。卡片整理限同一屏幕，跨屏松手取消拖放。
+- 固定列由所在显示器的各工作区共用。把焦点移到固定列，再按相同的组合键，即可放回当前工作区。请先取消固定再加入暂存区。
+- 正常退出时 Drift 会尝试重新显示收起的窗口。暂存分组只保留到本次退出，重启后需要重新加入。
+- 平铺窗口跨过屏幕接缝或被固定列挡住时，Drift 会按露出的宽度缩小实际窗口，文字可能重新换行。原列宽保留。完全离开可见区时会停放到屏幕外。部分露出但小于应用报告的最小宽度时，动画结束后会请求最小化，可从任务栏恢复。
+- 精确式触控板默认开启。四指上推进入总览，下拉退出，松手前可以反向拖回。Windows 自身的手势可能同时响应，可将 `touchpad { }` 改为 `touchpad { off; }` 后重载，关闭 Drift 的触控板手势。
 
-These are in progress:
+## 配置没生效时
 
-- **Pannable overview in the full desktop run.** The overview is now niri's fixed-zoom view of the endless grid, which you can pan; its checks pass on the desktop and are being added to the full automated run.
-- **Multi-monitor and mixed-DPI checks** on real hardware.
-- **ARM64 performance numbers.**
+在解压目录打开 PowerShell，检查默认配置和它引用的主题文件。若启动时指定了其他配置，请将实际路径作为参数传给 `validate-config`。
 
-## Known limits
+```powershell
+.\wiri-ctl.exe validate-config
+```
 
-- Fullscreen-exclusive games cannot be tiled (no compositor can).
-- Some UWP apps expose limited window control.
-- Some anti-cheat tools dislike the low-level mouse hook that Alt+drag uses.
-- Windows reserves some key combinations, such as `Ctrl+Alt+Tab`, so wiri cannot bind them. See [TROUBLESHOOTING](docs/TROUBLESHOOTING.md).
+按报错中的文件名和行号定位问题。检查主题文件是否存在、色值是否带引号，修正后再选 **Reload config**。重载失败时会沿用上一次有效配置。日志位于 `%LOCALAPPDATA%\wiri\wiri.log`。
 
-## Documentation
+如果异常退出后有窗口不可见，重新启动 Drift，再正常退出。恢复前保留 `%LOCALAPPDATA%\wiri\hidden.json`。
 
-- [Quick start](docs/QUICKSTART.md): install, run, keys, config, scripting and autostart
-- [Documentation](docs/DOCUMENTATION.md): every config option and the module reference
-- [Architecture](docs/SPEC.md): the design and module overview
-- [IPC protocol](docs/IPC_PROTOCOL.md): the protocol behind `wiri-ctl`
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Comparison](docs/COMPARISON.md): wiri next to niri, komorebi and FancyZones
-- [Performance](docs/PERF.md) and [niri parity](docs/parity/README.md)
+## 版本与来源
 
-## Contributing
+本版在 Apple Silicon Mac 上交叉编译，面向 Windows x64。程序未签名，尚未在 Windows 桌面实测。
 
-Pull requests and issues are welcome. Build with `cargo build --release`, test with `cargo test --release --no-fail-fast`, and check with `cargo check --release --all-targets` (CI treats warnings as errors). [CONTRIBUTING.md](CONTRIBUTING.md) has the details, and the bug and feature templates are in `.github/ISSUE_TEMPLATE/`.
+Drift 基于 [Wiri 0.3.0](https://github.com/jolionlands/wiri/tree/f6c44cc4b39a2d1e552cc931cf0a4666c2b91084) 开发，参考了 [Defi](https://github.com/qeude/Defi) 的操作习惯。设置和命令行工具沿用 Wiri 名称。
 
-## License
-
-wiri is MIT licensed. See [LICENSE](LICENSE).
-
-## Acknowledgements
-
-wiri takes its model from [niri](https://github.com/YaLTeR/niri) by Ivan Molodetskikh and its contributors, including the scrollable-tiling idea, the KDL config and much of the vocabulary. wiri is a separate Windows project, and thanks go to the niri team for the design.
+[默认配置](resources/drift.kdl) · [Mac 交叉编译脚本](scripts/build-drift-macos.sh) · [MIT 许可](LICENSE)

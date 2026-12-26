@@ -1,0 +1,18 @@
+// 夜航 · Add include "night.kdl" at the end of config.kdl.
+layout {
+    border {
+        on
+        width 2
+        active-color "#5EEAD4"
+        inactive-color "#425571"
+    }
+    focus-ring {
+        on
+        width 3
+        active-color "#5EEAD4"
+    }
+}
+
+overview {
+    backdrop-color "#101C2C"
+}

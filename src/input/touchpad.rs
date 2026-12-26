@@ -24,63 +24,82 @@ pub enum Swipe {
     Begin,
     Delta(f64, f64),
     End(bool),
-    /// A completed four-finger vertical swipe: `true` (up) opens the overview, `false`
-    /// (down) closes it. Fired once per touch; the spring then animates the camera.
-    Overview(bool),
+    Overview { travel: f64, start: bool },
+    OverviewEnd { projection: f64, cancel: bool },
 }
 
-/// Net centroid travel (device units, where the pad is 300 across) that makes a
-/// four-finger swipe, and how much more vertical than horizontal it must be.
-const OVERVIEW_SWIPE_DISTANCE: f64 = 45.0;
-const OVERVIEW_SWIPE_DOMINANCE: f64 = 1.5;
+// Contact coordinates are normalized to 300 units across the device.
+const OVERVIEW_TRAVEL: f64 = 90.0;
 
-/// niri's four-finger vertical swipe, recognized as a discrete gesture: Windows has no
-/// compositor camera to scrub with the fingers, so the completed swipe toggles and the
-/// existing active-only spring plays. Three fingers keep their own recognizer.
 #[derive(Default)]
 struct FourFinger {
     last: BTreeMap<u32, (f64, f64)>,
     net: (f64, f64),
-    fired: bool,
+    active: bool,
+    spent: bool,
+    sample: Option<Instant>,
+    velocity: f64,
 }
 impl FourFinger {
-    fn frame(&mut self, contacts: &[Contact]) -> Option<bool> {
-        if contacts.is_empty() {
-            // Every finger lifted: the next touch may fire again.
-            *self = Self::default();
-            return None;
-        }
+    fn frame(&mut self, contacts: &[Contact], now: Instant) -> Option<Swipe> {
         let points: BTreeMap<_, _> = contacts.iter().map(|c| (c.id, (c.x, c.y))).collect();
-        if points.len() != 4
-            || points
-                .values()
-                .any(|(x, y)| !x.is_finite() || !y.is_finite())
-        {
-            // Any other count ends the swipe; `fired` stays until all fingers lift so one
-            // touch is one action even if a finger leaves and returns.
-            self.last.clear();
-            self.net = (0.0, 0.0);
-            return None;
-        }
+        let valid = points.len() == 4
+            && contacts.len() == 4
+            && points.values().all(|(x, y)| x.is_finite() && y.is_finite());
         let rebase = !self.last.keys().eq(points.keys());
-        if !rebase && !self.fired {
-            let (dx, dy) = points.iter().fold((0.0, 0.0), |(dx, dy), (id, (x, y))| {
-                let (px, py) = self.last[id];
-                (dx + x - px, dy + y - py)
+        if !valid || (self.active && rebase) {
+            let end = self.active.then(|| Swipe::OverviewEnd {
+                projection: if self
+                    .sample
+                    .is_some_and(|t| now.duration_since(t).as_millis() <= 65)
+                {
+                    (self.velocity * 0.09 / OVERVIEW_TRAVEL).clamp(-0.35, 0.35)
+                } else {
+                    0.0
+                },
+                cancel: contacts.len() >= 4,
             });
-            self.net.0 += dx / 4.0;
-            self.net.1 += dy / 4.0;
+            let spent = !contacts.is_empty() && (self.spent || self.active || contacts.len() > 4);
+            *self = Self {
+                spent,
+                ..Default::default()
+            };
+            return end;
         }
-        self.last = points;
-        if self.fired
-            || self.net.1.abs() < OVERVIEW_SWIPE_DISTANCE
-            || self.net.1.abs() < self.net.0.abs() * OVERVIEW_SWIPE_DOMINANCE
-        {
+        if self.spent {
             return None;
         }
-        self.fired = true;
-        // Pad y grows downward: fingers moving up open the overview.
-        Some(self.net.1 < 0.0)
+        let dt = self
+            .sample
+            .replace(now)
+            .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
+        if rebase {
+            self.last = points;
+            self.net = (0.0, 0.0);
+            self.velocity = 0.0;
+            return None;
+        }
+        let (dx, dy) = points.iter().fold((0.0, 0.0), |(dx, dy), (id, (x, y))| {
+            let (px, py) = self.last[id];
+            (dx + x - px, dy + py - y)
+        });
+        self.last = points;
+        self.net.0 += dx / 4.0;
+        self.net.1 += dy / 4.0;
+        self.velocity = if (0.001..0.1).contains(&dt) {
+            0.5 * self.velocity + 0.5 * dy / (4.0 * dt)
+        } else {
+            0.0
+        };
+        let start = !self.active;
+        if start && (self.net.1.abs() < 8.0 || self.net.1.abs() < self.net.0.abs() * 1.5) {
+            return None;
+        }
+        self.active = true;
+        Some(Swipe::Overview {
+            travel: self.net.1 / OVERVIEW_TRAVEL,
+            start,
+        })
     }
 }
 #[derive(Default)]
@@ -93,7 +112,7 @@ pub struct Recognizer {
 impl Recognizer {
     pub fn frame(&mut self, contacts: &[Contact]) -> Vec<Swipe> {
         let mut out = self.three_finger_frame(contacts);
-        out.extend(self.four.frame(contacts).map(Swipe::Overview));
+        out.extend(self.four.frame(contacts, Instant::now()));
         out
     }
     fn three_finger_frame(&mut self, contacts: &[Contact]) -> Vec<Swipe> {
@@ -358,28 +377,18 @@ pub fn configure(enabled: bool, engine: Arc<RwLock<TilingEngine>>, backend: Back
         tracing::info!("Precision touchpad Raw Input registered");
     }
 }
-/// A completed four-finger swipe on the input pump: up opens (or reverses a closing)
-/// overview, down closes it. Closing while it is not open does nothing at all.
-fn overview_swipe(engine: &Arc<RwLock<TilingEngine>>, backend: &BackendHandle, open: bool) {
-    let changed = {
-        let mut engine = engine.write();
-        if open {
-            engine.enter_overview(backend);
-            true
-        } else if engine.is_overview() {
-            engine.exit_overview(backend);
-            true
-        } else {
-            false
-        }
-    };
-    if changed {
-        crate::ipc::notify_state_changed();
-    }
+fn cancel_gesture(s: &Service) {
+    let engine = s.engine.clone();
+    let backend = s.backend.clone();
+    let time = s.clock.elapsed();
+    super::dispatch::send_work(Box::new(move || {
+        super::gestures::external_end(&engine, &backend, time, true);
+        engine.write().end_overview_drag(0.0, true, &backend);
+    }));
 }
 pub fn shutdown() {
     if let Some(s) = SERVICE.with(|s| s.borrow_mut().take()) {
-        super::gestures::external_end(&s.engine, &s.backend, s.clock.elapsed(), true);
+        cancel_gesture(&s);
         unsafe {
             let devices = [RAWINPUTDEVICE {
                 usUsagePage: 0x0d,
@@ -405,7 +414,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             if let Some(s) = s.borrow_mut().as_mut() {
                 s.devices.remove(&lp.0);
                 if s.owner == Some(lp.0) {
-                    super::gestures::external_end(&s.engine, &s.backend, s.clock.elapsed(), true);
+                    cancel_gesture(s);
                     s.recognizer = Recognizer::default();
                     s.owner = None;
                 }
@@ -477,8 +486,8 @@ unsafe fn receive(raw: HRAWINPUT) {
                         let backend = s.backend.clone();
                         let time = s.clock.elapsed();
                         match event {
-                            Swipe::Begin => s.owner = Some(key),
-                            Swipe::End(_) => s.owner = None,
+                            Swipe::Begin | Swipe::Overview { .. } => s.owner = Some(key),
+                            Swipe::End(_) | Swipe::OverviewEnd { .. } => s.owner = None,
                             _ => {}
                         }
                         super::dispatch::send_work(Box::new(move || match event {
@@ -489,7 +498,18 @@ unsafe fn receive(raw: HRAWINPUT) {
                             Swipe::End(cancel) => {
                                 super::gestures::external_end(&engine, &backend, time, cancel)
                             }
-                            Swipe::Overview(open) => overview_swipe(&engine, &backend, open),
+                            Swipe::Overview { travel, start } => {
+                                if start {
+                                    super::low_level_hook::cancel_hold_guide();
+                                }
+                                engine.write().drag_overview(travel, start, &backend);
+                            }
+                            Swipe::OverviewEnd { projection, cancel } => {
+                                engine
+                                    .write()
+                                    .end_overview_drag(projection, cancel, &backend);
+                                crate::ipc::notify_state_changed();
+                            }
                         }));
                     }
                 }
@@ -571,28 +591,58 @@ mod tests {
         frame(x, y, 4)
     }
     #[test]
-    fn four_finger_vertical_swipe_fires_once_and_rearms_after_all_fingers_lift() {
+    fn four_finger_swipe_tracks_reversals_until_release() {
         let mut r = Recognizer::default();
-        assert!(!r
-            .frame(&four_at(200.0, 50.0))
-            .contains(&Swipe::Overview(true)));
-        // Fingers travel up the pad (y shrinks): below the distance nothing happens.
-        assert!(!r
-            .frame(&four_at(180.0, 50.0))
-            .contains(&Swipe::Overview(true)));
-        // Crossing the distance opens exactly once; continuing to swipe does not repeat.
-        let fired = r.frame(&four_at(150.0, 50.0));
-        assert!(fired.contains(&Swipe::Overview(true)), "{fired:?}");
-        assert!(r.frame(&four_at(60.0, 50.0)).is_empty());
-        assert!(r.frame(&four_at(220.0, 50.0)).is_empty());
-        // Three fingers while four are lifting keep it spent for this touch.
-        assert!(r.frame(&frame(50.0, 100.0, 3)).is_empty());
+        assert!(r.frame(&four_at(200.0, 50.0)).is_empty());
+        assert!(r.frame(&four_at(197.0, 50.0)).is_empty());
+        assert_eq!(
+            r.frame(&four_at(155.0, 50.0)),
+            vec![Swipe::Overview {
+                travel: 0.5,
+                start: true
+            }]
+        );
+        assert_eq!(
+            r.frame(&four_at(182.0, 50.0)),
+            vec![Swipe::Overview {
+                travel: 0.2,
+                start: false
+            }]
+        );
+        assert!(matches!(
+            r.frame(&frame(50.0, 100.0, 3)).as_slice(),
+            [Swipe::OverviewEnd { cancel: false, .. }]
+        ));
         assert!(r.frame(&four_at(40.0, 50.0)).is_empty());
         r.frame(&[]);
-        // A new touch swiping down closes.
         r.frame(&four_at(40.0, 50.0));
-        let closed = r.frame(&four_at(100.0, 50.0));
-        assert!(closed.contains(&Swipe::Overview(false)), "{closed:?}");
+        assert_eq!(
+            r.frame(&four_at(130.0, 50.0)),
+            vec![Swipe::Overview {
+                travel: -1.0,
+                start: true
+            }]
+        );
+        assert!(matches!(
+            r.frame(&frame(50.0, 100.0, 5)).as_slice(),
+            [Swipe::OverviewEnd { cancel: true, .. }]
+        ));
+    }
+    #[test]
+    fn flick_projects_a_short_motion_but_holding_still_does_not() {
+        use std::time::Duration;
+        let t = Instant::now();
+        for pause in [30, 300] {
+            let mut r = FourFinger::default();
+            r.frame(&four_at(200.0, 50.0), t);
+            r.frame(&four_at(175.0, 50.0), t + Duration::from_millis(20));
+            let Some(Swipe::OverviewEnd { projection, .. }) =
+                r.frame(&[], t + Duration::from_millis(pause))
+            else {
+                panic!()
+            };
+            assert_eq!(projection > 0.25, pause == 30);
+        }
     }
     #[test]
     fn four_finger_swipe_must_be_mostly_vertical_and_ignores_rebased_contacts() {
@@ -603,7 +653,7 @@ mod tests {
             assert!(!r
                 .frame(&four_at(100.0 - x / 10.0, x))
                 .iter()
-                .any(|e| matches!(e, Swipe::Overview(_))));
+                .any(|e| matches!(e, Swipe::Overview { .. })));
         }
         let mut r = Recognizer::default();
         r.frame(&four_at(200.0, 50.0));
@@ -617,7 +667,10 @@ mod tests {
         for contact in &mut moved {
             contact.y -= 50.0;
         }
-        assert!(r.frame(&moved).contains(&Swipe::Overview(true)));
+        assert!(matches!(
+            r.frame(&moved).as_slice(),
+            [Swipe::Overview { start: true, .. }]
+        ));
     }
     #[test]
     fn three_fingers_never_produce_an_overview_swipe() {
@@ -627,11 +680,11 @@ mod tests {
             assert!(!r
                 .frame(&frame(50.0, y, 3))
                 .iter()
-                .any(|e| matches!(e, Swipe::Overview(_))));
+                .any(|e| matches!(e, Swipe::Overview { .. })));
         }
     }
     #[test]
-    fn overview_swipe_opens_closes_and_ignores_close_when_not_open() {
+    fn overview_drag_settles_cancels_and_ignores_close_when_not_open() {
         use crate::layout::Monitor;
         use crate::overlay::MockThumbnailOverview;
         use crate::utils::{OutputId, Rect};
@@ -651,16 +704,28 @@ mod tests {
         e.set_animation_notifier(Arc::new(tokio::sync::Notify::new()));
         let engine = Arc::new(RwLock::new(e));
         let backend = BackendHandle::default_for_test();
-        overview_swipe(&engine, &backend, false);
+        engine.write().drag_overview(-0.8, true, &backend);
+        engine.write().end_overview_drag(0.0, false, &backend);
         assert_eq!((sink.enter_calls(), sink.exit_calls()), (0, 0));
-        overview_swipe(&engine, &backend, true);
-        overview_swipe(&engine, &backend, true);
+        engine.write().drag_overview(0.3, true, &backend);
+        let partial = engine.read().overview_zoom();
+        assert!(partial < 1.0);
+        engine.write().drag_overview(0.75, false, &backend);
+        assert!(engine.read().overview_zoom() < partial);
+        engine.write().end_overview_drag(0.0, false, &backend);
         assert_eq!(sink.enter_calls(), 1);
         engine
             .write()
             .tick_animations_with_backend(60_000, &backend);
         assert!(engine.read().is_overview());
-        overview_swipe(&engine, &backend, false);
+        engine.write().drag_overview(-0.8, true, &backend);
+        engine.write().end_overview_drag(0.0, true, &backend);
+        engine
+            .write()
+            .tick_animations_with_backend(60_000, &backend);
+        assert!(engine.read().is_overview());
+        engine.write().drag_overview(-0.8, true, &backend);
+        engine.write().end_overview_drag(0.0, false, &backend);
         engine
             .write()
             .tick_animations_with_backend(60_000, &backend);

@@ -89,6 +89,7 @@ impl TilingEngine {
                             output,
                             workspace,
                             slot,
+                            pin: None,
                             was_fullscreen: false,
                         },
                     );

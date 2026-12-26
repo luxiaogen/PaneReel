@@ -53,12 +53,12 @@ fn version_static() -> &'static str {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "wiri",
+    name = "Drift",
     version = version_static(),
     about = "A scrollable-tiling window manager for Windows"
 )]
 struct Args {
-    /// KDL path; otherwise use nonempty WIRI_CONFIG, NIRI_CONFIG, then APPDATA/wiri/config.kdl.
+    /// KDL path; otherwise use nonempty WIRI_CONFIG, NIRI_CONFIG, then APPDATA/Drift/config.kdl.
     #[arg(short, long, global = true)]
     config: Option<PathBuf>,
     #[command(subcommand)]
@@ -115,7 +115,12 @@ fn offline_command(args: &Args) -> Option<bool> {
             Some(!decoded.has_errors())
         }
         OfflineCommand::Completions { shell } => {
-            clap_complete::generate(*shell, &mut Args::command(), "wiri", &mut std::io::stdout());
+            clap_complete::generate(
+                *shell,
+                &mut Args::command(),
+                "Drift",
+                &mut std::io::stdout(),
+            );
             Some(true)
         }
     }
@@ -300,7 +305,7 @@ async fn run() -> Result<()> {
     let startup_decoded = wiri::config::loader::load_logged(&config_path);
     let mut pending_balloon: Option<(String, String, u32)> = created_config.then(|| {
         (
-            "wiri: default config".to_string(),
+            "Drift: default config".to_string(),
             format!("Created a default config file at {}", config_path.display()),
             0,
         )
@@ -890,75 +895,39 @@ async fn run() -> Result<()> {
     // Main loop: event driven.  It sleeps until a tray click, a workspace change, a config
     // reload, a quit request or Ctrl+C needs it; with none of those pending there is no
     // repeating timer (the startup rule expiry and a pending tray balloon are bounded).
+    let mut last_ws = None;
     'main: loop {
-        // Workspace-indicator: detect workspace switches and show the overlay.
-        // The compare is cheap — active_workspace is a plain i32 field; no Win32 calls — and
-        // runs when `workspace_watch` fires, not on a timer.
+        // Local workspace numbers repeat across monitors. Take one consistent
+        // snapshot for the indicator, accessibility announcement and IPC event.
         {
-            static LAST_WS: parking_lot::Mutex<Option<i32>> = parking_lot::const_mutex(None);
-            let current: Option<i32> = engine
-                .read()
-                .monitors()
-                .focused()
-                .map(|m| m.active_workspace_id());
-            let mut last = LAST_WS.lock();
-            if current != *last {
-                if let Some(ws_id) = current {
-                    // The workspace's name when it has one, otherwise "Workspace N"
-                    // with N its position from the top of the monitor.
-                    let label = {
-                        let eng = engine.read();
-                        match eng.monitors().focused_id() {
-                            Some(oid) => eng.workspace_label(oid, ws_id),
-                            None => format!("Workspace {}", ws_id + 1),
-                        }
+            let eng = engine.read();
+            let monitor = eng.monitors().focused();
+            let current = monitor.map(|m| (m.output_id, m.active_workspace_id()));
+            if current != last_ws {
+                if let Some(m) = monitor {
+                    let output = m.output_id;
+                    let ws = m.active_workspace_id();
+                    let number = eng.workspace_number_on(output, ws);
+                    let name = eng.workspace_name_on(output, ws);
+                    let label =
+                        workspace_indicator_label(number, m.workspaces.len(), name.as_deref());
+                    let bounds = wiri::overlay::MonitorBounds {
+                        x: m.bounds.loc.x,
+                        y: m.bounds.loc.y,
+                        w: m.bounds.size.w as i32,
+                        h: m.bounds.size.h as i32,
                     };
-                    // niri announces a workspace *switch*, not the state wiri starts in: a
-                    // screen reader hears "Workspace <name>" (or "Workspace <n>").
-                    if last.is_some() {
-                        let eng = engine.read();
-                        match eng.monitors().focused_id() {
-                            Some(oid) => wiri::a11y::announce_workspace(
-                                eng.workspace_name_on(oid, ws_id).as_deref(),
-                                eng.workspace_number_on(oid, ws_id),
-                            ),
-                            None => wiri::a11y::announce_workspace(None, ws_id + 1),
-                        }
+                    drop(eng);
+                    if last_ws.is_some() {
+                        wiri::a11y::announce_workspace(name.as_deref(), number);
                     }
-                    // Show the overlay centred over the focused monitor so it
-                    // lands on the screen the user is looking at — falls back
-                    // to the primary monitor if no focused monitor is set.
-                    let focused_bounds =
-                        engine
-                            .read()
-                            .monitors()
-                            .focused()
-                            .map(|m| wiri::overlay::MonitorBounds {
-                                x: m.bounds.loc.x,
-                                y: m.bounds.loc.y,
-                                w: m.bounds.size.w as i32,
-                                h: m.bounds.size.h as i32,
-                            });
-                    match focused_bounds {
-                        Some(b) => overlay.show_at(&label, b),
-                        None => overlay.show(&label),
-                    }
-                    // Broadcast workspace switch to IPC subscribers.
-                    // OutputId wraps a u64 name-hash; expose it via .as_u64().
-                    let focused = {
-                        let eng = engine.read();
-                        eng.monitors()
-                            .focused_id()
-                            .map(|oid| (oid, eng.workspace_number_on(oid, ws_id)))
-                    };
-                    if let Some((focused_oid, number)) = focused {
-                        ipc_server.broadcast_event(IpcEvent::WorkspaceSwitched {
-                            workspace_id: number,
-                            monitor_id: focused_oid.as_u64(),
-                        });
-                    }
+                    overlay.show_at(&label, bounds);
+                    ipc_server.broadcast_event(IpcEvent::WorkspaceSwitched {
+                        workspace_id: number,
+                        monitor_id: output.as_u64(),
+                    });
                 }
-                *last = current;
+                last_ws = current;
             }
         }
 
@@ -1979,4 +1948,30 @@ mod c2_cli_tests {
             ));
         }
     }
+}
+
+// Keep the active position in a five-dot viewport even on long strips.
+fn workspace_indicator_label(number: i32, count: usize, name: Option<&str>) -> String {
+    let count = count as i32;
+    let start = (number - 2).min(count - 4).max(1);
+    let dots: String = (start..=count.min(start + 4))
+        .map(|index| if index == number { '●' } else { '○' })
+        .collect();
+    match name {
+        Some(name) => format!(
+            "{dots}  {number} · {}",
+            name.chars().take(6).collect::<String>()
+        ),
+        None => format!("{dots}  {number} / {count}"),
+    }
+}
+
+#[test]
+fn indicator_uses_local_positions_and_limits_the_visible_range() {
+    assert_eq!(workspace_indicator_label(1, 1, None), "●  1 / 1");
+    assert_eq!(
+        workspace_indicator_label(4, 9, Some("开发")),
+        "○○●○○  4 · 开发"
+    );
+    assert_eq!(workspace_indicator_label(9, 9, None), "○○○○●  9 / 9");
 }

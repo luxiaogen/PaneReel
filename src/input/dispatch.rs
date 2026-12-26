@@ -16,6 +16,7 @@ pub enum Work {
     /// A `unified-grid` arrow chord: the two arrow presses were merged into one diagonal
     /// action, so the engine continues from the state the first arrow started on.
     ChordedAction(Action),
+    HoldGuide,
     Recent(super::recent::RecentInput),
     Task(Box<dyn FnOnce() + Send>),
 }
@@ -90,6 +91,9 @@ pub fn send(action: Action) -> bool {
 /// Queue the second half of a `unified-grid` arrow chord.
 pub fn send_chorded(action: Action) -> bool {
     enqueue(Work::ChordedAction(action))
+}
+pub(crate) fn arm_hold_guide() {
+    enqueue(Work::HoldGuide);
 }
 pub fn send_work(work: Box<dyn FnOnce() + Send>) -> bool {
     enqueue(Work::Task(work))

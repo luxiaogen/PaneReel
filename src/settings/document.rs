@@ -966,6 +966,33 @@ mod tests {
     }
 
     #[test]
+    fn drift_mod_choices_keep_distinct_move_bindings_and_emergency_quit() {
+        use crate::settings::fields::{changed_fragment, initial_values};
+        let fixture = Fixture::new(include_str!("../../resources/drift.kdl"));
+        let mut document = SettingsDocument::load(&fixture.root).unwrap();
+        for (choice, flags) in [("win-alt", 9), ("alt-shift", 5)] {
+            let base = initial_values(&document.config);
+            let mut after = base.clone();
+            after.insert("mod_key".into(), choice.into());
+            let fragment = changed_fragment(&base, &after).unwrap();
+            document.save_fragment(&fragment).unwrap();
+            let config = &document.config;
+            assert_eq!(
+                crate::input::mod_key_flags(&config.input.mod_key),
+                Some(flags)
+            );
+            let mut keys = std::collections::HashSet::new();
+            for bind in &config.binds.hotkeys {
+                let mods = bind.resolve_modifiers(flags).unwrap();
+                assert!(keys.insert((mods, bind.key.to_ascii_lowercase())));
+            }
+            assert!(keys.contains(&(flags, "o".to_string())));
+            assert!(keys.contains(&(flags | 2, "i".to_string())));
+            assert!(keys.contains(&(7, "q".to_string())));
+        }
+    }
+
+    #[test]
     fn saving_changes_preserves_original_crlf_unicode_paths_and_advanced_configuration() {
         // A typed Config rewrite, duplicate singleton append, or wrong include base breaks this.
         let original = concat!(

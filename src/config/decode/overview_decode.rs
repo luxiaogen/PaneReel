@@ -7,6 +7,11 @@ impl Decoder {
         self.section(node);
         for child in node.kids() {
             match norm(&child.name).as_str() {
+                "free-scroll" => {
+                    if let Some(value) = self.flag(child) {
+                        cfg.free_scroll = value;
+                    }
+                }
                 "zoom" => {
                     if let Some(value) = self.arg_number(child, 0.0, 1.0) {
                         cfg.zoom = value;
@@ -109,7 +114,13 @@ impl Decoder {
                 _ => self.unknown(
                     child,
                     "'overview'",
-                    &["zoom", "backdrop-color", "wallpaper", "workspace-shadow"],
+                    &[
+                        "zoom",
+                        "free-scroll",
+                        "backdrop-color",
+                        "wallpaper",
+                        "workspace-shadow",
+                    ],
                 ),
             }
         }
@@ -119,6 +130,33 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use crate::config::decode::decode_text;
+
+    #[test]
+    fn drift_preset_is_valid_and_enables_free_scroll() {
+        let preset = include_str!("../../../resources/drift.kdl");
+        let parsed = decode_text(preset, "", None);
+        assert!(parsed.issues.is_empty(), "{:?}", parsed.issues);
+        let cfg = parsed.config;
+        assert!(cfg.overview.free_scroll);
+        assert!(cfg.layout.always_center_single_column);
+        assert!(cfg.animations.enabled);
+        let prefix = crate::input::mod_key_flags(&cfg.input.mod_key).unwrap();
+        assert_eq!(prefix, crate::input::MOD_ALT | crate::input::MOD_SHIFT);
+        assert!(!cfg.binds.extend_defaults);
+        assert!(cfg.recent_windows.binds.iter().all(|b| !b.action.backwards));
+        let up = cfg
+            .binds
+            .hotkeys
+            .iter()
+            .find(|b| {
+                b.key.eq_ignore_ascii_case("up")
+                    && b.resolve_modifiers(prefix) == Ok(prefix | crate::input::MOD_CTRL)
+            })
+            .unwrap();
+        assert_eq!(up.parse_action(), Some(crate::input::Action::MoveWindowUp));
+        assert!(!decode_text("", "", None).config.overview.free_scroll);
+    }
+
     #[test]
     fn overview_defaults_and_all_niri_options_are_applied() {
         let d = decode_text(

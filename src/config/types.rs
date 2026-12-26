@@ -180,8 +180,7 @@ pub struct InputConfig {
     /// When true, keyboard focus follows the mouse pointer automatically.
     pub focus_follows_mouse: bool,
     /// Modifier prefix for default keybindings. One of: "ctrl-alt" (default),
-    /// "alt", "super" (Win key), "win-alt", "ctrl-shift". Custom KDL `binds`
-    /// override this entirely.
+    /// "alt-shift", "alt", "ctrl", "super" (Win key), "win-alt", "ctrl-shift".
     pub mod_key: String,
     /// niri's `workspace-auto-back-and-forth`: asking for the workspace you are on
     /// (`focus-workspace 2` while on the second one) goes back to the previous

@@ -134,6 +134,32 @@ fn remembered_window(monitor: &Monitor, column: usize) -> Option<WindowId> {
 fn tile_target(monitor: &Monitor, step: FocusStep) -> Option<WindowId> {
     use FocusStep::*;
     let ws = monitor.workspace()?;
+    if let Some(edge) = monitor.focus_window.and_then(|w| monitor.pin_index(w)) {
+        let pin = monitor.pins[edge].as_ref()?;
+        let column = &pin.columns[0];
+        let index = column.index_of(monitor.focus_window?)?;
+        let inward = || {
+            let target = if edge == 0 {
+                0
+            } else {
+                ws.columns.len().saturating_sub(1)
+            };
+            remembered_window(monitor, target).or_else(|| monitor.pin_focus(1 - edge))
+        };
+        return match step {
+            Right | RightOrMonitor | RightOrFirst if edge == 0 => inward(),
+            Left | LeftOrMonitor | LeftOrLast if edge == 1 => inward(),
+            Down | DownOrMonitor | DownOrWorkspace => {
+                column.tiles.get(index + 1).map(|t| t.window_id)
+            }
+            Up | UpOrMonitor | UpOrWorkspace => {
+                column.tiles.get(index.checked_sub(1)?).map(|t| t.window_id)
+            }
+            FirstColumn => remembered_window(monitor, 0),
+            LastColumn => remembered_window(monitor, ws.columns.len().checked_sub(1)?),
+            _ => None,
+        };
+    }
     let last = ws.columns.len().checked_sub(1)?;
     let column = monitor
         .focus_window
@@ -154,11 +180,13 @@ fn tile_target(monitor: &Monitor, step: FocusStep) -> Option<WindowId> {
         column
             .checked_sub(1)
             .and_then(|i| remembered_window(monitor, i))
+            .or_else(|| monitor.pin_focus(0))
     };
     let right = || {
         (column < last)
             .then(|| column + 1)
             .and_then(|i| remembered_window(monitor, i))
+            .or_else(|| monitor.pin_focus(1))
     };
     match step {
         Left | LeftOrMonitor => left(),
@@ -258,8 +286,11 @@ impl TilingEngine {
         window: WindowId,
         backend: &BackendHandle,
     ) -> bool {
-        if self.source_is_held(window) {
+        if self.source_is_held(window) || !self.tiled_windows.contains_key(&window) {
             return false;
+        }
+        if self.minimized.contains_key(&window) {
+            self.restore_window(window, backend);
         }
         if self.floating_windows.contains(&window) {
             if self.float_location(window).is_some() {
@@ -270,8 +301,12 @@ impl TilingEngine {
             return self.focus_float(window, backend);
         }
         self.focus_layer = Some(FocusLayer::Tiling);
-        if self.minimized.contains_key(&window) {
-            self.restore_window(window, backend);
+        if let Some((output, _)) = self.pin_location(window) {
+            self.monitors.set_focused(output);
+            self.monitors.get_mut(&output).unwrap().set_focus(window);
+            self.apply_layout_for_monitor_with_activation(output, backend, false);
+            self.activate_now(window, backend);
+            return true;
         }
         let Some((output, workspace, column)) = self.locate_window(window) else {
             return false;
@@ -366,6 +401,7 @@ impl TilingEngine {
                     **w != current
                         && h.output == home.output
                         && h.workspace == home.workspace
+                        && !self.parked(**w)
                         && self.floating_windows.contains(w)
                         && !self.minimized.contains_key(w)
                 })
@@ -391,6 +427,31 @@ impl TilingEngine {
             UpOrLeft => toward((0, -1)).or_else(|| toward((-1, 0))),
             UpOrRight => toward((0, -1)).or_else(|| toward((1, 0))),
             _ => None,
+        }
+    }
+
+    /// Walk the list backwards. Raising a float only changes its z-order.
+    pub fn previous_float(&mut self, backend: &BackendHandle) {
+        let Some(output) = self.monitors.focused_id() else {
+            return;
+        };
+        let workspace = self.monitors.get(&output).unwrap().active_workspace;
+        let mut floats: Vec<_> = self
+            .float_homes
+            .iter()
+            .filter(|(id, h)| {
+                h.output == output
+                    && h.workspace == workspace
+                    && !self.parked(**id)
+                    && self.floating_windows.contains(id)
+                    && !self.minimized.contains_key(id)
+            })
+            .map(|(id, h)| (*id, h.order, h.seq))
+            .collect();
+        floats.sort_unstable_by_key(|&(_, order, _)| order);
+        if let Some((i, _)) = floats.iter().enumerate().max_by_key(|(_, f)| f.2) {
+            let previous = (i + floats.len() - 1) % floats.len();
+            self.focus_float(floats[previous].0, backend);
         }
     }
 

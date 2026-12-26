@@ -365,14 +365,14 @@ pub fn default_config_path() -> Option<PathBuf> {
     (selected.explicit || selected.path.exists()).then_some(selected.path)
 }
 
-/// Return the canonical wiri config directory (`%APPDATA%\wiri\`).  Unlike
+/// Return the canonical Drift config directory (`%APPDATA%\Drift\`).  Unlike
 /// [`default_config_path`], this does NOT require the directory to exist — the
 /// tray menu's "Open config folder" entry uses it to create the directory on
 /// demand before opening it in Explorer.
 pub fn default_config_dir() -> Option<PathBuf> {
     std::env::var("APPDATA")
         .ok()
-        .map(|a| PathBuf::from(a).join("wiri"))
+        .map(|a| PathBuf::from(a).join("Drift"))
 }
 
 #[cfg(test)]

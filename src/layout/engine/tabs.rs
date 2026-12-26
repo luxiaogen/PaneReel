@@ -62,7 +62,12 @@ impl TilingEngine {
         let mut hidden = Vec::new();
         if let Some(monitor) = self.monitors.get_mut(&output) {
             let focus = monitor.focus_window;
-            if let Some(ws) = monitor.workspace_mut() {
+            for ws in monitor
+                .workspaces
+                .get_mut(&monitor.active_workspace)
+                .into_iter()
+                .chain(monitor.pins.iter_mut().flatten())
+            {
                 for col in &mut ws.columns {
                     if let Some(wid) = focus {
                         col.select_window(wid);

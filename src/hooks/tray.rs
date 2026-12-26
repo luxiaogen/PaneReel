@@ -7,8 +7,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
     GetCursorPos, GetMessageW, PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow,
     TrackPopupMenu, TranslateMessage, CS_HREDRAW, CS_VREDRAW, MF_SEPARATOR, MF_STRING,
-    TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND,
-    WM_DESTROY, WM_USER, WNDCLASSW,
+    TPM_LEFTALIGN, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_DESTROY, WM_USER,
+    WNDCLASSW,
 };
 // NIF_INFO, NIIF_INFO, NIM_MODIFY etc. come from the Shell glob below
 use windows::core::PCWSTR;
@@ -160,9 +160,9 @@ unsafe fn create_icon(
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     nid.hWnd = hwnd;
     nid.uID = 1;
-    nid.uFlags = NIF_MESSAGE | NIF_TIP;
+    nid.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
     nid.uCallbackMessage = WM_TRAYICON;
-    let tip: Vec<u16> = "Wiri\0".encode_utf16().collect();
+    let tip: Vec<u16> = "Drift\0".encode_utf16().collect();
     nid.szTip[..tip.len().min(128)].copy_from_slice(&tip[..tip.len().min(128)]);
 
     // Use a default system icon
@@ -422,7 +422,7 @@ impl TrayIcon {
             let reload_text: Vec<u16> = "Reload config\0".encode_utf16().collect();
             let open_dir_text: Vec<u16> = "Open config folder\0".encode_utf16().collect();
             let about_text: Vec<u16> = "About Wiri\0".encode_utf16().collect();
-            let quit_text: Vec<u16> = "Quit Wiri\0".encode_utf16().collect();
+            let quit_text: Vec<u16> = "Quit Drift\0".encode_utf16().collect();
 
             let settings_text: Vec<u16> = "Settings\0".encode_utf16().collect();
             AppendMenuW(
@@ -490,7 +490,7 @@ impl TrayIcon {
             let _ = SetForegroundWindow(hwnd);
             let _ = TrackPopupMenu(
                 hmenu,
-                TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+                TPM_LEFTALIGN | TPM_RIGHTBUTTON,
                 pt.x,
                 pt.y,
                 0,

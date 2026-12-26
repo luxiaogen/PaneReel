@@ -52,6 +52,9 @@ impl TilingEngine {
             Some(window) => window,
             None => self.resolve_action_target(backend)?.window,
         };
+        if self.scratchpad.contains_key(&window) {
+            return None;
+        }
         if self.floating_windows.contains(&window) {
             let (output, workspace) = self.float_location(window)?;
             Some((window, output, workspace))
@@ -704,9 +707,9 @@ impl TilingEngine {
         };
         let occupied: HashSet<i32> = self
             .float_homes
-            .values()
-            .filter(|home| home.output == output)
-            .map(|home| home.workspace)
+            .iter()
+            .filter(|(id, home)| home.output == output && !self.scratchpad.contains_key(id))
+            .map(|(_, home)| home.workspace)
             .chain(
                 self.minimized
                     .values()
@@ -754,9 +757,9 @@ impl TilingEngine {
     pub fn maintain_empty_workspace(&mut self, output: OutputId) {
         let occupied: HashSet<i32> = self
             .float_homes
-            .values()
-            .filter(|home| home.output == output)
-            .map(|home| home.workspace)
+            .iter()
+            .filter(|(id, home)| home.output == output && !self.scratchpad.contains_key(id))
+            .map(|(_, home)| home.workspace)
             .chain(
                 self.minimized
                     .values()
@@ -820,6 +823,7 @@ impl TilingEngine {
             monitor.focus_column = None;
             monitor.focus_window = None;
         }
+        self.carry_scratchpad(output);
         // niri `empty-workspace-above-first`: an empty workspace above the first one, so that
         // going up from the topmost workspace shows an empty one instead of stopping there.
         if !self.effective_config(output).empty_workspace_above_first {

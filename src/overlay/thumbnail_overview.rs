@@ -12,9 +12,12 @@
 
 use crate::config::overview_config::OverviewConfig;
 use crate::layout::overview_geometry::intersect;
-use crate::utils::{Rect, WindowId};
+use crate::utils::{Point, Rect, WindowId};
 #[path = "overview_appearance.rs"]
 mod appearance;
+#[path = "overview_search.rs"]
+mod search;
+pub use search::SearchItem;
 #[cfg(target_os = "windows")]
 #[path = "overview_wallpaper.rs"]
 mod wallpaper;
@@ -81,18 +84,55 @@ impl OverviewWorkspace {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverviewContext {
     pub bounds: Rect,
+    /// Only the root owns the search field. Other displays have independent rows.
+    pub secondary: Vec<OverviewContext>,
     pub workspaces: Vec<OverviewWorkspace>,
     pub focused: Option<WindowId>,
+}
+
+impl OverviewContext {
+    fn displays(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(self.secondary.iter())
+    }
+
+    pub(crate) fn at(&self, x: i32, y: i32) -> Option<&Self> {
+        self.displays()
+            .find(|display| contains(display.bounds, x, y))
+    }
+
+    pub(crate) fn desktop_bounds(&self) -> Rect {
+        self.secondary.iter().fold(self.bounds, |a, display| {
+            let b = display.bounds;
+            let x = a.loc.x.min(b.loc.x);
+            let y = a.loc.y.min(b.loc.y);
+            Rect::new(
+                x,
+                y,
+                (a.right().max(b.right()) - x) as u32,
+                (a.bottom().max(b.bottom()) - y) as u32,
+            )
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverviewCommand {
     /// Focus the window (switching workspace if needed), then exit overview.
     SelectWindow(WindowId),
+    /// Search actions carry the process of the displayed window, in case its HWND was reused.
+    SearchWindow {
+        window: WindowId,
+        pid: u32,
+        close: bool,
+    },
+    /// Another application took the foreground while the search field was active.
+    Dismiss,
     /// Activate even an empty workspace, then exit overview.
     SelectWorkspace(i32),
+    /// A pointer selection on a different monitor, where the same local key can recur.
+    SelectWorkspaceId(u64),
     /// Drag dwell changes the camera without closing it.
-    ActivateWorkspace(i32),
+    ActivateWorkspace(u64),
     PreviousWorkspace,
     NextWorkspace,
     DropWindow {
@@ -102,6 +142,9 @@ pub enum OverviewCommand {
     /// A horizontal scroll of the camera, in screen pixels (a right-drag or the
     /// horizontal axis of a two-finger scroll).
     ScrollView(i32),
+    /// Browse all rows in screen pixels, independently of the active workspace.
+    Pan(i32, i32),
+    PanAt(Point, Point),
     Close,
 }
 
@@ -121,6 +164,7 @@ pub trait ThumbnailOverviewSink: Send + Sync {
     }
     /// Default keeps existing/test sinks source-compatible.
     fn set_context(&self, _context: OverviewContext) {}
+    fn set_search_items(&self, _items: Vec<SearchItem>) {}
     fn set_appearance(&self, _style: OverviewConfig, _zoom: f64) {}
     fn retain_windows(&self, _windows: &[WindowId]) {}
     /// Asynchronous: safe while holding the engine lock.
@@ -256,22 +300,26 @@ fn hit_test(
     y: i32,
 ) -> OverviewCommand {
     if let Some(context) = context {
-        if !contains(context.bounds, x, y) {
+        let Some(display) = context.at(x, y) else {
             return OverviewCommand::Close;
-        }
+        };
         // Focused tile is visually on top when a layout supplies overlapping rects.
         let tiles: Vec<_> = tiles.into_iter().collect();
         if let Some((id, _)) = tiles
             .iter()
-            .find(|(id, r)| Some(*id) == context.focused && contains(*r, x, y))
+            .find(|(id, r)| Some(*id) == display.focused && contains(*r, x, y))
         {
             return OverviewCommand::SelectWindow(*id);
         }
         if let Some((id, _)) = tiles.iter().find(|(_, r)| contains(*r, x, y)) {
             return OverviewCommand::SelectWindow(*id);
         }
-        if let Some(ws) = context.workspaces.iter().find(|w| contains(w.rect, x, y)) {
-            return OverviewCommand::SelectWorkspace(ws.id);
+        if let Some(ws) = display.workspaces.iter().find(|w| contains(w.rect, x, y)) {
+            return if context.secondary.is_empty() {
+                OverviewCommand::SelectWorkspace(ws.id)
+            } else {
+                OverviewCommand::SelectWorkspaceId(ws.ipc_id)
+            };
         }
     } else if let Some((id, _)) = tiles.into_iter().find(|(_, r)| contains(*r, x, y)) {
         return OverviewCommand::SelectWindow(id);
@@ -352,7 +400,7 @@ mod win {
         atomic::{AtomicBool, AtomicIsize, Ordering},
         OnceLock,
     };
-    use windows::core::PCWSTR;
+    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{
         BOOL, COLORREF, HANDLE, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM,
     };
@@ -366,12 +414,17 @@ mod win {
         InvalidateRect, SetBkMode, SetTextColor, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, HDC,
         PAINTSTRUCT, TEXTMETRICW, TRANSPARENT,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_SHIFT,
+    };
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::*;
 
     const DRAG_DWELL: usize = 1;
     const LONG_PRESS: usize = 2;
     const REFRESH: u32 = WM_APP + 0x219;
+    const LOST_FOCUS: u32 = WM_APP + 0x21a;
+    const SEARCH_HEIGHT: u32 = 60;
     const BACKDROP: u32 = 0x0018_1210;
     const WORKSPACE: u32 = 0x0036_2b24;
     const FOCUS: u32 = 0x00ff_c878;
@@ -388,6 +441,7 @@ mod win {
     #[derive(Clone, Default)]
     struct Scene {
         context: Option<OverviewContext>,
+        items: Arc<[SearchItem]>,
         tiles: HashMap<WindowId, Tile>,
         appearance: OverviewConfig,
         zoom: f64,
@@ -469,7 +523,10 @@ mod win {
             let worker = session.clone();
             if std::thread::Builder::new()
                 .name("wiri-overview-host".into())
-                .spawn(move || unsafe { run(worker) })
+                .spawn(move || unsafe {
+                    run(worker.clone());
+                    worker.close();
+                })
                 .is_err()
             {
                 session.close();
@@ -500,6 +557,9 @@ mod win {
         }
         fn set_context(&self, context: OverviewContext) {
             self.publish(|s| s.context = Some(context));
+        }
+        fn set_search_items(&self, items: Vec<SearchItem>) {
+            self.publish(|s| s.items = items.into());
         }
         fn set_appearance(&self, style: OverviewConfig, zoom: f64) {
             self.publish(|s| {
@@ -538,11 +598,14 @@ mod win {
         scene: Scene,
         bounds: Rect,
         thumbnails: HashMap<WindowId, Thumbnail>,
+        edit: HWND,
+        search: search::Search,
+        composing: bool,
         hovered: Option<WindowId>,
         background: Vec<u32>,
         wallpaper: wallpaper::Cache,
         pointer: crate::overlay::overview_pointer::Pointer,
-        dwell_target: Option<i32>,
+        dwell_target: Option<u64>,
         /// The one-shot touch long-press timer is armed (only while a touch is held).
         long_press_armed: bool,
     }
@@ -557,14 +620,34 @@ mod win {
         }
     }
     impl Host {
+        fn selected(&self) -> Option<WindowId> {
+            self.search.selected(&self.scene.items).map(|item| item.id)
+        }
+
+        // DWM draws over child controls. Clip both the image and its hit area
+        // below the search strip without changing the source window or camera.
+        fn clip(&self, tile: &Tile) -> Option<Rect> {
+            let primary = self
+                .scene
+                .context
+                .as_ref()
+                .map_or(self.bounds, |c| c.bounds);
+            let mut clip = tile.clip.unwrap_or(self.bounds);
+            if clip.intersects(primary) {
+                let top = primary.loc.y + SEARCH_HEIGHT as i32;
+                let bottom = clip.bottom();
+                clip.loc.y = clip.loc.y.max(top);
+                clip.size.h = (bottom - clip.loc.y).max(0) as u32;
+            }
+            intersect(self.bounds, clip)
+        }
+
         fn visible_tile_rect(&self, id: WindowId) -> Option<Rect> {
             if !self.thumbnails.contains_key(&id) {
                 return None;
             }
             let tile = self.scene.tiles.get(&id)?;
-            let visible = intersect(tile.rect?, self.bounds)?;
-            tile.clip
-                .map_or(Some(visible), |clip| intersect(visible, clip))
+            intersect(tile.rect?, self.clip(tile)?)
         }
 
         fn tiles(&self) -> impl Iterator<Item = (WindowId, Rect)> + '_ {
@@ -578,11 +661,14 @@ mod win {
             let wallpaper_changed = scene.context.as_ref().is_some_and(|context| {
                 let session = self.session.clone();
                 self.wallpaper
-                    .update(context.bounds, scene.appearance, move || session.wake())
+                    .update(context.desktop_bounds(), scene.appearance, move || {
+                        session.wake()
+                    })
             });
             let shadow_geometry_changed = match (&self.scene.context, &scene.context) {
                 (Some(old), Some(new)) => {
                     old.bounds != new.bounds
+                        || old.secondary != new.secondary
                         || !old
                             .workspaces
                             .iter()
@@ -597,6 +683,12 @@ mod win {
                 || shadow_geometry_changed
                 || self.scene.appearance != scene.appearance
                 || self.scene.zoom != scene.zoom;
+            let focus = scene.context.as_ref().and_then(|c| c.focused);
+            if focus != self.scene.context.as_ref().and_then(|c| c.focused) {
+                self.search.follow_focus(&scene.items, focus);
+            } else if self.scene.items != scene.items {
+                self.search.refresh(&scene.items, focus);
+            }
             self.scene = scene;
             for (&id, tile) in &mut self.scene.tiles {
                 if let Some(rect) = tile.rect {
@@ -604,13 +696,18 @@ mod win {
                     if dragged != rect {
                         // A window dragged in the overview follows the pointer across
                         // workspaces, so its workspace crop no longer applies.
-                        tile.clip = None;
+                        tile.clip = self
+                            .scene
+                            .context
+                            .as_ref()
+                            .and_then(|c| self.pointer.drag_display(c))
+                            .map(|d| d.bounds);
                         tile.rect = Some(dragged);
                     }
                 }
             }
             if let Some(context) = &self.scene.context {
-                self.bounds = context.bounds;
+                self.bounds = context.desktop_bounds();
             }
             self.thumbnails.retain(|id, thumbnail| {
                 let keep = self.scene.tiles.get(id).map(|t| t.source) == Some(thumbnail.source);
@@ -635,7 +732,12 @@ mod win {
                 };
                 let geometry = tile.rect.and_then(|rect| {
                     let size: SIZE = DwmQueryThumbnailSourceSize(thumbnail.handle).ok()?;
-                    thumbnail_geometry(rect, self.bounds, (size.cx, size.cy), tile.clip)
+                    thumbnail_geometry(
+                        rect,
+                        self.bounds,
+                        (size.cx, size.cy),
+                        Some(self.clip(tile)?),
+                    )
                 });
                 let mut props = DWM_THUMBNAIL_PROPERTIES {
                     dwFlags: DWM_TNP_VISIBLE,
@@ -656,6 +758,9 @@ mod win {
                             .map_or(&[][..], |c| &c.workspaces[..]),
                         tile.clip,
                     );
+                    if !self.search.matches(id) {
+                        props.opacity /= 4;
+                    }
                     props.fVisible = BOOL(1);
                     props.fSourceClientAreaOnly = BOOL(0);
                 }
@@ -749,7 +854,12 @@ mod win {
                     self.scene
                         .context
                         .iter()
-                        .flat_map(|c| c.workspaces.iter().map(|ws| ws.rect)),
+                        .flat_map(|c| c.displays())
+                        .flat_map(|c| {
+                            c.workspaces
+                                .iter()
+                                .filter_map(|ws| intersect(c.bounds, ws.rect))
+                        }),
                     self.scene.appearance,
                     self.scene.zoom,
                     self.wallpaper.pixels(),
@@ -780,36 +890,68 @@ mod win {
             if let Some(context) = &self.scene.context {
                 let mut metrics = TEXTMETRICW::default();
                 let _ = GetTextMetricsW(dc, &mut metrics);
-                let mut previous_bottom = 0;
                 let _ = SetBkMode(dc, TRANSPARENT);
                 let _ = SetTextColor(dc, COLORREF(0x00df_d8d0));
-                for ws in &context.workspaces {
-                    let r = local(ws.rect, self.bounds);
-                    fill(
-                        dc,
-                        r,
-                        super::blend_colorref(WORKSPACE, BACKDROP, ws.opacity),
-                    );
-                    ring(dc, r, if ws.active { HOVER } else { BACKDROP }, 1);
-                    let caption =
-                        workspace_caption(r, previous_bottom, metrics.tmHeight.max(1) as u32);
-                    previous_bottom = r.bottom();
-                    let mut text: Vec<u16> = ws.label.encode_utf16().collect();
-                    let _ = DrawTextW(
-                        dc,
-                        &mut text,
-                        &mut native_rect(caption),
-                        DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
-                    );
+                for display in context.displays() {
+                    let screen = local(display.bounds, self.bounds);
+                    let mut previous_bottom = screen.loc.y;
+                    for ws in &display.workspaces {
+                        let Some(visible) = intersect(ws.rect, display.bounds) else {
+                            continue;
+                        };
+                        let r = local(visible, self.bounds);
+                        fill(
+                            dc,
+                            r,
+                            super::blend_colorref(WORKSPACE, BACKDROP, ws.opacity),
+                        );
+                        ring(dc, r, if ws.active { HOVER } else { BACKDROP }, 1);
+                        let caption =
+                            workspace_caption(r, previous_bottom, metrics.tmHeight.max(1) as u32);
+                        previous_bottom = r.bottom();
+                        let Some(caption) = intersect(caption, screen) else {
+                            continue;
+                        };
+                        let mut text: Vec<u16> = ws.label.encode_utf16().collect();
+                        let _ = DrawTextW(
+                            dc,
+                            &mut text,
+                            &mut native_rect(caption),
+                            DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+                        );
+                    }
                 }
-                if let Some(id) = self.hovered.filter(|id| Some(*id) != context.focused) {
+                let selected = self.selected();
+                if let Some(id) = self.hovered.filter(|id| Some(*id) != selected) {
                     if let Some(rect) = self.visible_tile_rect(id) {
                         ring(dc, local(rect, self.bounds), HOVER, 2);
                     }
                 }
-                if let Some(rect) = context.focused.and_then(|id| self.visible_tile_rect(id)) {
+                if let Some(rect) = selected.and_then(|id| self.visible_tile_rect(id)) {
                     ring(dc, local(rect, self.bounds), FOCUS, 4);
                 }
+                let search = local(context.bounds, self.bounds);
+                fill(
+                    dc,
+                    Rect::new(search.loc.x, search.loc.y, search.size.w, SEARCH_HEIGHT),
+                    BACKDROP,
+                );
+                let line = self.search.caption(&self.scene.items);
+                let mut text: Vec<u16> = line.encode_utf16().collect();
+                let _ = DrawTextW(
+                    dc,
+                    &mut text,
+                    &mut native_rect(Rect::new(
+                        search.loc.x + 8,
+                        search.loc.y + 36,
+                        search.size.w.saturating_sub(16),
+                        22,
+                    )),
+                    DT_SINGLELINE
+                        | DT_END_ELLIPSIS
+                        | DT_NOPREFIX
+                        | windows::Win32::Graphics::Gdi::DT_CENTER,
+                );
             }
             let _ = EndPaint(hwnd, &ps);
         }
@@ -835,6 +977,20 @@ mod win {
             bounds.size.h.max(1) as i32,
             SWP_NOACTIVATE,
         );
+        let search = local(
+            (*ptr).scene.context.as_ref().map_or(bounds, |c| c.bounds),
+            bounds,
+        );
+        let width = (search.size.w as i32 - 16).clamp(1, 540);
+        let _ = SetWindowPos(
+            (*ptr).edit,
+            HWND_TOP,
+            search.loc.x + (search.size.w as i32 - width) / 2,
+            search.loc.y + 6,
+            width,
+            26,
+            SWP_NOACTIVATE,
+        );
     }
 
     fn wide(s: &str) -> Vec<u16> {
@@ -848,6 +1004,11 @@ mod win {
             bottom: r.loc.y.saturating_add(r.size.h.min(i32::MAX as u32) as i32),
         }
     }
+    // Wheel messages already carry signed screen coordinates.
+    fn wheel_position(l: LPARAM) -> Point {
+        Point::new(l.0 as i16 as i32, (l.0 >> 16) as i16 as i32)
+    }
+
     fn local(r: Rect, bounds: Rect) -> Rect {
         Rect::new(
             r.loc.x.saturating_sub(bounds.loc.x),
@@ -920,12 +1081,118 @@ mod win {
             let _ = RegisterClassExW(&wc);
         });
     }
+
+    // Let the native EDIT run the IME. Ignore provisional EN_CHANGE text, then
+    // read the committed UTF-16 buffer after the control has finished composition.
+    unsafe extern "system" fn edit_proc(
+        edit: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+        id: usize,
+        data: usize,
+    ) -> LRESULT {
+        let ptr = data as *mut Host;
+        match msg {
+            WM_IME_STARTCOMPOSITION => (*ptr).composing = true,
+            WM_IME_ENDCOMPOSITION => {
+                let result = DefSubclassProc(edit, msg, w, l);
+                (*ptr).composing = false;
+                if let Ok(hwnd) = GetParent(edit) {
+                    read_query(ptr, hwnd);
+                }
+                return result;
+            }
+            WM_NCDESTROY => {
+                let _ = RemoveWindowSubclass(edit, Some(edit_proc), id);
+            }
+            _ => {}
+        }
+        DefSubclassProc(edit, msg, w, l)
+    }
+
+    unsafe fn read_query(ptr: *mut Host, hwnd: HWND) {
+        let edit = (*ptr).edit;
+        if (*ptr).composing || GetFocus() != edit || GetForegroundWindow() != hwnd {
+            return;
+        }
+        let mut text = vec![0; GetWindowTextLengthW(edit) as usize + 1];
+        let length = GetWindowTextW(edit, &mut text) as usize;
+        let host = &mut *ptr;
+        let focus = host.scene.context.as_ref().and_then(|c| c.focused);
+        host.search.query(
+            String::from_utf16_lossy(&text[..length]),
+            &host.scene.items,
+            focus,
+        );
+        host.update(hwnd);
+    }
+
+    // Consume commands before TranslateMessage can queue a second WM_CHAR. All
+    // other input (including VK_PROCESSKEY) stays in the standard edit control.
+    unsafe fn handle_key(ptr: *mut Host, hwnd: HWND, msg: &MSG) -> bool {
+        use search::Key;
+        let edit = (*ptr).edit;
+        if msg.message != WM_KEYDOWN
+            || msg.hwnd != edit
+            || GetFocus() != edit
+            || GetForegroundWindow() != hwnd
+        {
+            return false;
+        }
+        let Some(key) = search::edit_key(
+            msg.wParam.0 as u32,
+            GetKeyState(VK_CONTROL.0 as i32) < 0,
+            GetKeyState(VK_SHIFT.0 as i32) < 0,
+            (*ptr).composing,
+            (*ptr).search.empty(),
+        ) else {
+            return false;
+        };
+        if msg.lParam.0 & (1 << 30) != 0 && !matches!(key, Key::Cycle(_) | Key::Navigate(_)) {
+            return true;
+        }
+        let session = (*ptr).session.clone();
+        match key {
+            Key::Cycle(reverse) => {
+                (*ptr).search.cycle(reverse);
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            Key::Select | Key::Close => {
+                if let Some(item) = (*ptr).search.selected(&(*ptr).scene.items) {
+                    session.command(OverviewCommand::SearchWindow {
+                        window: item.id,
+                        pid: item.pid,
+                        close: key == Key::Close,
+                    });
+                } else if key == Key::Select && (*ptr).search.empty() {
+                    session.command(OverviewCommand::Close);
+                }
+            }
+            Key::Clear => {
+                let _ = SetWindowTextW(edit, w!(""));
+            }
+            Key::Exit => session.command(OverviewCommand::Close),
+            Key::Navigate(vk) => {
+                use crate::input::Action;
+                crate::input::dispatch::send(match vk {
+                    0x25 => Action::FocusColumnLeft,
+                    0x26 => Action::FocusWorkspacePrevious,
+                    0x27 => Action::FocusColumnRight,
+                    _ => Action::FocusWorkspaceNext,
+                });
+            }
+        }
+        true
+    }
+
     unsafe fn run(session: Arc<Session>) {
         if session.closed.load(Ordering::Acquire) {
             return;
         }
         register_class();
         let Ok(instance) = windows::Win32::System::LibraryLoader::GetModuleHandleW(None) else {
+            session.command(OverviewCommand::Dismiss);
             return;
         };
         let bounds = Rect::new(
@@ -939,6 +1206,9 @@ mod win {
             scene: Scene::default(),
             bounds,
             thumbnails: HashMap::new(),
+            edit: HWND::default(),
+            search: Default::default(),
+            composing: false,
             hovered: None,
             background: Vec::new(),
             wallpaper: Default::default(),
@@ -947,10 +1217,10 @@ mod win {
             long_press_armed: false,
         });
         let Ok(hwnd) = CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             PCWSTR(wide("WiriThumbnailOverviewHost").as_ptr()),
             PCWSTR(wide("").as_ptr()),
-            WS_POPUP,
+            WS_POPUP | WS_CLIPCHILDREN,
             bounds.loc.x,
             bounds.loc.y,
             bounds.size.w as i32,
@@ -960,8 +1230,43 @@ mod win {
             instance,
             Some((&mut *host as *mut Host).cast()),
         ) else {
+            session.command(OverviewCommand::Dismiss);
             return;
         };
+        let Ok(edit) = CreateWindowExW(
+            WS_EX_CLIENTEDGE,
+            w!("EDIT"),
+            w!(""),
+            WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+            0,
+            0,
+            1,
+            1,
+            hwnd,
+            None,
+            instance,
+            None,
+        ) else {
+            let _ = DestroyWindow(hwnd);
+            session.command(OverviewCommand::Dismiss);
+            return;
+        };
+        host.edit = edit;
+        if !SetWindowSubclass(edit, Some(edit_proc), 1, (&mut *host as *mut Host) as usize)
+            .as_bool()
+        {
+            let _ = DestroyWindow(hwnd);
+            session.command(OverviewCommand::Dismiss);
+            return;
+        }
+        let _ = SendMessageW(
+            edit,
+            windows::Win32::UI::Controls::EM_SETCUEBANNER,
+            WPARAM(1),
+            LPARAM(
+                w!("Search title or app   •   Tab to cycle   •   Enter to open").as_ptr() as isize,
+            ),
+        );
         session.hwnd.store(hwnd.0 as isize, Ordering::Release);
         crate::window::block_out::apply_to(
             crate::window::block_out::Overlay::OverviewHost,
@@ -970,14 +1275,26 @@ mod win {
         // Catches enter/exit racing before window creation; no ready-channel wait.
         refresh(&mut *host, hwnd);
         if !session.closed.load(Ordering::Acquire) {
-            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let mut keyboard = crate::input::keyboard::ENGINE.lock();
-            if !session.closed.load(Ordering::Acquire) {
-                keyboard.set_overview_open(true);
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            if GetForegroundWindow() != hwnd {
+                let _ = SetForegroundWindow(hwnd);
+            }
+            if GetForegroundWindow() == hwnd {
+                let _ = SetFocus(edit);
+            }
+            // Never leave a search-looking surface above an app which is
+            // actually receiving the user's text and Ctrl+W.
+            if GetForegroundWindow() != hwnd || GetFocus() != edit {
+                let _ = DestroyWindow(hwnd);
+                session.command(OverviewCommand::Dismiss);
+                return;
             }
         }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            if handle_key(&mut *host, hwnd, &msg) {
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -986,7 +1303,6 @@ mod win {
             let _ = DestroyWindow(hwnd);
         }
         session.hwnd.store(0, Ordering::Release);
-        session.close();
     }
     unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         if msg == WM_NCCREATE {
@@ -1009,11 +1325,49 @@ mod win {
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_COMMAND if l.0 == (*ptr).edit.0 as isize => {
+                match (w.0 >> 16) as u32 {
+                    EN_CHANGE => read_query(ptr, hwnd),
+                    EN_SETFOCUS | EN_KILLFOCUS => {
+                        let session = (*ptr).session.clone();
+                        let mut keyboard = crate::input::keyboard::ENGINE.lock();
+                        if !session.closed.load(Ordering::Acquire) {
+                            keyboard.set_overview_open((w.0 >> 16) as u32 == EN_SETFOCUS);
+                        }
+                        drop(keyboard);
+                        if (w.0 >> 16) as u32 == EN_KILLFOCUS {
+                            let _ = PostMessageW(hwnd, LOST_FOCUS, WPARAM(0), LPARAM(0));
+                        }
+                    }
+                    _ => {}
+                }
+                LRESULT(0)
+            }
+            LOST_FOCUS => {
+                if GetForegroundWindow() != hwnd || GetFocus() != (*ptr).edit {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                    (*ptr).session.clone().command(OverviewCommand::Dismiss);
+                }
+                LRESULT(0)
+            }
+            WM_SETFOCUS if !(*ptr).edit.0.is_null() => {
+                let _ = SetFocus((*ptr).edit);
+                LRESULT(0)
+            }
             WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MOUSEMOVE => {
                 let x = (l.0 as u16 as i16 as i32) + (*ptr).bounds.loc.x;
                 let y = ((l.0 >> 16) as u16 as i16 as i32) + (*ptr).bounds.loc.y;
-                let hit = hit_test((*ptr).scene.context.as_ref(), (*ptr).tiles(), x, y);
+                let in_search = (*ptr).scene.context.as_ref().is_some_and(|c| {
+                    contains(c.bounds, x, y) && y < c.bounds.loc.y + SEARCH_HEIGHT as i32
+                });
+                if in_search && matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
+                    return LRESULT(0);
+                }
+                let hit = if in_search {
+                    OverviewCommand::Close
+                } else {
+                    hit_test((*ptr).scene.context.as_ref(), (*ptr).tiles(), x, y)
+                };
                 let mut command = None;
                 match msg {
                     WM_LBUTTONDOWN => {
@@ -1036,7 +1390,19 @@ mod win {
                         SetCapture(hwnd);
                     }
                     WM_LBUTTONUP => {
-                        command = (*ptr).pointer.release((*ptr).scene.context.as_ref(), x, y);
+                        if in_search {
+                            (*ptr).pointer.cancel();
+                        } else {
+                            command = (*ptr).pointer.release((*ptr).scene.context.as_ref(), x, y);
+                        }
+                        if let Some(OverviewCommand::DropWindow { window, target }) = &mut command {
+                            use crate::overlay::overview_pointer::{card_drop, DropTarget};
+                            if let DropTarget::Workspace(row) = *target {
+                                if let Some(card) = card_drop(*window, (*ptr).tiles(), x, y) {
+                                    *target = DropTarget::Card(row, card);
+                                }
+                            }
+                        }
                         (*ptr).dwell_target = None;
                         let _ = KillTimer(hwnd, DRAG_DWELL);
                         stop_long_press(&mut *ptr, hwnd);
@@ -1044,7 +1410,8 @@ mod win {
                         (*ptr).update(hwnd);
                     }
                     WM_RBUTTONDOWN => {
-                        (*ptr).pointer.right_press(x);
+                        let free = (*ptr).scene.appearance.free_scroll;
+                        (*ptr).pointer.right_press(x, free.then_some(y));
                         SetCapture(hwnd);
                     }
                     WM_RBUTTONUP => {
@@ -1064,19 +1431,14 @@ mod win {
                             (*ptr).hovered = hovered;
                             let _ = InvalidateRect(hwnd, None, false);
                         }
-                        let target = if (*ptr).pointer.dragging_window().is_some() {
+                        let target = if in_search {
+                            None
+                        } else {
                             (*ptr)
                                 .scene
                                 .context
                                 .as_ref()
-                                .and_then(|c| {
-                                    c.workspaces
-                                        .iter()
-                                        .find(|ws| !ws.active && contains(ws.rect, x, y))
-                                })
-                                .map(|ws| ws.id)
-                        } else {
-                            None
+                                .and_then(|c| (*ptr).pointer.dwell_target(c, x, y))
                         };
                         if (*ptr).dwell_target != target {
                             let _ = KillTimer(hwnd, DRAG_DWELL);
@@ -1091,6 +1453,12 @@ mod win {
                     }
                 }
                 if let Some(command) = command {
+                    let command = match command {
+                        OverviewCommand::Pan(dx, dy) => {
+                            OverviewCommand::PanAt(Point::new(x, y), Point::new(dx, dy))
+                        }
+                        command => command,
+                    };
                     (*ptr).session.clone().command(command);
                 }
                 LRESULT(0)
@@ -1127,28 +1495,34 @@ mod win {
             WM_CONTEXTMENU => LRESULT(0),
             WM_MOUSEWHEEL => {
                 let delta = ((w.0 >> 16) as u16) as i16 as i32;
-                let commands = (*ptr).pointer.wheel(delta);
                 let session = (*ptr).session.clone();
-                for command in commands {
-                    session.command(command);
+                if (*ptr).scene.appearance.free_scroll {
+                    const MK_SHIFT: usize = 0x0004;
+                    let delta = if w.0 & MK_SHIFT != 0 {
+                        Point::new(-delta, 0)
+                    } else {
+                        Point::new(0, -delta)
+                    };
+                    session.command(OverviewCommand::PanAt(wheel_position(l), delta));
+                } else {
+                    for command in (*ptr).pointer.wheel(delta) {
+                        session.command(command);
+                    }
                 }
                 LRESULT(0)
             }
             WM_MOUSEHWHEEL => {
                 let delta = ((w.0 >> 16) as u16) as i16 as i32;
-                (*ptr)
-                    .session
-                    .clone()
-                    .command(OverviewCommand::ScrollView(delta / 4));
+                let command = if (*ptr).scene.appearance.free_scroll {
+                    OverviewCommand::PanAt(wheel_position(l), Point::new(delta, 0))
+                } else {
+                    OverviewCommand::ScrollView(delta / 4)
+                };
+                (*ptr).session.clone().command(command);
                 LRESULT(0)
             }
-            WM_KEYDOWN if w.0 == 0x1b => {
+            WM_CLOSE | WM_KEYDOWN if msg == WM_CLOSE || w.0 == 0x1b => {
                 (*ptr).session.clone().command(OverviewCommand::Close);
-                LRESULT(0)
-            }
-            WM_CLOSE => {
-                (&(*ptr).session).closed.store(true, Ordering::Release);
-                let _ = DestroyWindow(hwnd);
                 LRESULT(0)
             }
             WM_DESTROY => {
@@ -1189,6 +1563,7 @@ mod tests {
     }
     fn context() -> OverviewContext {
         OverviewContext {
+            secondary: Vec::new(),
             bounds: Rect::new(-1920, 0, 1920, 1080),
             focused: Some(WindowId::new(1)),
             workspaces: vec![OverviewWorkspace::new(
@@ -1198,6 +1573,26 @@ mod tests {
             )],
         }
     }
+    #[test]
+    fn secondary_rows_use_global_ids_and_do_not_cover_desktop_gaps() {
+        let mut c = context();
+        let mut other = context();
+        other.bounds = Rect::new(0, -300, 1280, 720);
+        other.workspaces[0].rect = Rect::new(120, -100, 500, 300);
+        other.workspaces[0].ipc_id = 91;
+        c.secondary.push(other);
+        assert_eq!(c.desktop_bounds(), Rect::new(-1920, -300, 3200, 1380));
+        assert_eq!(
+            hit_test(Some(&c), [], 200, 25),
+            OverviewCommand::SelectWorkspaceId(91)
+        );
+        assert_eq!(
+            hit_test(Some(&c), [], -1600, 130),
+            OverviewCommand::SelectWorkspaceId(2)
+        );
+        assert_eq!(hit_test(Some(&c), [], 250, 700), OverviewCommand::Close);
+    }
+
     #[test]
     fn mock_registration_is_idempotent_and_exit_clears_everything() {
         let sink = MockThumbnailOverview::new();

@@ -5,21 +5,30 @@
 //! fit-everything fit), every workspace of the monitor stacked vertically with a
 //! 10%-of-height gap and the focused one centred, and each workspace drawn through
 //! its own horizontal camera (see [`crate::layout::overview_geometry`]).
-use super::{AppliedState, BackendHandle, OverviewState, TilingEngine};
+use super::{BackendHandle, OverviewState, TilingEngine};
 use crate::layout::animation::Animation;
 use crate::layout::overview_geometry;
-use crate::overlay::thumbnail_overview::{OverviewCommand, OverviewContext, OverviewWorkspace};
+use crate::overlay::thumbnail_overview::{
+    OverviewCommand, OverviewContext, OverviewWorkspace, SearchItem,
+};
 use crate::utils::{OutputId, Point, Rect, WindowId};
 
 #[derive(Default)]
 pub(super) struct OverviewCamera {
     pub timeline: Option<Animation>,
+    drag: Option<(f64, bool)>,
     pub closing: bool,
+    pub dismissed: bool,
+    pub selected_float: Option<WindowId>,
     pub output: Option<OutputId>,
     /// niri's `workspace_render_idx`: the fractional index of the workspace the
     /// camera is centred on.  It pans (never jumps) when the focused workspace
     /// changes, exactly like niri's workspace-switch animation.
     pub render_index: f64,
+    /// Browsing previews must not switch workspaces or overwrite their scroll offsets.
+    pub browsing: Option<(i32, Option<WindowId>)>,
+    pub browse_x: i32,
+    pub secondary_browse: std::collections::HashMap<OutputId, (i32, f64)>,
     /// The in-flight vertical pan: the animation and the index it heads for.
     pub pan: Option<(Animation, f64)>,
 }
@@ -115,7 +124,61 @@ impl TilingEngine {
         options
     }
 
+    /// Scrub between the normal view and configured overview, preserving the
+    /// on-screen zoom if the user catches a spring while it is moving.
+    pub(crate) fn drag_overview(&mut self, travel: f64, start: bool, backend: &BackendHandle) {
+        let target = overview_geometry::configured_zoom(self.overview_options().zoom);
+        if start {
+            let was_open = self.is_overview() && !self.overview_camera.closing;
+            if self.thumbnail_overview.is_none() || (!was_open && travel < 0.0) {
+                return;
+            }
+            let from = self.overview_zoom();
+            if !was_open {
+                self.enter_overview(backend);
+            }
+            self.overview_camera.timeline = None;
+            self.overview_camera.drag = Some((from, was_open));
+        }
+        let Some((from, _)) = self.overview_camera.drag else {
+            return;
+        };
+        if let Some(state) = &mut self.overview {
+            state.zoom = (from - travel * (1.0 - target)).clamp(target, 1.0);
+        }
+        if let Some(output) = self.overview_camera.output {
+            self.apply_layout_for_monitor(output, backend);
+        }
+    }
+
+    pub(crate) fn end_overview_drag(
+        &mut self,
+        projection: f64,
+        cancel: bool,
+        backend: &BackendHandle,
+    ) {
+        let Some((_, was_open)) = self.overview_camera.drag.take() else {
+            return;
+        };
+        let target = overview_geometry::configured_zoom(self.overview_options().zoom);
+        let projected = self.overview_zoom() - projection * (1.0 - target);
+        let open = if cancel {
+            was_open
+        } else {
+            projected <= (1.0 + target) * 0.5
+        };
+        if open {
+            self.start_overview_camera(target);
+            if let Some(output) = self.overview_camera.output {
+                self.apply_layout_for_monitor(output, backend);
+            }
+        } else {
+            self.exit_overview(backend);
+        }
+    }
+
     fn start_overview_camera(&mut self, target: f64) {
+        self.overview_camera.drag = None;
         let from = self.overview_zoom();
         let kind = if self.animation_wake.is_some() {
             self.motion.overview_kind()
@@ -229,6 +292,22 @@ impl TilingEngine {
         let Some(target) = self.overview_camera_target(output) else {
             return;
         };
+        if let Some(anchor) = self.overview_camera.browsing {
+            // Closing interpolates both axes with the zoom. Preserve the origin
+            // until the host retires so reversing the animation is continuous.
+            if self.overview_camera.closing {
+                return;
+            }
+            let m = self.monitors.get(&output).unwrap();
+            if self.overview_options().free_scroll && anchor == (m.active_workspace, m.focus_window)
+            {
+                let last = m.workspaces.len().saturating_sub(1) as f64;
+                self.overview_camera.render_index = self.overview_camera.render_index.min(last);
+                return;
+            }
+            self.overview_camera.browsing = None;
+            self.overview_camera.browse_x = 0;
+        }
         let current = self.overview_camera.render_index;
         if (current - target).abs() < 0.0005 {
             self.overview_camera.render_index = target;
@@ -269,6 +348,8 @@ impl TilingEngine {
         if self.overview.is_some() {
             if self.overview_camera.closing {
                 self.overview_camera.closing = false;
+                self.overview_camera.dismissed = false;
+                self.overview_camera.selected_float = None;
                 self.start_overview_camera(overview_geometry::configured_zoom(
                     self.overview_options().zoom,
                 ));
@@ -298,29 +379,28 @@ impl TilingEngine {
             self.overview_options().zoom,
         ));
         sink.enter();
-        let sources: Vec<_> = self
-            .monitors
-            .get(&output)
-            .into_iter()
-            .flat_map(|m| m.workspaces.values())
-            .flat_map(|ws| &ws.columns)
-            .flat_map(|col| {
-                col.visible_tile_indices()
-                    .into_iter()
-                    .map(|i| col.tiles[i].window_id)
-            })
-            .collect();
-        for wid in sources {
-            sink.register(wid, wid.as_isize());
-            // Hidden HWNDs yield stale/blank DWM surfaces. Let them render behind the opaque
-            // topmost host. SW_SHOWNOACTIVATE never steals keyboard focus.
-            let _ = backend.show_window(wid.as_isize(), true);
-            self.applied_state
-                .entry(wid)
-                .or_insert_with(AppliedState::unset)
-                .visible = true;
-        }
         self.apply_layout_for_monitor(output, backend);
+    }
+
+    fn overview_position(&self, output: OutputId) -> (i32, f64) {
+        let camera = &self.overview_camera;
+        let (x, row) = if camera.output.is_some_and(|primary| primary != output) {
+            let Some(&position) = camera.secondary_browse.get(&output) else {
+                return (0, self.overview_camera_target(output).unwrap_or(0.0));
+            };
+            position
+        } else if camera.browsing.is_none() {
+            return (camera.browse_x, camera.render_index);
+        } else {
+            (camera.browse_x, camera.render_index)
+        };
+        let open = overview_geometry::configured_zoom(self.overview_options().zoom);
+        let remaining = ((1.0 - self.overview_zoom()) / (1.0 - open)).clamp(0.0, 1.0);
+        let target = self.overview_camera_target(output).unwrap_or(row);
+        (
+            (f64::from(x) * remaining).round() as i32,
+            target + (row - target) * remaining,
+        )
     }
 
     /// The tiles of every workspace on `output` under the overview camera, as
@@ -340,27 +420,56 @@ impl TilingEngine {
         &self,
         output: OutputId,
     ) -> (Vec<(WindowId, Rect)>, Vec<(WindowId, Rect)>) {
-        let Some(monitor) = self.monitors.get(&output) else {
-            return (Vec::new(), Vec::new());
+        let mut positions = Vec::new();
+        let mut clips = Vec::new();
+        let mut items = Vec::new();
+        let host = self.overview_camera.output.unwrap_or(output);
+        let primary = if self.thumbnail_overview.is_some() {
+            host
+        } else {
+            output
         };
+        let Some(mut context) =
+            self.output_overview_scene(primary, &mut positions, &mut clips, &mut items)
+        else {
+            return (positions, clips);
+        };
+        if let Some(sink) = &self.thumbnail_overview {
+            for &other in self.monitors.keys().filter(|&&o| o != primary) {
+                if let Some(screen) =
+                    self.output_overview_scene(other, &mut positions, &mut clips, &mut items)
+                {
+                    context.secondary.push(screen);
+                }
+            }
+            sink.set_appearance(self.overview_options(), self.overview_zoom());
+            sink.set_search_items(items);
+            sink.set_context(context);
+        }
+        (positions, clips)
+    }
+
+    fn output_overview_scene(
+        &self,
+        output: OutputId,
+        positions: &mut Vec<(WindowId, Rect)>,
+        clips: &mut Vec<(WindowId, Rect)>,
+        items: &mut Vec<SearchItem>,
+    ) -> Option<OverviewContext> {
+        let monitor = self.monitors.get(&output)?;
+        let first = positions.len();
         // The camera spans the full work area; each workspace resolves its own
         // insets inside it (C2), rather than inheriting the active workspace's view.
-        let view = monitor.work_area;
+        let view = Self::strip_work_area(monitor, self.active_workspace_config(output));
         let zoom = self.overview_zoom();
         // wiri `unified-grid`: one camera for every row of a unified monitor, so the
         // rows line up in x. `None` (mode off, the default) keeps niri's per-row camera.
         let monitor_camera = self
             .unified_grid_for(output)
             .then(|| self.camera_offset(output));
-        let workspaces = overview_workspace_stack(
-            monitor,
-            view,
-            zoom,
-            self.overview_camera.render_index,
-            self.overview_depth(output),
-        );
-        let mut positions = Vec::new();
-        let mut clips = Vec::new();
+        let (browse_x, row) = self.overview_position(output);
+        let workspaces =
+            overview_workspace_stack(monitor, view, zoom, row, self.overview_depth(output));
         for entry in &workspaces {
             let (id, workspace_rect) = (entry.id, entry.rect);
             // A receding row (depth) draws its strip at its own, smaller zoom.
@@ -403,8 +512,9 @@ impl TilingEngine {
             );
             let mut push = |wid: WindowId, rect: Rect, camera: i32| {
                 let panned = Rect::new(rect.loc.x - camera, rect.loc.y, rect.size.w, rect.size.h);
-                let screen =
+                let mut screen =
                     overview_geometry::zoom_tile(panned, workspace_rect, view_rect, row_zoom);
+                screen.loc.x -= browse_x;
                 positions.push((wid, screen));
                 clips.push((wid, row_clip));
             };
@@ -415,26 +525,70 @@ impl TilingEngine {
             // their rects are already screen positions in their own workspace, so the
             // shared camera never shifts them (and never shifts them with the mode off).
             for (wid, rect) in self.float_homes.iter().filter_map(|(wid, home)| {
-                (home.output == output && home.workspace == id)
-                    .then(|| self.float_rect_of(*wid))
-                    .flatten()
-                    .map(|rect| (*wid, rect))
+                (home.output == output
+                    && home.workspace == id
+                    && !self.parked(*wid)
+                    && !self.is_minimized(*wid))
+                .then(|| self.float_rect_of(*wid))
+                .flatten()
+                .map(|rect| (*wid, rect))
             }) {
                 push(wid, rect, 0);
             }
         }
-        // One session host exists, on the output the camera opened over: another
-        // output's layout pass must not republish its own geometry to that host.
-        let hosted = self.overview_camera.output.map_or(true, |o| o == output);
-        if let (true, Some(sink)) = (hosted, &self.thumbnail_overview) {
-            sink.set_appearance(self.overview_options(), zoom);
-            sink.set_context(OverviewContext {
-                bounds: monitor.bounds,
-                workspaces,
-                focused: monitor.focus_window,
-            });
+        for (window, rect) in self.pin_positions(monitor, self.active_workspace_config(output)) {
+            positions.push((window, rect));
+            clips.push((window, rect));
         }
-        (positions, clips)
+        if self.thumbnail_overview.is_some() {
+            if self.monitors.len() > 1 {
+                // Stacked displays can share an x range. A row scrolling out of
+                // this screen must not become visible on the adjacent one.
+                for (_, clip) in &mut clips[first..] {
+                    *clip = overview_geometry::intersect(*clip, monitor.bounds).unwrap_or_default();
+                }
+            }
+            // Use the cached process name and title. Do not query other apps from
+            // the input hook, and do not restrict matches to the current viewport.
+            let mut ordered = positions[first..].to_vec();
+            ordered.sort_by_key(|(id, rect)| (rect.loc.y, rect.loc.x, id.as_isize()));
+            // An inactive tab has no thumbnail. Keep it searchable after the visible cards.
+            let tabs = workspaces
+                .iter()
+                .filter_map(|row| monitor.workspaces.get(&row.id))
+                .flat_map(|ws| &ws.columns)
+                .flat_map(|column| &column.tiles)
+                .map(|tile| tile.window_id);
+            let mut seen = std::collections::HashSet::new();
+            items.extend(
+                ordered
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .chain(tabs)
+                    .filter(|id| seen.insert(*id) && !self.is_minimized(*id))
+                    .filter_map(|id| {
+                        let info = self.tiled_windows.get(&id)?;
+                        let app = self
+                            .rule_state
+                            .get(&id)
+                            .and_then(|s| s.process_name.as_ref())
+                            .unwrap_or(&info.class_name)
+                            .clone();
+                        Some(SearchItem {
+                            id,
+                            pid: info.process_id,
+                            title: info.title.clone(),
+                            app,
+                        })
+                    }),
+            );
+        }
+        Some(OverviewContext {
+            bounds: monitor.bounds,
+            secondary: Vec::new(),
+            workspaces,
+            focused: monitor.focus_window,
+        })
     }
 
     /// The workspace the overview currently draws under `point` (screen pixels), found in
@@ -447,9 +601,9 @@ impl TilingEngine {
         // The same camera view `workspace_overview_scene` stacks the workspaces in.
         overview_workspace_stack(
             monitor,
-            monitor.work_area,
+            Self::strip_work_area(monitor, self.active_workspace_config(output)),
             self.overview_zoom(),
-            self.overview_camera.render_index,
+            self.overview_position(output).1,
             self.overview_depth(output),
         )
         .into_iter()
@@ -457,15 +611,59 @@ impl TilingEngine {
         .map(|ws| (output, ws.id))
     }
 
+    /// The OS may destroy or reuse an HWND before its destroy notice retires
+    /// the old thumbnail. Check both the managed identity and its live owner.
+    fn current_search_window(&self, window: WindowId, pid: u32) -> bool {
+        if pid == 0
+            || self.is_minimized(window)
+            || self.tiled_windows.get(&window).map(|info| info.process_id) != Some(pid)
+        {
+            return false;
+        }
+        let mut live_pid = 0;
+        unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+                windows::Win32::Foundation::HWND(window.as_isize() as _),
+                Some(&mut live_pid),
+            );
+        }
+        live_pid == pid
+    }
+
     /// Called by the session-local host, never while holding a host mutex.
     pub fn overview_command(&mut self, command: OverviewCommand, backend: &BackendHandle) {
         if !self.is_overview() {
             return;
         }
+        if self.overview_camera.closing && !matches!(command, OverviewCommand::Dismiss) {
+            return;
+        }
         match command {
+            OverviewCommand::SearchWindow { window, pid, close } => {
+                if !self.current_search_window(window, pid) {
+                    return;
+                }
+                if close {
+                    self.close_target(super::ActionTarget {
+                        window,
+                        floating: self.is_floating(window),
+                        focus_hwnd: window.as_isize(),
+                    });
+                } else {
+                    self.overview_command(OverviewCommand::SelectWindow(window), backend);
+                }
+            }
             OverviewCommand::SelectWindow(wid) => {
-                if self.floating_windows.contains(&wid) {
-                    self.focus_float(wid, backend);
+                if let Some((output, _)) = self.pin_location(wid) {
+                    self.monitors.set_focused(output);
+                    self.monitors.get_mut(&output).unwrap().set_focus(wid);
+                    self.exit_overview(backend);
+                } else if self.floating_windows.contains(&wid) {
+                    self.overview_camera.selected_float = Some(wid);
+                    if let Some((output, workspace)) = self.float_location(wid) {
+                        self.monitors.set_focused(output);
+                        self.switch_workspace_in_overview(workspace, backend);
+                    }
                     self.exit_overview(backend);
                 } else if let Some((output, ws, _)) = self.locate_window(wid) {
                     self.monitors.set_focused(output);
@@ -476,6 +674,28 @@ impl TilingEngine {
                     self.exit_overview(backend);
                 }
             }
+            OverviewCommand::SelectWorkspaceId(ipc_id)
+            | OverviewCommand::ActivateWorkspace(ipc_id) => {
+                let Some(host) = self.overview_camera.output else {
+                    return;
+                };
+                let Some((output, key)) =
+                    self.resolve_workspace_reference(host, &crate::input::WorkspaceRef::Id(ipc_id))
+                else {
+                    return;
+                };
+                self.monitors.set_focused(output);
+                if matches!(command, OverviewCommand::ActivateWorkspace(_)) {
+                    self.overview_camera.secondary_browse.remove(&output);
+                    self.switch_workspace_in_overview(key, backend);
+                } else {
+                    self.monitors
+                        .get_mut(&output)
+                        .unwrap()
+                        .switch_workspace(key);
+                    self.exit_overview(backend);
+                }
+            }
             OverviewCommand::SelectWorkspace(ws) => {
                 if let Some(m) = self.monitors.focused_mut() {
                     m.switch_workspace(ws);
@@ -483,12 +703,24 @@ impl TilingEngine {
                 self.exit_overview(backend);
             }
             OverviewCommand::Close => self.exit_overview(backend),
-            OverviewCommand::ActivateWorkspace(ws) => {
-                self.switch_workspace_in_overview(ws, backend);
+            OverviewCommand::Dismiss => {
+                // The host is gone. Never reverse an animation into this session.
+                self.overview_camera.dismissed = true;
+                self.finish_overview_close(backend);
             }
             OverviewCommand::DropWindow { window, target } => {
                 self.overview_drop_window(window, target, backend);
             }
+            OverviewCommand::PanAt(point, delta) => {
+                let output = self
+                    .monitors
+                    .iter()
+                    .find_map(|(id, m)| m.bounds.contains_point(point).then_some(*id));
+                if let Some(output) = output {
+                    self.browse_overview_on(output, delta, backend);
+                }
+            }
+            OverviewCommand::Pan(dx, dy) => self.browse_overview(Point::new(dx, dy), backend),
             OverviewCommand::ScrollView(delta) => self.overview_scroll_view(delta, backend),
             OverviewCommand::PreviousWorkspace => self.overview_step_row(false, backend),
             OverviewCommand::NextWorkspace => self.overview_step_row(true, backend),
@@ -690,6 +922,26 @@ mod tests {
         assert_eq!(sink.exit_calls(), 1);
     }
 
+    #[test]
+    fn dismissal_during_close_reopens_on_a_fresh_host() {
+        use crate::overlay::MockThumbnailOverview;
+        use std::sync::Arc;
+        let (mut e, _) = two_workspace_engine(0.5);
+        let sink = MockThumbnailOverview::new();
+        e.thumbnail_overview = Some(sink.clone());
+        e.set_animation_notifier(Arc::new(tokio::sync::Notify::new()));
+        let backend = BackendHandle::default_for_test();
+        e.enter_overview(&backend);
+        e.tick_animations_with_backend(60_000, &backend);
+        e.exit_overview(&backend);
+        assert!(e.overview_camera.closing);
+        e.overview_command(super::OverviewCommand::Dismiss, &backend);
+        assert!(!e.is_overview());
+        assert_eq!(sink.exit_calls(), 1);
+        e.toggle_overview(&backend);
+        assert_eq!(sink.enter_calls(), 2);
+    }
+
     fn two_workspace_engine(zoom: f64) -> (TilingEngine, OutputId) {
         use crate::layout::{Monitor, Workspace};
         let output = OutputId::from_name("stack");
@@ -807,7 +1059,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_hosted_output_publishes_overview_geometry() {
+    fn overview_keeps_the_host_and_selects_a_secondary_workspace_by_identity() {
         let (mut e, output) = two_workspace_engine(0.5);
         let other = OutputId::from_name("other");
         e.monitors.insert(
@@ -824,11 +1076,35 @@ mod tests {
         let backend = BackendHandle::default_for_test();
         e.enter_overview(&backend);
         let hosted = sink.last_context().unwrap().bounds;
+        e.monitors
+            .get_mut(&other)
+            .unwrap()
+            .insert_workspace(1, crate::layout::Workspace::new());
+        e.tick_animations_with_backend(60_000, &backend);
+        let before = e.overview_position(output);
+        e.overview_command(
+            OverviewCommand::PanAt(Point::new(1550, 200), Point::new(0, 120)),
+            &backend,
+        );
+        assert_eq!(e.overview_position(output), before);
+        assert!(e.overview_position(other).1 > 0.0);
         // A layout pass for the other output must not replace the host's geometry.
         e.apply_layout_for_monitor(other, &backend);
         e.apply_layout_for_monitor(output, &backend);
         assert_eq!(sink.last_context().unwrap().bounds, hosted);
         assert_eq!(hosted, Rect::new(0, 0, 1366, 768));
+        let context = sink.last_context().unwrap();
+        assert_eq!(context.desktop_bounds(), Rect::new(0, 0, 2166, 768));
+        let secondary = &context.secondary[0];
+        assert_eq!(secondary.bounds, Rect::new(1366, 0, 800, 600));
+        let row = &secondary.workspaces[0];
+        assert_eq!(row.id, context.workspaces[0].id);
+        assert_ne!(row.ipc_id, context.workspaces[0].ipc_id);
+        e.overview_command(OverviewCommand::SelectWorkspaceId(row.ipc_id), &backend);
+        e.tick_animations_with_backend(60_000, &backend);
+        assert_eq!(e.monitors.focused_id(), Some(other));
+        assert!(!e.is_overview());
+        assert_eq!(sink.exit_calls(), 1);
     }
 
     #[test]

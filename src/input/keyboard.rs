@@ -157,6 +157,19 @@ impl Default for KeyboardEngine {
 impl KeyboardEngine {
     pub(crate) fn set_overview_open(&mut self, open: bool) {
         self.overview_open = open;
+        if open {
+            super::low_level_hook::cancel_hold_guide();
+        }
+    }
+
+    pub(crate) fn allows_hold_guide(&self) -> bool {
+        !self.inhibited && !self.overview_open
+    }
+
+    /// A focused native edit needs the unmodified key stream (including IME
+    /// navigation) as well as Shift and Ctrl editing chords. Mod binds stay live.
+    pub(crate) fn overview_edit_owns(&self, mods: u32) -> bool {
+        self.overview_open && mods & (super::MOD_ALT | super::MOD_WIN) == 0
     }
 
     /// Install (or clear) the Latin-key fallback.  Called at startup and on every hotkey
@@ -326,9 +339,33 @@ impl KeyboardEngine {
         event_ms: u32,
         settings: bool,
     ) -> Decision {
-        if settings {
+        if settings || self.overview_edit_owns(self.modifiers()) {
+            let first = pressed && !self.is_down(vk);
+            let captured = self.modal_event(vk, pressed);
+            // The first press belongs to the EDIT. Retain its repeats and up
+            // in case activating/closing the result changes foreground first.
+            if first
+                && !settings
+                && (matches!(vk, 0x0d | 0x1b)
+                    || (vk == 0x57 && self.modifiers() == super::MOD_CTRL))
+            {
+                self.captured.insert(
+                    vk,
+                    (
+                        None,
+                        Binding {
+                            options: BindOptions {
+                                no_repeat: true,
+                                ..Default::default()
+                            },
+                            action: Action::OverviewExit,
+                            last_fire: None,
+                        },
+                    ),
+                );
+            }
             Decision {
-                consume: self.modal_event(vk, pressed),
+                consume: captured,
                 ..Decision::default()
             }
         } else {
@@ -343,7 +380,7 @@ impl KeyboardEngine {
         now: Instant,
         settings: bool,
     ) -> Option<Action> {
-        if settings {
+        if settings || self.overview_edit_owns(key.0) {
             None
         } else {
             self.fallback(key, repeat, now)
@@ -932,6 +969,54 @@ mod tests {
         e.configure(&[(0, 0x1B, Action::OverviewToggle)], &HashMap::new());
         assert!(!e.event(0x1B, true, t).consume);
         assert!(!e.event(0x1B, false, t).consume);
+    }
+
+    #[test]
+    fn overview_and_inhibition_each_block_the_hold_guide() {
+        let mut keys = KeyboardEngine::default();
+        assert!(keys.allows_hold_guide());
+        keys.set_overview_open(true);
+        assert!(!keys.allows_hold_guide());
+        keys.toggle_inhibit();
+        keys.set_overview_open(false);
+        assert!(!keys.allows_hold_guide());
+        keys.toggle_inhibit();
+        assert!(keys.allows_hold_guide());
+    }
+
+    #[test]
+    fn focused_search_edit_gets_text_and_commands_but_mod_toggle_still_fires() {
+        let mut e = KeyboardEngine::default();
+        let t = Instant::now();
+        e.configure(&[(5, 0x4f, Action::OverviewToggle)], &HashMap::new());
+        e.set_overview_open(true);
+        for vk in [0x0d, 0x1b, 0x09, 0x25, 0x41, 0xe5] {
+            let d = e.event_for_surface(vk, true, t, 0, false);
+            assert!(!d.consume && d.action.is_none());
+            let up = e.event_for_surface(vk, false, t, 0, false);
+            assert!(up.action.is_none());
+            assert_eq!(up.consume, matches!(vk, 0x0d | 0x1b));
+        }
+        e.event_for_surface(0xa4, true, t, 0, false);
+        e.event_for_surface(0xa0, true, t, 0, false);
+        assert_eq!(
+            e.event_for_surface(0x4f, true, t, 0, false).action,
+            Some(Action::OverviewToggle)
+        );
+        e.set_overview_open(false);
+        assert!(e.event_for_surface(0x4f, false, t, 0, false).consume);
+    }
+
+    #[test]
+    fn closing_the_search_does_not_send_a_held_enter_to_the_result() {
+        let mut e = KeyboardEngine::default();
+        let t = Instant::now();
+        e.set_overview_open(true);
+        assert!(!e.event_for_surface(0x0d, true, t, 0, false).consume);
+        e.set_overview_open(false);
+        assert!(e.event_for_surface(0x0d, true, t, 0, false).consume);
+        assert!(e.event_for_surface(0x0d, false, t, 0, false).consume);
+        assert!(!e.event_for_surface(0x0d, true, t, 0, false).consume);
     }
 
     #[test]

@@ -527,6 +527,22 @@ pub struct Workspace {
     pub layout_mode: WorkspaceLayout,
 }
 
+/// Anchor relative to a surviving window, even if removing the source shifted column indices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnDrop {
+    Before(WindowId),
+    Stack(WindowId),
+    After(WindowId),
+}
+
+impl ColumnDrop {
+    pub fn anchor(self) -> WindowId {
+        match self {
+            Self::Before(id) | Self::Stack(id) | Self::After(id) => id,
+        }
+    }
+}
+
 impl Workspace {
     pub fn new() -> Self {
         Self::with_layout(WorkspaceLayout::Scrolling)
@@ -755,6 +771,50 @@ impl Workspace {
         insert_at
     }
 
+    pub fn insert_at_card(&mut self, mut slot: WindowSlot, target: ColumnDrop) {
+        let index = self.find_window_column(target.anchor()).unwrap();
+        let id = slot.window_id;
+        match target {
+            ColumnDrop::Stack(_) => {
+                slot.tile.cached_bounds = Rect::default();
+                self.columns[index].add_tile(slot.tile);
+            }
+            ColumnDrop::Before(_) | ColumnDrop::After(_) => {
+                slot.column = index + usize::from(matches!(target, ColumnDrop::After(_)));
+                slot.above.clear();
+                slot.below.clear();
+                slot.left_of.clear();
+                slot.right_of.clear();
+                self.put_back(slot);
+            }
+        }
+        self.remember_focus(id);
+    }
+
+    /// Join even from a stack. Without a direction, detach only from a stack.
+    pub fn edit_stack(&mut self, id: WindowId, join_right: Option<bool>) -> bool {
+        let Some(slot) = self.slot_of(id) else {
+            return false;
+        };
+        let col = slot.column;
+        if let Some(right) = join_right {
+            let neighbor = if right { col + 1 } else { col.wrapping_sub(1) };
+            let Some(anchor) = self.columns.get(neighbor).and_then(|c| c.tiles.last()) else {
+                return false;
+            };
+            let target = ColumnDrop::Stack(anchor.window_id);
+            self.remove_window(id);
+            self.insert_at_card(slot, target);
+        } else {
+            let Some(detached) = self.take_tile_into_new_column(col, id) else {
+                return false;
+            };
+            self.columns.insert(col + 1, detached);
+            self.remember_focus(id);
+        }
+        true
+    }
+
     /// Find which column a window is in
     pub fn find_window_column(&self, window_id: WindowId) -> Option<usize> {
         for (col_idx, column) in self.columns.iter().enumerate() {
@@ -767,7 +827,11 @@ impl Workspace {
 
     /// Take `window_id` out of the column `col` (which must have another tile) and
     /// wrap it in a new column that has the width of the one it came from.
-    fn take_tile_into_new_column(&mut self, col: usize, window_id: WindowId) -> Option<Column> {
+    pub(super) fn take_tile_into_new_column(
+        &mut self,
+        col: usize,
+        window_id: WindowId,
+    ) -> Option<Column> {
         let source = self.columns.get_mut(col)?;
         if source.tiles.len() < 2 {
             return None;
@@ -1286,6 +1350,49 @@ pub fn compute_workspace_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joining_a_stack_uses_the_selected_window_and_detaching_preserves_width() {
+        let mut ws = Workspace::new();
+        let (a, b, c) = (WindowId::new(1), WindowId::new(2), WindowId::new(3));
+        ws.add_window_to_new_column(a);
+        ws.add_window_to_column(0, b);
+        ws.add_window_to_new_column_with_width(c, Some(640));
+        ws.columns[1].width_proportion = Some(0.8);
+        assert!(ws.edit_stack(a, Some(true)));
+        assert_eq!(ws.columns[0].tiles[0].window_id, b);
+        assert_eq!(ws.columns[1].tiles[1].window_id, a);
+        assert!(ws.edit_stack(c, None));
+        assert_eq!(ws.columns[2].tiles[0].window_id, c);
+        assert_eq!(ws.columns[2].width_proportion, Some(0.8));
+        assert_eq!(ws.active_window, Some(c));
+        assert!(!ws.edit_stack(c, None));
+        assert!(!ws.edit_stack(b, Some(false)));
+        assert!(ws.edit_stack(b, Some(true)));
+        assert_eq!(ws.columns.len(), 2);
+        assert_eq!(ws.active_window, Some(b));
+    }
+
+    #[test]
+    fn insertion_before_and_after_uses_live_anchor_after_source_removal() {
+        let mut ws = Workspace::new();
+        let (a, b) = (WindowId::new(1), WindowId::new(2));
+        ws.add_window_to_new_column(a);
+        ws.add_window_to_new_column(b);
+        for (target, expected) in [
+            (ColumnDrop::After(b), 1),
+            (ColumnDrop::Before(b), 0),
+            (ColumnDrop::Stack(b), 0),
+        ] {
+            let slot = ws.slot_of(a).unwrap();
+            ws.remove_window(a);
+            ws.insert_at_card(slot, target);
+            assert_eq!(ws.find_window_column(a), Some(expected));
+            assert_eq!(ws.active_window, Some(a));
+        }
+        assert_eq!(ws.columns.len(), 1);
+        assert_eq!(ws.columns[0].tiles.len(), 2);
+    }
 
     #[test]
     fn test_workspace_new() {

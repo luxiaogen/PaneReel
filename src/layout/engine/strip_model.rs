@@ -113,7 +113,7 @@ impl TilingEngine {
 
     /// Compose signed struts and outer gaps without casting negative insets to u32.
     pub(super) fn tiling_work_rect(monitor: &crate::layout::Monitor, cfg: &LayoutConfig) -> Rect {
-        Self::tiling_rect_in(monitor.work_area, cfg)
+        Self::tiling_rect_in(Self::strip_work_area(monitor, cfg), cfg)
     }
 
     /// [`Self::tiling_work_rect`] for a bare work area (no monitor borrowed).
@@ -132,7 +132,7 @@ impl TilingEngine {
         monitor: &crate::layout::Monitor,
         cfg: &LayoutConfig,
     ) -> crate::layout::metrics::PhysicalWorkArea {
-        Self::precise_tiling_area_in(monitor.work_area, cfg)
+        Self::precise_tiling_area_in(Self::strip_work_area(monitor, cfg), cfg)
     }
 
     fn precise_tiling_area_in(
@@ -172,7 +172,8 @@ impl TilingEngine {
         let scale = monitor.scale_factor;
         for ws in monitor.workspaces.values_mut() {
             let cfg = Self::workspace_layout_in(per_workspace, output, ws).unwrap_or(base);
-            let view = Self::precise_tiling_area_in(work_area, cfg).width;
+            let strip_area = Self::pin_layout(work_area, &monitor.pins, cfg).0;
+            let view = Self::precise_tiling_area_in(strip_area, cfg).width;
             for column in &mut ws.columns {
                 // Fullscreen/maximize temporarily override the cached width.
                 if column.maximized

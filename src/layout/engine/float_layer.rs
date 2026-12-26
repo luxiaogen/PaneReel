@@ -60,6 +60,7 @@ impl TilingEngine {
         let active = monitor.active_workspace;
         let floating_active = workspace.active_float.is_some_and(|window| {
             self.float_location(window) == Some((output, active))
+                && !self.parked(window)
                 && !self.minimized.contains_key(&window)
         });
         let active_column = monitor
@@ -111,6 +112,7 @@ impl TilingEngine {
         let stale = self.float_homes.iter().any(|(window, home)| {
             home.output == output
                 && home.workspace == active
+                && !self.parked(*window)
                 && !self.sticky_windows.contains(window)
                 && !self.minimized.contains_key(window)
                 && !self.transitions.retained(*window)
@@ -237,6 +239,122 @@ mod tests {
             .get(&output)
             .and_then(|monitor| monitor.workspace())
             .and_then(|workspace| workspace.active_float)
+    }
+
+    #[test]
+    fn parking_the_only_window_leaves_no_implicit_close_target() {
+        guarded(|| {
+            let (mut e, backend, _, _) = fixture();
+            e.remove_window(id(T1), &backend);
+            e.remove_window(id(T2), &backend);
+            e.toggle_scratchpad_window(id(F), &backend);
+            e.os_foreground = Some(id(F));
+            assert!(e.resolve_action_target_for(None, true, &backend).is_none());
+            e.toggle_scratchpad_window(id(F), &backend);
+            assert!(e.parked(id(F)));
+            e.toggle_scratchpad(None, &backend);
+            assert!(float_visible(&e, F));
+        });
+    }
+
+    #[test]
+    fn scratchpad_follows_switch_but_parked_or_minimized_members_stay_hidden() {
+        guarded(|| {
+            let (mut e, backend, output, rect) = fixture();
+            e.toggle_scratchpad_window(id(F), &backend);
+            e.switch_workspace(1, &backend);
+            assert!(e.parked(id(F)) && !float_visible(&e, F));
+            e.toggle_scratchpad(None, &backend);
+            e.switch_workspace(0, &backend);
+            assert_eq!(e.float_location(id(F)), Some((output, 0)));
+            assert_eq!(e.float_homes[&id(F)].rect, rect);
+            assert!(float_visible(&e, F));
+            e.minimize_window(id(F), &backend);
+            e.switch_workspace(1, &backend);
+            e.toggle_scratchpad(None, &backend);
+            assert!(e.is_minimized(id(F)));
+            e.remove_window(id(F), &backend);
+            assert!(!e.scratchpad.contains_key(&id(F)));
+            assert!(!e.float_homes.contains_key(&id(F)));
+        });
+    }
+
+    #[test]
+    fn parked_scratchpad_does_not_keep_an_abandoned_workspace_alive() {
+        guarded(|| {
+            let (mut e, backend, output, _) = fixture();
+            e.toggle_scratchpad_window(id(F), &backend);
+            e.remove_window(id(T1), &backend);
+            e.remove_window(id(T2), &backend);
+            e.switch_workspace(1, &backend);
+            assert!(!e.monitors.get(&output).unwrap().workspaces.contains_key(&0));
+            assert_eq!(e.float_location(id(F)), Some((output, 1)));
+            assert!(e.parked(id(F)) && !float_visible(&e, F));
+            e.float_move_to_workspace(id(F), 2, &backend);
+            assert_eq!(e.float_location(id(F)), Some((output, 1)));
+            e.remove_window(id(F), &backend);
+            assert!(!e.scratchpad.contains_key(&id(F)));
+            assert!(!e.float_homes.contains_key(&id(F)));
+        });
+    }
+
+    #[test]
+    fn previous_float_cycles_in_reverse_list_order_after_raising() {
+        guarded(|| {
+            let (mut e, backend, output, _) = fixture();
+            e.toggle_floating_for(id(T1), &backend);
+            e.toggle_floating_for(id(T2), &backend);
+            e.focus_float(id(T2), &backend);
+            for expected in [T1, F, T2, T1] {
+                e.previous_float(&backend);
+                assert_eq!(active_float(&e, output), Some(id(expected)));
+            }
+        });
+    }
+
+    #[test]
+    fn activating_a_fullscreen_target_keeps_it_selected() {
+        guarded(|| {
+            let (mut e, backend, output, _) = fixture();
+            e.toggle_fullscreen_for(id(T1), &backend);
+            let engine = std::sync::Arc::new(parking_lot::RwLock::new(e));
+            let (_, attempts) = with_refused_activation_attempts(|| {
+                crate::backend::message_loop::perform_action_on(
+                    &crate::input::Action::ActivateWindow,
+                    &engine,
+                    &backend,
+                    &Default::default(),
+                    Some(T1),
+                );
+            });
+            let e = engine.read();
+            assert_eq!(attempts.last(), Some(&T1));
+            assert!(e.is_fullscreen(id(T1)));
+            assert_eq!(e.monitors.get(&output).unwrap().focus_window, Some(id(T1)));
+        });
+    }
+
+    #[test]
+    fn scratchpad_parks_recalls_and_releases_a_group_without_retiling() {
+        guarded(|| {
+            let (mut e, backend, output, _) = fixture();
+            e.toggle_scratchpad_window(id(F), &backend);
+            assert!(e.parked(id(F)));
+            e.apply_layout_for_monitor(output, &backend);
+            assert!(!float_visible(&e, F));
+            e.toggle_scratchpad_window(id(T2), &backend);
+            assert!(e.parked(id(T2)));
+            e.toggle_scratchpad(Some(id(T1)), &backend);
+            assert!(float_visible(&e, F) && float_visible(&e, T2));
+            e.toggle_scratchpad(Some(id(F)), &backend);
+            assert!(!float_visible(&e, F) && !float_visible(&e, T2));
+            e.remove_window(id(T2), &backend);
+            assert!(!e.scratchpad.contains_key(&id(T2)));
+            e.toggle_scratchpad(None, &backend);
+            e.toggle_scratchpad_window(id(F), &backend);
+            assert!(e.scratchpad.is_empty());
+            assert!(e.is_floating(id(F)) && float_visible(&e, F));
+        });
     }
 
     #[test]

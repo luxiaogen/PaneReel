@@ -21,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::backend::BackendHandle;
 use crate::input::grab::{ColumnReorderGrab, MoveGrab, ResizeGrab, COLUMN_REORDER_HIT_ZONE_PX};
+use crate::input::hold_guide::HoldGuide;
 use crate::layout::snap::{build_candidates, find_snap, SnapTarget};
 use crate::layout::TilingEngine;
 use crate::utils::{Point, Rect, WindowId};
@@ -219,6 +220,48 @@ static HOOK_HANDLE: LazyLock<Mutex<Option<HookThread>>> = LazyLock::new(|| Mutex
 static KB_HOOK_HANDLE: LazyLock<Mutex<Option<HookThread>>> = LazyLock::new(|| Mutex::new(None));
 static DOUBLE_ALT: Mutex<super::double_alt::DoubleAlt> =
     Mutex::new(super::double_alt::DoubleAlt::new());
+
+static HOLD_GUIDE: LazyLock<Mutex<HoldGuide>> = LazyLock::new(Default::default);
+
+pub(crate) fn hold_deadline() -> Option<Instant> {
+    HOLD_GUIDE.lock().deadline
+}
+
+// Neither the overlay nor the dispatcher runs under the hook state lock.
+fn observe_hold(update: impl FnOnce(&mut HoldGuide)) {
+    let mut hold = HOLD_GUIDE.lock();
+    let previous = hold.deadline;
+    update(&mut hold);
+    let next = hold.deadline;
+    drop(hold);
+    if let Some(deadline) = previous {
+        if let Some(cs) = crate::overlay::bindings_cheatsheet::get_global_cheatsheet() {
+            cs.dismiss_hint(deadline);
+        }
+    } else if next.is_some() {
+        super::dispatch::arm_hold_guide();
+    }
+}
+
+pub(crate) fn cancel_hold_guide() {
+    observe_hold(HoldGuide::cancel);
+}
+
+pub(crate) fn hold_allowed() -> bool {
+    let allowed = super::keyboard::ENGINE.lock().allows_hold_guide();
+    allowed
+        && !crate::ipc::pick::is_active()
+        && !crate::overlay::screenshot_ui::is_active()
+        && !super::recent::is_active()
+        && !crate::overlay::bindings_cheatsheet::get_global_cheatsheet()
+            .is_some_and(|cs| cs.is_modal())
+        && !any_mouse_button_held()
+}
+
+/// Recheck Windows on expiry in case a release was missed by the hook.
+pub(crate) fn hold_still_down() -> bool {
+    pointer_modifiers() == super::pointer::ENGINE.lock().mod_key
+}
 
 /// Register a pick while both hook slots are held so shutdown cannot race the
 /// availability check. The closure only installs the pick's small input state.
@@ -445,6 +488,7 @@ pub fn start_keyboard_hook() -> Result<(), String> {
 }
 
 pub fn stop_keyboard_hook() {
+    cancel_hold_guide();
     cancel_grab_on_shutdown();
     if let Some(h) = KB_HOOK_HANDLE.lock().take() {
         crate::ipc::pick::hooks_unavailable();
@@ -571,6 +615,17 @@ fn decide_key_event(event: KeyEvent) -> KeyVerdict {
         if pressed && !old {
             super::ui_watchdog::on_key_press();
         }
+        if pressed != old {
+            let modifier = super::keyboard::modifier(vk);
+            let eligible = pressed
+                && modifier != 0
+                && !event.injected
+                && modifier & super::pointer::ENGINE.lock().mod_key != 0
+                && hold_allowed();
+            observe_hold(|hold| {
+                hold.key(if eligible { modifier } else { 0 }, pressed, Instant::now())
+            });
+        }
     }
     cancel_move_on_key(vk, pressed);
     if crate::ipc::pick::keyboard_event(vk, pressed, event.injected) {
@@ -615,10 +670,12 @@ fn decide_key_event(event: KeyEvent) -> KeyVerdict {
             .event(vk, pressed, keyboard.modifiers(), now, false);
         return KeyVerdict::consume_if(recent_consumed || captured);
     }
-    let mut decision = crate::input::keyboard::ENGINE
-        .lock()
-        .event_for_surface(vk, pressed, now, event.time, settings);
-    let mods = crate::input::keyboard::ENGINE.lock().modifiers();
+    let (mut decision, mods, editing) = {
+        let mut keyboard = crate::input::keyboard::ENGINE.lock();
+        let decision = keyboard.event_for_surface(vk, pressed, now, event.time, settings);
+        let mods = keyboard.modifiers();
+        (decision, mods, keyboard.overview_edit_owns(mods))
+    };
     let double_alt =
         DOUBLE_ALT
             .lock()
@@ -637,7 +694,7 @@ fn decide_key_event(event: KeyEvent) -> KeyVerdict {
         }
     }
     // Escape remains available to applications, but also exits the manager's modes.
-    if !settings && pressed && vk == VK_ESCAPE && !decision.consume {
+    if !settings && !editing && pressed && vk == VK_ESCAPE && !decision.consume {
         crate::input::dispatch::send(crate::input::Action::OverviewExit);
     }
     KeyVerdict::consume_if(decision.consume)
@@ -889,10 +946,13 @@ unsafe extern "system" fn mouse_hook_callback(
         return CallNextHookEx(None, n_code, w_param, l_param);
     }
     let button_edge = mouse_button_edge(msg, event.mouseData);
+    if button_edge.is_some() || matches!(msg, WM_MOUSEWHEEL | 0x20E) {
+        observe_hold(|hold| hold.pointer(button_edge));
+    }
     let scroll_modal_blocked = crate::ipc::pick::is_active()
         || crate::overlay::screenshot_ui::is_active()
         || crate::overlay::bindings_cheatsheet::get_global_cheatsheet()
-            .is_some_and(|cs| cs.is_visible());
+            .is_some_and(|cs| cs.is_modal());
     if scroll_modal_blocked {
         super::scroll_emulation::cancel();
     }
@@ -912,8 +972,8 @@ unsafe extern "system" fn mouse_hook_callback(
         }
     }
     if msg != WM_MOUSEMOVE {
-        if let Some(cs) = crate::overlay::bindings_cheatsheet::get_global_cheatsheet()
-            .filter(|cs| cs.is_visible())
+        if let Some(cs) =
+            crate::overlay::bindings_cheatsheet::get_global_cheatsheet().filter(|cs| cs.is_modal())
         {
             super::scroll_emulation::cancel();
             if msg == WM_MOUSEWHEEL {

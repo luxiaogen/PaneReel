@@ -2,6 +2,7 @@
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OverviewConfig {
     pub zoom: f64,
+    pub free_scroll: bool,
     pub backdrop_color: [u8; 4],
     /// `overview { backdrop-color }` was written. Without it the overview paints the
     /// layout's `background-color` when there is one (see `TilingEngine::overview_options`).
@@ -14,6 +15,7 @@ impl Default for OverviewConfig {
     fn default() -> Self {
         Self {
             zoom: 0.5,
+            free_scroll: false,
             backdrop_color: [0x26, 0x26, 0x26, 255],
             backdrop_set: false,
             wallpaper: WallpaperConfig::default(),

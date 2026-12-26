@@ -775,6 +775,18 @@ pub fn render_card(
     max_h: i32,
     page: usize,
 ) -> Option<Card> {
+    render_session_card(guide, p, scale, max_w, max_h, page, false)
+}
+
+pub(crate) fn render_session_card(
+    guide: &Guide,
+    p: &Palette,
+    scale: f64,
+    max_w: i32,
+    max_h: i32,
+    page: usize,
+    hold: bool,
+) -> Option<Card> {
     let scale = if scale.is_finite() && scale > 0.0 {
         scale.clamp(0.5, 4.0)
     } else {
@@ -843,18 +855,19 @@ pub fn render_card(
             + d.col_gap
             + legend.as_ref().map(|(_, w)| *w).unwrap_or(0);
         // The footer's close/page hint and "Open Wiri Settings  S" must fit as well.
-        let hint = if pages > 1 {
+        let hint = if hold {
+            "Release Alt or Shift to close".to_string()
+        } else if pages > 1 {
             format!("Scroll for more: page {} of {}", page + 1, pages)
         } else {
             "Press any key to close".to_string()
         };
         let link_text = "Open Wiri Settings";
         let s_cap_w = (m.width(FontKind::Key, "S") + 2 * d.cap_pad).max(d.cap_min);
-        let footer_w = m.width(FontKind::Small, &hint)
-            + d.col_gap
-            + m.width(FontKind::Small, link_text)
-            + 2 * d.cap_gap
-            + s_cap_w;
+        let mut footer_w = m.width(FontKind::Small, &hint);
+        if !hold {
+            footer_w += d.col_gap + m.width(FontKind::Small, link_text) + 2 * d.cap_gap + s_cap_w;
+        }
         let inner_w = (n as i32 * col_w + (n as i32 - 1) * d.col_gap)
             .max(header_w)
             .max(footer_w);
@@ -963,7 +976,7 @@ pub fn render_card(
         let s_cap_top = footer_y + (d.footer_h - d.cap_h) / 2;
         let link_right = s_cap_x - 2 * d.cap_gap;
         let link_left = link_right - m.width(FontKind::Small, link_text);
-        {
+        if !hold {
             let (l, t, line) = (s_cap_x as f64, s_cap_top as f64, d.line as f64);
             if !p.high_contrast {
                 c.round_rect(
@@ -1012,32 +1025,34 @@ pub fn render_card(
             bottom: footer_y + d.footer_h,
         };
         c.text(&m.fonts, FontKind::Small, &hint, footer, p.muted, DT_LEFT);
-        c.text(
-            &m.fonts,
-            FontKind::Small,
-            link_text,
-            RECT {
-                left: link_left,
-                top: footer_y,
-                right: link_right,
-                bottom: footer_y + d.footer_h,
-            },
-            p.link,
-            DT_RIGHT,
-        );
-        c.text(
-            &m.fonts,
-            FontKind::Key,
-            "S",
-            RECT {
-                left: s_cap_x,
-                top: s_cap_top,
-                right: s_cap_x + s_cap_w,
-                bottom: s_cap_top + d.cap_h,
-            },
-            p.text,
-            DT_CENTER,
-        );
+        if !hold {
+            c.text(
+                &m.fonts,
+                FontKind::Small,
+                link_text,
+                RECT {
+                    left: link_left,
+                    top: footer_y,
+                    right: link_right,
+                    bottom: footer_y + d.footer_h,
+                },
+                p.link,
+                DT_RIGHT,
+            );
+            c.text(
+                &m.fonts,
+                FontKind::Key,
+                "S",
+                RECT {
+                    left: s_cap_x,
+                    top: s_cap_top,
+                    right: s_cap_x + s_cap_w,
+                    bottom: s_cap_top + d.cap_h,
+                },
+                p.text,
+                DT_CENTER,
+            );
+        }
         let reach = d.cap_gap * 2;
         let settings_hint = (
             link_left - reach,

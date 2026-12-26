@@ -12,6 +12,7 @@
 //! opened neither closes it nor toggles it.  S, or a click on the footer's "Open Wiri
 //! Settings", closes it and opens Settings on its shortcuts page; a click elsewhere on the
 //! card closes it; the wheel pages through a long guide.
+//! A hold hint uses the same card, but is passive and passes all input through.
 use crate::overlay::guide_paint::{self, Palette};
 use crate::overlay::shortcut_guide::Guide;
 use crate::settings::theme::{Appearance, Theme};
@@ -39,6 +40,7 @@ const WM_GUIDE_PAGE: u32 = WM_APP + 0x47;
 const REPEAT_GUARD: Duration = Duration::from_millis(350);
 
 struct Session {
+    hold: Option<Instant>,
     closed: AtomicBool,
     hwnd: AtomicIsize,
     page: AtomicUsize,
@@ -60,13 +62,14 @@ impl Session {
     /// Render the current page and place it centred on the work area.
     unsafe fn present(&self, hwnd: HWND) -> bool {
         let page = self.page.load(Ordering::Relaxed);
-        let Some(card) = guide_paint::render_card(
+        let Some(card) = guide_paint::render_session_card(
             &self.guide,
             &self.palette,
             self.scale,
             self.work.size.w as i32,
             self.work.size.h as i32,
             page,
+            self.hold.is_some(),
         ) else {
             return false;
         };
@@ -100,8 +103,21 @@ impl BindingsCheatsheet {
             .as_ref()
             .is_some_and(|s| !s.closed.load(Ordering::Acquire))
     }
+    pub(crate) fn is_modal(&self) -> bool {
+        self.session
+            .lock()
+            .as_ref()
+            .is_some_and(|s| s.hold.is_none() && !s.closed.load(Ordering::Acquire))
+    }
     pub fn dismiss(&self) {
-        if let Some(s) = self.session.lock().take() {
+        self.dismiss_if(None);
+    }
+    pub(crate) fn dismiss_hint(&self, deadline: Instant) {
+        self.dismiss_if(Some(deadline));
+    }
+    fn dismiss_if(&self, hold: Option<Instant>) {
+        let mut current = self.session.lock();
+        if let Some(s) = current.take_if(|s| hold.is_none() || s.hold == hold) {
             s.closed.store(true, Ordering::Release);
             let hwnd = s.hwnd.load(Ordering::Acquire);
             if hwnd != 0 {
@@ -110,6 +126,9 @@ impl BindingsCheatsheet {
                 }
             }
         }
+    }
+    pub(crate) fn show_hint(&self, guide: Guide, deadline: Instant) {
+        self.open(guide, Some(deadline));
     }
     /// Open the guide, or close it if it is open.
     pub fn toggle(&self, guide: Guide) {
@@ -135,8 +154,12 @@ impl BindingsCheatsheet {
             }
             REOPEN_BLOCKED_BY.store(0, Ordering::Release);
         }
+        self.open(guide, None);
+    }
+    fn open(&self, guide: Guide, hold: Option<Instant>) {
         let (work, scale) = focused_work_area();
         let session = Arc::new(Session {
+            hold,
             closed: AtomicBool::new(false),
             hwnd: AtomicIsize::new(0),
             page: AtomicUsize::new(0),
@@ -148,7 +171,19 @@ impl BindingsCheatsheet {
             opened: Instant::now(),
             settings_hint: Mutex::new((0, 0, 0, 0)),
         });
-        *self.session.lock() = Some(session.clone());
+        {
+            // A release can race theme loading. Publish only the same live
+            // gesture, under the lock used by dismiss_hint.
+            let mut current = self.session.lock();
+            if current
+                .as_ref()
+                .is_some_and(|s| !s.closed.load(Ordering::Acquire))
+                || (hold.is_some() && crate::input::low_level_hook::hold_deadline() != hold)
+            {
+                return;
+            }
+            *current = Some(session.clone());
+        }
         let failed = session.clone();
         if std::thread::Builder::new()
             .name("wiri-hotkeys".into())
@@ -238,7 +273,7 @@ pub fn dismiss_on_key(vk: u32, down: bool) -> bool {
     if !down {
         return false;
     }
-    let Some(cs) = get_global_cheatsheet().filter(|cs| cs.is_visible()) else {
+    let Some(cs) = get_global_cheatsheet().filter(|cs| cs.is_modal()) else {
         return false;
     };
     // A key held since before the guide opened (its own chord) repeats: swallow the
@@ -343,10 +378,12 @@ unsafe fn run(session: Arc<Session>) {
     };
     RegisterClassExW(&wc); // Class already registered on later sessions.
     let w = session.work;
+    let mut style = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+    if session.hold.is_some() {
+        style |= WS_EX_TRANSPARENT;
+    }
     let hwnd = CreateWindowExW(
-        // Not WS_EX_TRANSPARENT: the card takes clicks ("Open Wiri Settings", or a click
-        // anywhere else on it closes it); fully transparent pixels still pass clicks on.
-        WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+        style,
         PCWSTR(class.as_ptr()),
         // Accessible name and the live gates' identity; the card itself says
         // "Keyboard shortcuts".
@@ -374,7 +411,7 @@ unsafe fn run(session: Arc<Session>) {
         crate::window::block_out::Overlay::HotkeyList,
         hwnd.0 as isize,
     );
-    if !session.present(hwnd) {
+    if !session.present(hwnd) || session.closed.load(Ordering::Acquire) {
         session.closed.store(true, Ordering::Release);
         let _ = DestroyWindow(hwnd);
         return;

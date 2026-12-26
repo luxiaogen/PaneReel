@@ -174,6 +174,7 @@ fn choice_label(value: &str) -> String {
     match value {
         "proportional" => "Proportional",
         "fixed" => "Fixed width",
+        "alt-shift" => "Alt + Shift",
         "ctrl-alt" => "Ctrl + Alt",
         "alt" => "Alt",
         "ctrl" => "Ctrl",

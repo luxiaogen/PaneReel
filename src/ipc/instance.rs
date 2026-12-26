@@ -3,7 +3,7 @@
 //! Starting wiri again is what a person does when it stopped answering, and the UI watchdog
 //! (`crate::input::ui_watchdog`) does the same when the UI thread hangs.  A wiri already on
 //! the pipe is replaced only when it is provably hung: the pipe's server process is a
-//! `wiri.exe` other than this one, and its UI thread does not answer a no-op message within
+//! `Drift.exe` other than this one, and its UI thread does not answer a no-op message within
 //! [`ANSWER_TIMEOUT_MS`].  An idle wiri answers at once, a busy one within that time, and one
 //! with a menu open answers from the menu's loop; a wiri that answers is never touched, and the
 //! new one exits as before.
@@ -177,7 +177,7 @@ impl Drop for Process {
 }
 
 impl Process {
-    /// Whether the executable's file name is `wiri.exe`.
+    /// Whether the executable's file name is `Drift.exe`.
     fn is_wiri(&self) -> bool {
         use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_FORMAT};
         let mut buf = [0u16; 1024];
@@ -196,7 +196,7 @@ impl Process {
         let path = String::from_utf16_lossy(&buf[..size as usize]);
         std::path::Path::new(&path)
             .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("wiri.exe"))
+            .is_some_and(|name| name.eq_ignore_ascii_case("Drift.exe"))
     }
 }
 
@@ -211,7 +211,7 @@ fn process_handle(pid: u32, terminate: bool) -> Option<Process> {
     unsafe { OpenProcess(access, false, pid) }.ok().map(Process)
 }
 
-/// End process `pid` if it is still a `wiri.exe` (checked again on the handle that ends it),
+/// End process `pid` if it is still a `Drift.exe` (checked again on the handle that ends it),
 /// and wait for it to be gone.
 fn terminate_wiri(pid: u32) -> bool {
     use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};

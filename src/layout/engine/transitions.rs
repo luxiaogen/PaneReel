@@ -279,6 +279,7 @@ impl TilingEngine {
                 .filter(|(wid, h)| {
                     h.output == output
                         && h.workspace == monitor.active_workspace
+                        && !self.scratchpad.contains_key(wid)
                         && !self.minimized.contains_key(wid)
                         && !self.sticky_windows.contains(wid)
                 })

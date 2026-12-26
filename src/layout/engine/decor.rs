@@ -439,7 +439,8 @@ impl TilingEngine {
         // floating layer is hidden under a fullscreen tile there is nothing to decorate.
         let floats_hidden = self.floats_hidden_by_fullscreen(output_id);
         for wid in &self.floating_windows {
-            if (floats_hidden && !self.sticky_windows.contains(wid))
+            if self.parked(*wid)
+                || (floats_hidden && !self.sticky_windows.contains(wid))
                 || self.float_location(*wid) != Some((output_id, monitor.active_workspace))
                 || self.minimized.contains_key(wid)
             {
