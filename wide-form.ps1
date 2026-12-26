@@ -23,5 +23,8 @@ public class WideForm : Form {
 $wide = New-Object WideForm
 $wide.Text = 'Drift wide fixture'
 $wide.MinimumSize = New-Object System.Drawing.Size($Minimum, 240)
+$wide.Width = 150
+if ($wide.Width -lt $Minimum) { throw 'Expected WinForms to enforce MinimumSize' }
+Write-Host "SMOKE requested width=150 enforced minimum=$($wide.Width)"
 $wide.Height = 440
 [System.Windows.Forms.Application]::Run($wide)

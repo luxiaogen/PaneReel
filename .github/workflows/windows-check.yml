@@ -13,6 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify offline artifacts
+        id: verify
         shell: pwsh
         run: |
           if ((Get-FileHash tests.zip -Algorithm SHA256).Hash -ne (Get-Content checksums.txt -First 1)) {
@@ -27,7 +28,7 @@ jobs:
           .\tests\lib-tests.exe --test-threads=1 "engine::pins::" "engine::scratchpad::" "engine::tests::edge_" "unpin_takes_pending" "drift_mod_choices"
           if ($LASTEXITCODE -ne 0) { throw "Targeted tests failed" }
       - name: Run full Rust test suite
-        if: always()
+        if: "!cancelled() && steps.verify.outcome == 'success'"
         shell: pwsh
         run: |
           $failed = @()
@@ -36,8 +37,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed += $suite }
           }
           if ($failed.Count) { throw "Failed suites $failed" }
-      - name: Run packaged Drift with two isolated WinForms windows
-        if: always()
+      - name: Run packaged Drift with three isolated WinForms windows
+        if: "!cancelled() && steps.verify.outcome == 'success'"
         shell: powershell
         timeout-minutes: 3
         run: |

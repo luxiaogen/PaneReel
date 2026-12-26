@@ -46,6 +46,14 @@ function Assert-Restored {
     $w = Get-Tile $wide
     $r = [EdgeProbe]::Frame($wide)
     $neighbor = [EdgeProbe]::Frame($id)
+    $pin = Get-Tile $other
+    $expectedLeft = $w.layout.tile_pos_in_workspace_view[0] + $w.layout.window_offset_in_tile[0]
+    if (!(Test-Pin $pin) -or $pin.layout.tile_size[0] -ne $width -or
+        $w.layout.tile_size[0] -ne $initialLayout.tile_size[0] -or
+        [Math]::Abs($r.Left - $expectedLeft) -gt 2 -or
+        [Math]::Abs(($r.Right - $r.Left) - $initialLayout.window_size[0]) -gt 2) {
+        throw 'Pin, restored column width or native frame changed'
+    }
     if ($w.is_floating -or $w.is_minimized -or $w.layout.pos_in_scrolling_layout[0] -ne 1 -or
         $w.layout.tile_pos_in_workspace_view[0] -lt $stripStart -or
         $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] -gt $screen.Width -or
@@ -61,7 +69,8 @@ function Move-ToEdge {
     $exposed = $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] - $stripStart
     Write-Trace 'at edge'
     Write-Host "SMOKE edge width=$exposed min=$minimum minimized=$(Get-Count) pinRight=$($p.Right)"
-    if (!$w.layout.pos_in_scrolling_layout -or $w.is_minimized -or $exposed -le 0 -or $exposed -ge $minimum -or
+    if ($w.is_floating -or $w.layout.pos_in_scrolling_layout[0] -ne 1 -or
+        $w.layout.tile_size[0] -ne $initialLayout.tile_size[0] -or $w.is_minimized -or $exposed -le 0 -or $exposed -ge $minimum -or
         ![EdgeProbe]::IsIconic($wide) -or !(Test-Pin (Get-Tile $other)) -or $p.Left -lt $screen.Left -or $p.Right -gt $screen.Right) {
         throw 'Expected an edge-owned minimize retaining its slot beside a visible pin'
     }
@@ -114,8 +123,8 @@ try {
     Wait-For 'minimum-size form tiled' { (Get-Tile $wide).layout.pos_in_scrolling_layout }
     Focus-Tile $wide
     Invoke-Control action move-column-to-first
-    # The focused neighbor must fit before AND after a pan. Otherwise a focus
-    # reveal can legitimately pan the viewport back during a native size update.
+    # Keep the focused neighbor visible across the measured 200 px pan.
+    # A wider pair also exercises focus recentering, which is a separate scenario.
     Invoke-Control action set-column-width '60%' --id $wide
     Invoke-Control action set-column-width '28%' --id $id
     Focus-Tile $wide
@@ -124,6 +133,8 @@ try {
     Wait-For 'large window initially fits' { Test-Fit }
     Start-Sleep -Milliseconds 700
     Write-Trace 'initial'
+    $initialLayout = (Get-Tile $wide).layout
+    Assert-Restored
     $initial = Get-Count
     Move-ToEdge
     $once = Get-Count
