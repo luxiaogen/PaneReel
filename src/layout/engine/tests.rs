@@ -7573,14 +7573,7 @@ fn wide_edge_strip() -> (TilingEngine, OutputId, WindowId, WindowId) {
     (engine, output, wide, pin)
 }
 
-#[test]
-fn edge_auto_restore_bounds_refresh_keeps_pan_and_pin_focus() {
-    let (mut engine, output, wide, pin) = wide_edge_strip();
-    let backend = BackendHandle::default_for_test();
-    engine.monitors.get_mut(&output).unwrap().set_focus(pin);
-    // First 200 px pan exposes 429 px. Windows reports the new minimum before END.
-    scroll_strip_to(&mut engine, 120);
-    engine.edge_states.insert(wide, EdgeState::Restoring);
+fn refresh_wide_minimum(engine: &mut TilingEngine, wide: WindowId, backend: &BackendHandle) {
     let now = std::time::Instant::now();
     engine
         .native_bounds_cache
@@ -7595,14 +7588,54 @@ fn edge_auto_restore_bounds_refresh_keeps_pan_and_pin_focus() {
     let query = engine
         .native_bounds_query(wide, sample.context, now)
         .unwrap();
-    engine.finish_native_bounds_query(query, Some(sample), now, &backend);
+    engine.finish_native_bounds_query(query, Some(sample), now, backend);
     assert_eq!(engine.native_limits(wide).min_width, 410);
+}
+
+#[test]
+fn edge_auto_restore_bounds_refresh_keeps_pan_and_pin_focus() {
+    let (mut engine, output, wide, pin) = wide_edge_strip();
+    let backend = BackendHandle::default_for_test();
+    engine.monitors.get_mut(&output).unwrap().set_focus(pin);
+    // First 200 px pan exposes 429 px. Windows reports the new minimum before END.
+    scroll_strip_to(&mut engine, 120);
+    engine.edge_states.insert(wide, EdgeState::Restoring);
+    refresh_wide_minimum(&mut engine, wide, &backend);
     assert_eq!(strip_scroll(&engine), 120);
     assert!(engine.handle_edge_restore(wide, &backend));
     engine.scroll(ScrollDirection::Left, &backend);
     assert_eq!(strip_scroll(&engine), 0);
     assert_eq!(focus_window_of(&engine), Some(pin));
     assert!(!engine.edge_auto(wide));
+}
+
+#[test]
+fn edge_late_bounds_after_restore_keep_pin_focus_and_pan() {
+    let (mut engine, output, wide, pin) = wide_edge_strip();
+    let backend = BackendHandle::default_for_test();
+    engine.monitors.get_mut(&output).unwrap().set_focus(pin);
+    scroll_strip_to(&mut engine, 0);
+    engine.edge_states.insert(wide, EdgeState::Restoring);
+    assert!(engine.handle_edge_restore(wide, &backend));
+    assert!(!engine.edge_auto(wide));
+    refresh_wide_minimum(&mut engine, wide, &backend);
+    assert_eq!(strip_scroll(&engine), 0);
+    assert_eq!(focus_window_of(&engine), Some(pin));
+}
+
+#[test]
+fn edge_bounds_refresh_respects_strip_focus_outside_restore() {
+    let backend = BackendHandle::default_for_test();
+    for restoring in [true, false] {
+        let (mut engine, _, wide, _) = wide_edge_strip();
+        // The neighbor really has focus. A normal resize should still reveal it.
+        scroll_strip_to(&mut engine, 120);
+        if restoring {
+            engine.edge_states.insert(wide, EdgeState::Restoring);
+        }
+        refresh_wide_minimum(&mut engine, wide, &backend);
+        assert_eq!(strip_scroll(&engine), if restoring { 120 } else { 320 });
+    }
 }
 
 #[test]

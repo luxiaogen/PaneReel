@@ -1265,10 +1265,14 @@ impl TilingEngine {
                 self.place_float(query.window_id, rect, backend);
             }
         } else if let Some((output, _, _)) = self.locate_window(query.window_id) {
-            // A minimize/restore can change native tracking limits. Reflow the
-            // strip, but don't undo the pan by revealing the previous column
-            // (including the remembered one when focus is on a pin).
-            if !self.edge_auto(query.window_id) {
+            // Native limits may arrive on either side of MINIMIZEEND. Reflow
+            // without undoing an edge pan or following a pin's remembered
+            // neighbor once the restore has already finished.
+            let strip_focused = self
+                .monitors
+                .get(&output)
+                .is_some_and(|m| m.focus_column.is_some());
+            if strip_focused && !self.edge_auto(query.window_id) {
                 self.reveal_focused_column(output);
             }
             self.apply_layout_for_monitor(output, backend);
