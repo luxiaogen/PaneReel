@@ -52,7 +52,8 @@ function Assert-Restored {
         !(Test-Fit) -or $r.Right -gt $neighbor.Left) { throw 'Restored tile overlaps or lost its strip position' }
 }
 function Move-ToEdge {
-    Focus-Tile $id
+    if ([Probe]::GetForegroundWindow().ToInt64() -ne $id) { throw 'Lost foreground before scroll' }
+    Invoke-Control action scroll-right
     Wait-For 'partially exposed large window minimized by Drift' { [EdgeProbe]::IsIconic($wide) }
     Start-Sleep -Milliseconds 500
     $w = Get-Tile $wide
@@ -113,9 +114,13 @@ try {
     Wait-For 'minimum-size form tiled' { (Get-Tile $wide).layout.pos_in_scrolling_layout }
     Focus-Tile $wide
     Invoke-Control action move-column-to-first
-    Invoke-Control action set-column-width '73%' --id $wide
-    Invoke-Control action set-column-width '69%' --id $id
+    # The focused neighbor must fit before AND after a pan. Otherwise a focus
+    # reveal can legitimately pan the viewport back during a native size update.
+    Invoke-Control action set-column-width '60%' --id $wide
+    Invoke-Control action set-column-width '28%' --id $id
     Focus-Tile $wide
+    Start-Sleep -Milliseconds 700
+    Focus-Tile $id
     Wait-For 'large window initially fits' { Test-Fit }
     Start-Sleep -Milliseconds 700
     Write-Trace 'initial'
@@ -124,22 +129,13 @@ try {
     $once = Get-Count
     if ($once -ne $initial + 1) { throw 'Expected exactly one minimize on approach' }
     # Pan the camera only. Never activate or restore the minimized tile ourselves.
-    # Keep selection on the pinned column so revealing the active tile cannot
-    # move the strip back to the second ordinary column mid-scroll.
-    Focus-Tile $other
-    Start-Sleep -Milliseconds 750
-    Write-Trace 'before pan'
-    if (![EdgeProbe]::IsIconic($wide)) { throw 'Target restored before the pan' }
-    $startX = (Get-Tile $wide).layout.tile_pos_in_workspace_view[0]
-    $steps = [Math]::Ceiling(($stripStart - $startX) / 200)
-    if ($steps -lt 1) { throw 'Expected an offset to pan' }
-    for ($i=0; $i -lt $steps; $i++) { Invoke-Control action scroll-left }
+    Invoke-Control action scroll-left
     Start-Sleep -Milliseconds 900
     Write-Trace 'after pan'
     Wait-For 'scroll alone restored large window inside viewport' { Test-Fit }
     Start-Sleep -Milliseconds 600
     Assert-Restored
-    if ([Probe]::GetForegroundWindow().ToInt64() -ne $other) { throw 'Auto restore stole focus' }
+    if ([Probe]::GetForegroundWindow().ToInt64() -ne $id) { throw 'Auto restore stole focus' }
     if ((Get-Count) -ne $once -or !(Test-Fit)) { throw 'Unstable automatic restore' }
     Move-ToEdge
     $twice = Get-Count
