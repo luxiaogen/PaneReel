@@ -124,15 +124,22 @@ try {
     $once = Get-Count
     if ($once -ne $initial + 1) { throw 'Expected exactly one minimize on approach' }
     # Pan the camera only. Never activate or restore the minimized tile ourselves.
-    for ($i=0; $i -lt [Math]::Ceiling($screen.Width/200); $i++) {
-        Invoke-Control action scroll-left
-        Start-Sleep -Milliseconds 180
-        Write-Trace "scroll $i"
-    }
+    # Keep selection on the pinned column so revealing the active tile cannot
+    # move the strip back to the second ordinary column mid-scroll.
+    Focus-Tile $other
+    Start-Sleep -Milliseconds 750
+    Write-Trace 'before pan'
+    if (![EdgeProbe]::IsIconic($wide)) { throw 'Target restored before the pan' }
+    $startX = (Get-Tile $wide).layout.tile_pos_in_workspace_view[0]
+    $steps = [Math]::Ceiling(($stripStart - $startX) / 200)
+    if ($steps -lt 1) { throw 'Expected an offset to pan' }
+    for ($i=0; $i -lt $steps; $i++) { Invoke-Control action scroll-left }
+    Start-Sleep -Milliseconds 900
+    Write-Trace 'after pan'
     Wait-For 'scroll alone restored large window inside viewport' { Test-Fit }
     Start-Sleep -Milliseconds 600
     Assert-Restored
-    if ([Probe]::GetForegroundWindow().ToInt64() -ne $id) { throw 'Auto restore stole focus' }
+    if ([Probe]::GetForegroundWindow().ToInt64() -ne $other) { throw 'Auto restore stole focus' }
     if ((Get-Count) -ne $once -or !(Test-Fit)) { throw 'Unstable automatic restore' }
     Move-ToEdge
     $twice = Get-Count
