@@ -199,7 +199,7 @@ try {
     Start-Sleep -Seconds 3
     Write-Trace 'wide after pan'
     Assert-Restored
-    if ((Get-Count) -ne $startCount -or [Probe]::GetForegroundWindow().ToInt64() -ne $other) {
+    if ((Get-Count) -ne $startCount -or [Probe]::GetForegroundWindow().ToInt64() -ne $other -or !(Get-Tile $other).is_focused) {
         throw 'Wide pan stole focus or minimized the window again'
     }
     Write-Host 'SMOKE OK wide scroll restored the full column without stealing pin focus'
