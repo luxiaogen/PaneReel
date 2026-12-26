@@ -36,6 +36,10 @@ function Wait-For($label, $check) {
         if (& $check) { Write-Host "SMOKE OK $label"; return }
         Start-Sleep -Milliseconds 150
     }
+    if ($wm -and !$wm.HasExited) {
+        Write-Host "SMOKE foreground=$([Probe]::GetForegroundWindow()) tag=$([Probe]::GetProp($id,'Drift.Scratchpad.v1')) visible=$([Probe]::IsWindowVisible($id))"
+        (Invoke-Control windows).windows | Where-Object { $_.id -in @($id,$other) } | Select-Object id,pid,is_floating,is_minimized,workspace_id,layout | ConvertTo-Json -Depth 4 | Out-Host
+    }
     throw "SMOKE timeout $label"
 }
 function Invoke-Control {
@@ -61,13 +65,21 @@ function Test-Member($tag,$visible) {
 $check = Start-Process .\Drift.exe -ArgumentList '--config','drift.kdl','validate' -Wait -PassThru
 if ($check.ExitCode -ne 0) { throw 'Invalid packaged config' }
 Write-Host 'SMOKE OK packaged config'
-$app = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',$PSCommandPath,'-Fixture' -WindowStyle Hidden -PassThru
+$app = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',$PSCommandPath,'-Fixture' -NoNewWindow -PassThru
 try {
     Wait-For 'WinForms window ready' { [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke member') -ne [IntPtr]::Zero }
     $id = [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke member').ToInt64()
-    Start-DriftTest
-    Wait-For 'Both fixtures admitted' { @((Invoke-Control windows).windows | Where-Object { $_.pid -eq $app.Id -and $_.title -like 'Drift smoke *' }).Count -eq 2 }
     $other = [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke tile').ToInt64()
+    Wait-For 'Both forms visible before startup' { [Probe]::IsWindowVisible($id) -and [Probe]::IsWindowVisible($other) }
+    Write-Host "SMOKE fixture pid=$($app.Id) hwnd=$id,$other"
+    Start-DriftTest
+    $snapshot = (Invoke-Control windows).windows
+    Write-Host "SMOKE total windows $(@($snapshot).Count)"
+    $snapshot | Where-Object { $_.id -in @($id,$other) } | Select-Object id,pid,is_floating,is_minimized,workspace_id | Format-Table | Out-Host
+    Wait-For 'Both fixtures admitted' {
+        $ids = (Invoke-Control windows).windows.id
+        $id -in $ids -and $other -in $ids
+    }
     $tile = (Invoke-Control windows).windows | Where-Object id -eq $other
     if ($null -eq $tile.layout.pos_in_scrolling_layout) { throw 'Missing initial tile' }
     Invoke-Control action focus-window --id $other
