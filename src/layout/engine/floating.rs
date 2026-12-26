@@ -314,7 +314,7 @@ impl TilingEngine {
         let mut cached = AppliedState::unset();
         cached.visible = on_active_workspace || was_visible;
         self.applied_state.insert(window_id, cached);
-        info!("Floating window {:?} at {:?}", window_id, rect);
+        info!(target: ENGINE_LOG_TARGET, "Floating window {:?} at {:?}", window_id, rect);
         self.maintain_empty_workspace(output);
         self.apply_layout_for_monitor(output, backend);
         self.rules_after_float_change(window_id, backend);
@@ -414,7 +414,7 @@ impl TilingEngine {
             // niri workspace.rs:1441-1443: the scrolling space is the active one now.
             self.focus_layer = Some(FocusLayer::Tiling);
         }
-        info!("Un-floating window {:?}", window_id);
+        info!(target: ENGINE_LOG_TARGET, "Un-floating window {:?}", window_id);
         self.rules_after_float_change(window_id, backend);
         self.apply_new_column_policy(window_id);
         self.sync_min_widths();
@@ -926,14 +926,14 @@ impl TilingEngine {
         {
             Some(w) => w,
             None => {
-                debug!("snap_floating_to_corner: no focused window");
+                debug!(target: ENGINE_LOG_TARGET, "snap_floating_to_corner: no focused window");
                 return;
             }
         };
 
         // Only operate on floating windows.
         if !self.floating_windows.contains(&focused_wid) {
-            debug!(
+            debug!(target: ENGINE_LOG_TARGET,
                 "snap_floating_to_corner: focused window {:?} is not floating",
                 focused_wid
             );
@@ -981,7 +981,7 @@ impl TilingEngine {
         };
         let snapped = Rect::new(x, y, win_size.w, win_size.h);
 
-        debug!(
+        debug!(target: ENGINE_LOG_TARGET,
             "snap_floating_to_corner: moving {:?} to ({},{}) {:?}",
             focused_wid, x, y, corner
         );

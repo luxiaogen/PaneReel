@@ -85,6 +85,9 @@ mod transitions;
 // x-matched vertical moves and the diagonal grid actions.
 mod unified_grid;
 
+// Keep the original tracing target for events moved into these submodules.
+const ENGINE_LOG_TARGET: &str = module_path!();
+
 mod columns;
 mod floating;
 mod placement;

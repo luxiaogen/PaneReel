@@ -104,7 +104,7 @@ impl TilingEngine {
                 monitor.focus_column = Some(src_idx);
             }
         }
-        info!("swap_columns: {} ↔ {}", src_idx, dst_idx);
+        info!(target: ENGINE_LOG_TARGET, "swap_columns: {} ↔ {}", src_idx, dst_idx);
         self.apply_layout_for_monitor(oid, backend);
     }
 

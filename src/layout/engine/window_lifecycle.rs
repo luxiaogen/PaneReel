@@ -52,7 +52,7 @@ impl TilingEngine {
         work_area: Rect,
         scale_factor: f64,
     ) {
-        info!(
+        info!(target: ENGINE_LOG_TARGET,
             "Registering monitor {} scale={:.1} bounds {:?}",
             output_id, scale_factor, bounds
         );
@@ -85,7 +85,7 @@ impl TilingEngine {
                 || monitor.work_area != work_area
                 || (monitor.scale_factor - scale_factor).abs() > 1e-6
             {
-                info!(
+                info!(target: ENGINE_LOG_TARGET,
                     "Updating monitor {} scale={:.1} bounds {:?}",
                     output_id, scale_factor, bounds
                 );
@@ -104,7 +104,7 @@ impl TilingEngine {
     /// it has, and come back when the monitor does.  Workspaces with nothing in them are
     /// dropped; a named one joins the workspace of that name on the host.
     pub fn unregister_monitor(&mut self, output_id: &OutputId) {
-        info!("Unregistering monitor {}", output_id);
+        info!(target: ENGINE_LOG_TARGET, "Unregistering monitor {}", output_id);
         // MonitorSet.remove() already clears focused if this was the focused id.
         let Some(gone) = self.monitors.remove(output_id) else {
             return;
@@ -148,7 +148,7 @@ impl TilingEngine {
                 self.move_workspaces_to(&mut kept, host);
                 self.rebind_unplugged_host(*output_id, host);
             }
-            None => tracing::warn!(
+            None => tracing::warn!(target: ENGINE_LOG_TARGET,
                 "Monitor {} went and no monitor is left: its windows wait for the next one",
                 output_id
             ),
@@ -563,7 +563,7 @@ impl TilingEngine {
         // tile for it would be positioned over the first on every pass and would
         // outlive the window's float / close / move (those remove one tile only).
         if self.tiled_windows.contains_key(&window_id) {
-            debug!("add_window: {:?} is already managed", window_id);
+            debug!(target: ENGINE_LOG_TARGET, "add_window: {:?} is already managed", window_id);
             return;
         }
         self.native_bounds_generation = self.native_bounds_generation.wrapping_add(1);
@@ -718,7 +718,7 @@ impl TilingEngine {
                 );
             }
             self.tiled_windows.insert(window_id, window);
-            info!("Window {:?} started as floating (rule)", window_id);
+            info!(target: ENGINE_LOG_TARGET, "Window {:?} started as floating (rule)", window_id);
             self.act_on_open_rules(window_id, &rules, focus_before, at_startup, backend);
             return;
         }
@@ -1350,7 +1350,7 @@ impl TilingEngine {
             SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
         };
 
-        info!(
+        info!(target: ENGINE_LOG_TARGET,
             "Restoring {} windows to original positions/styles",
             self.original_bounds.len()
         );

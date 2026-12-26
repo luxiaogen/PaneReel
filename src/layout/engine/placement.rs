@@ -257,7 +257,7 @@ impl TilingEngine {
                     was_fullscreen,
                 },
             );
-            info!("Floating window {:?} minimized", window_id);
+            info!(target: ENGINE_LOG_TARGET, "Floating window {:?} minimized", window_id);
             return;
         }
 
@@ -305,7 +305,7 @@ impl TilingEngine {
         if self.last_activated == Some(window_id) {
             self.last_activated = None;
         }
-        info!("Window {:?} minimized; the strip closes the gap", window_id);
+        info!(target: ENGINE_LOG_TARGET, "Window {:?} minimized; the strip closes the gap", window_id);
         self.maintain_empty_workspace(output);
         self.reveal_focused_column(output);
         self.apply_layout_for_monitor(output, backend);
@@ -389,7 +389,7 @@ impl TilingEngine {
             monitor.focus_ring.push(window_id);
         }
         self.monitors.set_focused(output);
-        info!("Window {:?} restored into its column", window_id);
+        info!(target: ENGINE_LOG_TARGET, "Window {:?} restored into its column", window_id);
         self.maintain_empty_workspace(output);
         self.reveal_focused_column(output);
         self.apply_layout_for_monitor(output, backend);
@@ -689,7 +689,7 @@ impl TilingEngine {
                         1.0
                     };
                     if zoom < 1.0 {
-                        info!(
+                        info!(target: ENGINE_LOG_TARGET,
                             "auto-tile threshold exceeded ({} > {}); engaging overview zoom {:.2}",
                             col_count, threshold, zoom
                         );
@@ -1280,7 +1280,7 @@ impl TilingEngine {
 
             // 4. Position (subject to ConfigureIntent throttle)
             if !skip_pos && prior.rect != inset_rect {
-                debug!(
+                debug!(target: ENGINE_LOG_TARGET,
                     "Positioning window {} at ({},{}) {}x{}",
                     window_id,
                     inset_rect.loc.x,
@@ -1412,7 +1412,7 @@ impl TilingEngine {
                     let failures = self.failed_position.entry(*window_id).or_insert(0);
                     *failures = failures.saturating_add(1);
                     if *failures >= MAX_POSITION_FAILURES {
-                        debug!(
+                        debug!(target: ENGINE_LOG_TARGET,
                             "Auto-floating {} after {} consecutive positioning failures",
                             window_id, failures
                         );
