@@ -1,0 +1,118 @@
+# Reuse the two normal forms, now detached, in a fresh instance of the packaged app.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class EdgeProbe {
+    public struct Bounds { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out Bounds r, int len);
+    public static Bounds Frame(IntPtr hwnd) {
+        Bounds rect;
+        Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(hwnd, 9, out rect, 16));
+        return rect;
+    }
+}
+'@
+function Get-Tile($handle) {
+    (Invoke-Control windows).windows | Where-Object id -eq $handle
+}
+function Focus-Tile($handle) {
+    Invoke-Control action focus-window --id $handle
+    Wait-For "foreground $handle" { [Probe]::GetForegroundWindow().ToInt64() -eq $handle }
+}
+function Get-Count {
+    [Probe]::GetProp($wide,'DriftTest.Minimizations').ToInt64()
+}
+function Test-Fit {
+    if ([EdgeProbe]::IsIconic($wide) -or ![Probe]::IsWindowVisible($wide)) { return $false }
+    $r = [EdgeProbe]::Frame($wide)
+    $p = [EdgeProbe]::Frame($other)
+    $r.Left -ge $p.Right -and $r.Right -le $screen.Right -and $r.Top -ge $screen.Top -and
+        $r.Bottom -le $screen.Bottom -and ($r.Right - $r.Left) -ge ($minimum - 24)
+}
+function Test-Pin($win) {
+    $win -and !$win.is_floating -and !$win.is_minimized -and $null -eq $win.layout.pos_in_scrolling_layout -and
+        [Probe]::IsWindowVisible($win.id) -and ![EdgeProbe]::IsIconic($win.id)
+}
+function Move-ToEdge {
+    Focus-Tile $id
+    Wait-For 'partially exposed large window minimized by Drift' { [EdgeProbe]::IsIconic($wide) }
+    Start-Sleep -Milliseconds 500
+    $w = Get-Tile $wide
+    $p = [EdgeProbe]::Frame($other)
+    $exposed = $w.layout.tile_pos_in_workspace_view[0] + $w.layout.tile_size[0] - $p.Right
+    Write-Host "SMOKE edge width=$exposed min=$minimum minimized=$(Get-Count) pinRight=$($p.Right)"
+    if (!$w.layout.pos_in_scrolling_layout -or $w.is_minimized -or $exposed -le 0 -or $exposed -ge $minimum -or
+        ![EdgeProbe]::IsIconic($wide) -or !(Test-Pin (Get-Tile $other)) -or $p.Left -lt $screen.Left -or $p.Right -gt $screen.Right) {
+        throw 'Expected an edge-owned minimize retaining its slot beside a visible pin'
+    }
+}
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$fixed = [int]($screen.Width * 0.23)
+$minimum = [int]($screen.Width * 0.40)
+$large = $null
+try {
+    Start-DriftTest
+    foreach ($handle in @($id,$other)) {
+        Focus-Tile $handle
+        Invoke-Control action move-column-to-first
+    }
+    Wait-For 'two distinct adjacent tiles' {
+        (Get-Tile $other).layout.pos_in_scrolling_layout[0] -eq 1 -and (Get-Tile $id).layout.pos_in_scrolling_layout[0] -eq 2
+    }
+    Invoke-Control action set-column-width $fixed --id $other
+    $width = (Get-Tile $other).layout.tile_size[0]
+    if ([Math]::Abs($width - $fixed) -gt 16) { throw "Expected non-default width $fixed, got $width" }
+    Invoke-Control action join-window-left --id $id
+    Wait-For 'stack formed' {
+        $a = (Get-Tile $id).layout.pos_in_scrolling_layout
+        $b = (Get-Tile $other).layout.pos_in_scrolling_layout
+        $a -and $b -and $a[0] -eq $b[0] -and $a[1] -ne $b[1]
+    }
+    Focus-Tile $id
+    Invoke-Control action pin-column-left --id $id
+    Wait-For 'both tiles pinned' { (Test-Pin (Get-Tile $id)) -and (Test-Pin (Get-Tile $other)) }
+    Invoke-Control action unjoin-windows --id $id
+    Wait-For 'detached tile inherited pinned width' {
+        $tile = Get-Tile $id
+        $pin = Get-Tile $other
+        $a = [EdgeProbe]::Frame($id)
+        $b = [EdgeProbe]::Frame($other)
+        (Test-Pin $pin) -and $tile.layout.pos_in_scrolling_layout[0] -eq 1 -and
+            $tile.layout.tile_size[0] -eq $width -and $pin.layout.tile_size[0] -eq $width -and
+            $a.Left -ge $b.Right -and [Math]::Abs(($a.Right - $a.Left) - ($b.Right - $b.Left)) -le 2
+    }
+    Write-Host "SMOKE inherited tile width=$width"
+    $large = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',"$PSScriptRoot\wide-form.ps1",$minimum -NoNewWindow -PassThru
+    Wait-For 'minimum-size form opened' { [Probe]::FindWindow([IntPtr]::Zero,'Drift wide fixture') -ne [IntPtr]::Zero }
+    $wide = [Probe]::FindWindow([IntPtr]::Zero,'Drift wide fixture').ToInt64()
+    Wait-For 'minimum-size form tiled' { (Get-Tile $wide).layout.pos_in_scrolling_layout }
+    Focus-Tile $wide
+    Invoke-Control action move-column-to-first
+    Invoke-Control action set-column-width '73%' --id $wide
+    Invoke-Control action set-column-width '69%' --id $id
+    Focus-Tile $wide
+    Wait-For 'large window initially fits' { Test-Fit }
+    $initial = Get-Count
+    Move-ToEdge
+    $once = Get-Count
+    if ($once -ne $initial + 1) { throw 'Expected exactly one minimize on approach' }
+    # Pan the camera only. Never activate or restore the minimized tile ourselves.
+    for ($i=0; $i -lt [Math]::Ceiling($screen.Width/200); $i++) { Invoke-Control action scroll-left }
+    Wait-For 'scroll alone restored large window inside viewport' { Test-Fit }
+    Start-Sleep -Milliseconds 600
+    if ((Get-Count) -ne $once -or !(Test-Fit)) { throw 'Unstable automatic restore' }
+    Move-ToEdge
+    $twice = Get-Count
+    if ($twice -ne $once + 1) { throw 'Unexpected minimize count on second approach' }
+    if (![EdgeProbe]::ShowWindowAsync($wide, 9)) { throw 'External SW_RESTORE failed' }
+    Wait-For 'external restore brought large window into view' { Test-Fit }
+    Start-Sleep -Seconds 3
+    if ((Get-Count) -ne $twice -or !(Test-Fit)) { throw 'Manual restore loop or overlap' }
+    Write-Host "SMOKE OK no repeat minimize after SW_RESTORE count=$twice"
+    Stop-DriftTest
+} finally {
+    if ($large -and !$large.HasExited) { $large.Kill() }
+}

@@ -122,6 +122,7 @@ try {
     Invoke-Control action toggle-scratchpad-window --id $id
     Wait-For 'Explicit detach removed the HWND marker' { Test-Member 0 $true }
     Stop-DriftTest
+    . "$PSScriptRoot\edge-smoke.ps1"
     Write-Host 'SMOKE PASS'
 } finally {
     if ($wm -and !$wm.HasExited) { & .\wiri-ctl.exe quit }
