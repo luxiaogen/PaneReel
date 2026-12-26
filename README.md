@@ -1,8 +1,8 @@
-# Drift
+# Drift · glide-wm
 
 **Windows x64 滚动平铺窗口管理器** · Rust · v0.5 试用版
 
-Drift 把窗口排成一列列，按 `Alt+Shift+←` 或 `Alt+Shift+→` 就能左右切换。想找其他工作区的窗口，按 `Alt+Shift+O` 打开总览，滚动浏览后单击缩略图，或按 `Esc` 返回。
+Drift 把窗口排成一列列，按 `Win+Alt+←` 或 `Win+Alt+→` 就能左右切换。想找其他工作区的窗口，按 `Win+Alt+O` 打开总览，滚动浏览后单击缩略图，或按 `Esc` 返回。
 
 <p align="center">
   <img src="assets/readme/themes.svg" width="100%" alt="Drift 配色示意。夜航使用深蓝背景和薄荷绿焦点环，晴空使用浅蓝背景和蓝色焦点环。">
@@ -14,9 +14,9 @@ Drift 把窗口排成一列列，按 `Alt+Shift+←` 或 `Alt+Shift+→` 就能�
 
 已有旧配置时，先退出旧实例，双击 **Try Drift.cmd** 可直接试用随包的 `drift.kdl`，保留用户目录里的配置。双击 **Drift.exe** 仍然使用原来的配置路径。
 
-1. 保存工作，退出 Wiri 等其他平铺窗口管理器。解压 `Drift-v0.5-Windows-x64.zip`，让三个 exe 留在同一目录。
+1. 保存工作，退出 Wiri 等其他平铺窗口管理器。解压 `Drift-v0.5-step1-Windows-x64.zip`，让三个 exe 留在同一目录。
 2. 打开记事本和浏览器，双击 **Try Drift.cmd**。脚本会先校验随包配置，成功后启动 Drift。它会立即排列已有窗口。资源管理器、微信和系统设置默认浮动。
-3. 按 `Alt+Shift+R` 切换列宽，再用 `Alt+Shift+←` 或 `Alt+Shift+→` 切换窗口，观察焦点环的位置。
+3. 按 `Win+Alt+R` 切换列宽，再用 `Win+Alt+←` 或 `Win+Alt+→` 切换窗口，观察焦点环的位置。
 
 **退出**时按 `Ctrl+Alt+Shift+Q`，或右键托盘图标选择 **Quit Drift**。便携包里的 `Exit Drift.cmd` 也能请求正常退出，让 Drift 尝试恢复窗口位置。
 
@@ -52,7 +52,7 @@ Drift 把窗口排成一列列，按 `Alt+Shift+←` 或 `Alt+Shift+→` 就能�
 include "night.kdl"
 ```
 
-4. 从托盘菜单选择 **Reload config**。按 `Alt+Shift+O` 检查总览背景，按 `Esc` 返回，再切换窗口看焦点环。
+4. 从托盘菜单选择 **Reload config**。按 `Win+Alt+O` 检查总览背景，按 `Esc` 返回，再切换窗口看焦点环。
 
 - **切换到晴空**　把刚才那一行改为 `include "sky.kdl"`，保存并重载。
 - **恢复原配色**　删掉自己加的那一行，保存并重载。
@@ -74,51 +74,53 @@ include "night.kdl"
 
 ### 避开输入法切换快捷键
 
-默认 `Mod` 是 `Alt+Shift`。如果它会切换输入语言，推荐改用 `Win+Alt`。
+新安装和 **Try Drift.cmd** 默认用 `Win+Alt`，避开 Windows 的 `Alt+Shift` 输入语言切换。升级会保留已有配置。要从旧版切换，可以任选一种方式。
 
-- **用设置面板**　单击 Drift 托盘图标，进入 **Input & shortcuts → Keyboard → Mod shortcut prefix**，选 **Windows + Alt**，点 **Save changes**。恢复默认时选 **Alt + Shift**。设置会通过同目录的包含文件保存，后续可在面板里继续改。
-- **直接改文件**　用 **Try Drift.cmd** 启动就编辑同目录的 [drift.kdl](resources/drift.kdl)。直接运行 **Drift.exe** 时默认编辑 `%APPDATA%\Drift\config.kdl`。把已有 `input` 块中的 `mod-key "alt-shift"` 替换成 `mod-key "win-alt"`，保存后在托盘选择 **Reload config**。
+- **设置面板**　单击 Drift 托盘图标，进入 **Input & shortcuts → Keyboard → Mod shortcut prefix**，选 **Windows + Alt**，点 **Save changes**。想用旧键位可选 **Alt + Shift**。
+- **配置文件**　用 **Try Drift.cmd** 启动时编辑同目录的 [drift.kdl](resources/drift.kdl)。直接运行 **Drift.exe** 时编辑 `%APPDATA%\Drift\config.kdl`。将已有 `input` 块里的那一行改为 `mod-key "win-alt"`，保存后在托盘选择 **Reload config**。改回 `mod-key "alt-shift"` 即可恢复旧键位。
 
-改完按 `Win+Alt+O` 打开总览，单独按住 `Win+Alt` 约 600 毫秒显示快捷键。下表的 `Alt+Shift` 随 Mod 改变，鼠标操作也一样。**退出始终用 `Ctrl+Alt+Shift+Q`**。如果你选择 `ctrl-alt`，还要把 `Ctrl+Mod+` 改成 `Shift+Mod+`，避免移动和聚焦使用同一组合键。
+按 `Win+Alt+O` 打开总览，单独按住 `Win+Alt` 约 600 毫秒显示快捷键。下表中的 `Win+Alt` 随 Mod 改变，鼠标操作也一样。**退出始终用 `Ctrl+Alt+Shift+Q`**。如果选择 `ctrl-alt`，还要把 `Ctrl+Mod+` 改成 `Shift+Mod+`，避免移动和聚焦使用同一组合键。
 
 ### 默认键位
 
 | 操作 | 默认绑定 |
 | --- | --- |
-| 左右切列 | `Alt+Shift+←/→` 或 `Alt+Shift+H/L` |
-| 同列上下切换 | `Alt+Shift+↑/↓` 或 `Alt+Shift+K/J` |
+| 左右切列 | `Win+Alt+←/→` 或 `Win+Alt+H/L` |
+| 同列上下切换 | `Win+Alt+↑/↓` 或 `Win+Alt+K/J` |
 | 工作区提示 | 切换时在目标屏上方短暂显示编号或名称，实心圆标记当前位置，最多显示 5 个圆点 |
-| 上一个 / 下一个工作区 | `Alt+Shift+I/U` |
-| 左右移动整列 | `Ctrl+Alt+Shift+←/→` |
-| 同列内移动窗口 | `Ctrl+Alt+Shift+↑/↓` 或 `Ctrl+Alt+Shift+K/J` |
-| 整列移到上方 / 下方工作区 | `Ctrl+Alt+Shift+I/U` 或 `Ctrl+Alt+Shift+PageUp/PageDown` |
-| 切换工作区 / 移动整列到指定工作区 | `Alt+Shift+1…9` / `Ctrl+Alt+Shift+1…9` |
-| 居中 / 浮动 / 标签列 | `Alt+Shift+C/V/W` |
-| 合入相邻列或拆出 | `Alt+Shift+[` 或 `Alt+Shift+]` |
-| 切换工作区 / 切换列 | 按住 `Alt+Shift` 纵向 / 横向滚轮 |
-| 移动 / 缩放窗口 | 按住 `Alt+Shift` 左键 / 右键拖动 |
-| 最近窗口 / 同应用窗口 | `Alt+Shift+Tab` / Alt+Shift+反引号 |
-| 切换列宽 / 最大化当前列 | `Alt+Shift+R/F` |
-| 固定当前列到左侧 / 右侧 | `Alt+Shift+P` / `Ctrl+Alt+Shift+P`，同侧再按一次取消 |
-| 加入或移出暂存区 | `Ctrl+Alt+Shift+S`。首次加入会收起，移出后保持浮动，按 `Alt+Shift+V` 回到平铺 |
-| 取出或收起暂存区 | `Alt+Shift+S` 显示整组，在同屏切换工作区时跟随。聚焦组内窗口再按收起，最小化的窗口保持最小化 |
-| 打开或关闭总览 | `Alt+Shift+O` |
+| 上一个 / 下一个工作区 | `Win+Alt+I/U` |
+| 左右移动整列 | `Ctrl+Win+Alt+←/→` |
+| 同列内移动窗口 | `Ctrl+Win+Alt+↑/↓` 或 `Ctrl+Win+Alt+K/J` |
+| 整列移到上方 / 下方工作区 | `Ctrl+Win+Alt+I/U` 或 `Ctrl+Win+Alt+PageUp/PageDown` |
+| 切换工作区 / 移动整列到指定工作区 | `Win+Alt+1…9` / `Ctrl+Win+Alt+1…9` |
+| 居中 / 浮动 / 标签列 | `Win+Alt+C/V/W` |
+| 合入相邻列或拆出 | `Win+Alt+[` 或 `Win+Alt+]` |
+| 切换工作区 / 切换列 | 按住 `Win+Alt` 纵向 / 横向滚轮 |
+| 移动 / 缩放窗口 | 按住 `Win+Alt` 左键 / 右键拖动 |
+| 最近窗口 / 同应用窗口 | `Win+Alt+Tab` / Win+Alt+反引号 |
+| 切换列宽 / 最大化当前列 | `Win+Alt+R/F` |
+| 固定当前列到左侧 / 右侧 | `Win+Alt+P` / `Ctrl+Win+Alt+P`，同侧再按一次取消 |
+| 加入或移出暂存区 | `Ctrl+Win+Alt+S`。首次加入会收起，移出后保持浮动，按 `Win+Alt+V` 回到平铺 |
+| 取出或收起暂存区 | `Win+Alt+S` 显示整组，在同屏切换工作区时跟随。聚焦组内窗口再按收起，最小化的窗口保持最小化 |
+| 打开或关闭总览 | `Win+Alt+O` |
 | 总览中浏览 | 滚轮上下，`Shift` + 滚轮左右，或按住右键拖动 |
 | 总览中搜索 | 输入窗口名或应用名，Tab 切换，Enter 激活，Esc 清空后再按一次退出。系统拒绝聚焦时自动退出总览。Ctrl+W 请求关闭所选窗口 |
 | 总览中整理卡片 | 拖到目标卡片中央合并，拖到左右外侧四分之一区域独立成列。拖到两行间新建工作区 |
-| 加入左列 / 加入右列 / 单独拆出 | Alt+Shift 加分号、单引号、句号。合并不能跨越固定列，拆出的窗口紧靠原固定列 |
-| 轮换浮窗 / 激活窗口 | Alt+Shift 加逗号按列表倒序循环浮窗，Alt+Shift 加回车激活目标窗口。全屏时也保留目标 |
+| 加入左列 / 加入右列 / 单独拆出 | Win+Alt 加分号、单引号、句号。合并不能跨越固定列，拆出的窗口紧靠原固定列 |
+| 轮换浮窗 / 激活窗口 | Win+Alt 加逗号按列表倒序循环浮窗，Win+Alt 加回车激活目标窗口。全屏时也保留目标 |
 | 返回上一窗口 | 鼠标前进侧键，会占用浏览器的前进键 |
-| 查看快捷键 | 单独按住 `Alt+Shift` 约 600 毫秒，或按 `Alt+Shift+/` |
+| 查看快捷键 | 单独按住 `Win+Alt` 约 600 毫秒，或按 `Win+Alt+/` |
 | 退出 Drift | `Ctrl+Alt+Shift+Q` |
 
 ## 多屏和触控板
 
-- `Alt+Shift+O` 在各屏同时打开总览。搜索框位于打开总览的屏幕，搜索范围包括各屏上的窗口和未选中的标签，不含已收起的暂存窗口和最小化窗口。
+- `Win+Alt+O` 在各屏同时打开总览。搜索框位于打开总览的屏幕，搜索范围包括各屏上的窗口和未选中的标签，不含已收起的暂存窗口和最小化窗口。
 - 默认开启自由滚动。鼠标在哪块屏幕上，滚轮和右键拖动就浏览那块屏幕。在副屏点击卡片或工作区即可切换。卡片整理限同一屏幕，跨屏松手取消拖放。
 - 固定列由所在显示器的各工作区共用。把焦点移到固定列，再按相同的组合键，即可放回当前工作区。请先取消固定再加入暂存区。
 - 正常退出时 Drift 会尝试重新显示收起的窗口。暂存分组只保留到本次退出，重启后需要重新加入。
-- 平铺窗口跨过屏幕接缝或被固定列挡住时，Drift 会按露出的宽度缩小实际窗口，文字可能重新换行。原列宽保留。完全离开可见区时会停放到屏幕外。部分露出但小于应用报告的最小宽度时，动画结束后会请求最小化，可从任务栏恢复。
+- 平铺窗口跨过屏幕接缝或被固定列挡住时，Drift 会把实际窗口缩到可见范围，文字可能重新换行。原列宽保留。完全离屏时，窗口停放到所有屏幕下方。
+- 如果只露出一部分，且宽或高不足应用要求，滚动中先临时停放，停稳后仍放不下才自动最小化。应用拒绝缩小且仍越界时，Drift 会根据实际窗口尺寸判断何时能放回。滚回足够空间时自动还原，从任务栏主动恢复会尝试把该列带回视野。自己最小化的窗口仍需手动恢复。
+- 在一次 9 帧的几何模拟中，窗口露出的宽度从 319 像素减至 240，再回到 365，最小宽度为 320。保持旧位置有 7 帧可能越界，立即最小化需要再恢复一次。临时停放只需一个固定位置，折返时无需最小化。实际闪屏、焦点和应用响应仍需在 Windows 验证。
 - 精确式触控板默认开启。四指上推进入总览，下拉退出，松手前可以反向拖回。Windows 自身的手势可能同时响应，可将 `touchpad { }` 改为 `touchpad { off; }` 后重载，关闭 Drift 的触控板手势。
 
 ## 配置没生效时

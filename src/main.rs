@@ -1586,6 +1586,9 @@ fn handle_backend_event(
             if engine.read().source_is_held(window_id) {
                 return;
             }
+            if engine.write().handle_edge_restore(window_id, handle) {
+                return;
+            }
             if engine.read().is_minimized(window_id) {
                 engine.write().restore_window(window_id, handle);
                 engine.write().apply_all(handle);
@@ -1638,6 +1641,9 @@ fn handle_backend_event(
         // still forward them as IPC events for external listeners.
         BackendEvent::WindowMoved { hwnd, rect } => {
             refresh_native_bounds_for_window(hwnd, handle, engine);
+            engine
+                .write()
+                .check_edge_resize(WindowId::new(hwnd), handle);
             ipc_server.broadcast_event(IpcEvent::WindowMoved {
                 window_hwnd: hwnd,
                 x: rect.loc.x,

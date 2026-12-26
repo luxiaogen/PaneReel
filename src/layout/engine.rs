@@ -322,16 +322,108 @@ fn parked_rect(rect: Rect, view: Rect, park_y: i32) -> Rect {
     }
 }
 
-/// Preserve the column model. Only a real width limit on a partially
+/// Preserve the column model. Only a real size limit on a partially
 /// exposed tile calls for native minimization. Fully offscreen tiles park.
-fn clip_to_view(tile: Rect, view: Rect, native_min_width: u32, park_y: i32) -> Option<Rect> {
+fn clip_to_view(tile: Rect, view: Rect, minimum: (u32, u32), park_y: i32) -> Option<Rect> {
     let Some(visible) = overview_geometry::intersect(tile, view) else {
         return Some(Rect::new(view.loc.x, park_y, tile.size.w, tile.size.h));
     };
-    if visible.size.w < tile.size.w && visible.size.w < native_min_width {
+    // A width change can also change the app's minimum height (and vice versa).
+    if visible != tile && (visible.size.w < minimum.0 || visible.size.h < minimum.1) {
         return None;
     }
     Some(visible)
+}
+
+// Edge-owned minimizes retain their tile. User minimizes remove it via MinimizedWindow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EdgeState {
+    Minimizing,
+    Auto,
+    Restoring,
+    Manual,
+    Moving,
+    Clipped {
+        target: Rect,
+        view: Rect,
+        due: Option<std::time::Instant>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EdgeAction {
+    Place(Rect),
+    Restore(Rect),
+    Minimize,
+    Hold,
+}
+
+impl EdgeState {
+    fn owns_minimize(self) -> bool {
+        matches!(self, Self::Minimizing | Self::Auto | Self::Restoring)
+    }
+}
+
+fn edge_limits(native: (u32, u32), observed: (u32, u32)) -> (u32, u32) {
+    (native.0.max(observed.0), native.1.max(observed.1))
+}
+
+fn edge_inset(rect: Rect, minimum: (u32, u32), inset: i32) -> i32 {
+    let spare = rect
+        .size
+        .w
+        .saturating_sub(minimum.0.max(1))
+        .min(rect.size.h.saturating_sub(minimum.1.max(1)));
+    inset.min((spare / 2) as i32)
+}
+
+fn edge_plan(
+    tile: Rect,
+    view: Rect,
+    minimum: (u32, u32),
+    moving: bool,
+    prior: Option<EdgeState>,
+    park_y: i32,
+) -> EdgeAction {
+    // Serialize asynchronous requests. START or END will reapply the latest geometry.
+    let auto = prior == Some(EdgeState::Auto);
+    if matches!(prior, Some(EdgeState::Minimizing | EdgeState::Restoring))
+        || (auto && !tile.intersects(view))
+    {
+        return EdgeAction::Hold;
+    }
+    match clip_to_view(tile, view, minimum, park_y) {
+        Some(r) if auto => EdgeAction::Restore(r),
+        Some(r) => EdgeAction::Place(r),
+        None if auto => EdgeAction::Hold,
+        // The taskbar wins while the camera catches up with the selected column.
+        None if prior == Some(EdgeState::Manual) => {
+            let w = tile.size.w.min(view.size.w);
+            let h = tile.size.h.min(view.size.h);
+            EdgeAction::Place(Rect::new(
+                tile.loc.x.clamp(view.loc.x, view.right() - w as i32),
+                tile.loc.y.clamp(view.loc.y, view.bottom() - h as i32),
+                w,
+                h,
+            ))
+        }
+        None if moving => {
+            EdgeAction::Place(Rect::new(view.loc.x, park_y, tile.size.w, tile.size.h))
+        }
+        None => EdgeAction::Minimize,
+    }
+}
+
+// A larger window that still fits is fine. Remember the offending axes only.
+fn refused_edge_minimum(target: Rect, view: Rect, actual: Rect) -> Option<(u32, u32)> {
+    let wide = actual.size.w > target.size.w
+        && (actual.loc.x < view.loc.x || actual.right() > view.right());
+    let tall = actual.size.h > target.size.h
+        && (actual.loc.y < view.loc.y || actual.bottom() > view.bottom());
+    (wide || tall).then_some((
+        if wide { actual.size.w } else { 0 },
+        if tall { actual.size.h } else { 0 },
+    ))
 }
 
 /// State stored while overview mode is active.
@@ -766,6 +858,8 @@ pub struct TilingEngine {
     /// Windows the user minimized, with the place they come back to.  They stay in
     /// `tiled_windows` (wiri still knows them) but are in no column.
     minimized: HashMap<WindowId, MinimizedWindow>,
+    edge_states: HashMap<WindowId, EdgeState>,
+    edge_minimums: HashMap<WindowId, (u32, u32)>,
     held_sources: HashMap<WindowId, source_placement::HeldSource>,
     /// The monitors that were unplugged, until they come back (or for good: the windows
     /// they held are on another monitor meanwhile).
@@ -999,6 +1093,8 @@ impl TilingEngine {
             float_memory: HashMap::new(),
             float_seq: 0,
             minimized: HashMap::new(),
+            edge_states: HashMap::new(),
+            edge_minimums: HashMap::new(),
             held_sources: HashMap::new(),
             window_sizing: HashMap::new(),
             saved_styles: HashMap::new(),
@@ -2165,6 +2261,8 @@ impl TilingEngine {
         self.focus_timestamps.remove(&window_id);
         self.forget_sizing(window_id);
         self.fullscreen_windows.remove(&window_id);
+        self.edge_states.remove(&window_id);
+        self.edge_minimums.remove(&window_id);
         let minimized = self.minimized.remove(&window_id);
         self.floating_windows.remove(&window_id);
         self.scratchpad.remove(&window_id);
@@ -2268,6 +2366,9 @@ impl TilingEngine {
     /// picking a replacement for it, a later one is the user asking for the window (Alt+Tab
     /// or the taskbar, with `hide-method "cloak"`): see `sync_os_foreground`.
     fn note_hidden(&mut self, wid: WindowId) {
+        if matches!(self.edge_states.get(&wid), Some(EdgeState::Clipped { .. })) {
+            self.edge_states.remove(&wid);
+        }
         if self.applied_state.get(&wid).map_or(true, |s| s.visible) {
             self.hidden_since.insert(wid, std::time::Instant::now());
         }
@@ -2476,11 +2577,111 @@ impl TilingEngine {
         }
     }
 
+    fn edge_auto(&self, id: WindowId) -> bool {
+        self.edge_states.get(&id).is_some_and(|s| s.owns_minimize())
+    }
+
+    fn edge_minimum(&self, id: WindowId) -> (u32, u32) {
+        let native = self.native_limits(id);
+        edge_limits(
+            (native.min_width, native.min_height),
+            self.edge_minimums.get(&id).copied().unwrap_or_default(),
+        )
+    }
+
+    fn minimize_at_edge(&mut self, id: WindowId, backend: &BackendHandle) {
+        if backend.minimize_edge_window(id.as_isize()) {
+            self.edge_states.insert(id, EdgeState::Minimizing);
+            if self.last_activated == Some(id) {
+                self.last_activated = None;
+            }
+        }
+    }
+
+    // Wait out the native location echo filter. Later app-driven resizes also
+    // run this check, without ever recording the clipped size as a column width.
+    pub fn check_edge_resize(&mut self, id: WindowId, backend: &BackendHandle) {
+        let Some(EdgeState::Clipped { target, view, due }) = self.edge_states.get(&id).copied()
+        else {
+            return;
+        };
+        if due.is_some_and(|at| at > std::time::Instant::now()) {
+            return;
+        }
+        if self.is_overview() || self.native_move_resize_active(id) || self.source_is_held(id) {
+            self.edge_states.insert(id, EdgeState::Moving);
+            return;
+        }
+        self.edge_states.insert(
+            id,
+            EdgeState::Clipped {
+                target,
+                view,
+                due: None,
+            },
+        );
+        let Some(actual) = Self::live_window_rect(id) else {
+            // Retry on the next eligible layout, not on every frame.
+            self.edge_states.insert(id, EdgeState::Moving);
+            return;
+        };
+        let requested = self.applied_state.get(&id).map_or(target, |s| s.rect);
+        if let Some(floor) = refused_edge_minimum(requested, view, actual) {
+            let known = self.edge_minimums.entry(id).or_default();
+            *known = edge_limits(*known, floor);
+            if target.size.w >= floor.0 && target.size.h >= floor.1 {
+                // The app fits if we give up border pixels. Retry with the learned inset.
+                self.edge_states.insert(id, EdgeState::Moving);
+                self.apply_all(backend);
+            } else {
+                self.minimize_at_edge(id, backend);
+            }
+        }
+    }
+
+    fn check_edge_resizes(&mut self, backend: &BackendHandle) {
+        let now = std::time::Instant::now();
+        let ready: Vec<_> = self
+            .edge_states
+            .iter()
+            .filter_map(|(&id, s)| {
+                matches!(s, EdgeState::Clipped { due: Some(at), .. } if *at <= now).then_some(id)
+            })
+            .collect();
+        for id in ready {
+            self.check_edge_resize(id, backend);
+        }
+    }
+
+    pub fn handle_edge_restore(&mut self, id: WindowId, backend: &BackendHandle) -> bool {
+        if !self.edge_auto(id) {
+            return false;
+        }
+        self.applied_state.remove(&id);
+        if self.edge_states[&id] == EdgeState::Restoring {
+            self.edge_states.insert(id, EdgeState::Moving);
+            self.apply_all(backend);
+        } else {
+            // END without a Drift restore request is a taskbar selection.
+            self.edge_states.insert(id, EdgeState::Manual);
+            self.focus_action_window(id, backend);
+        }
+        true
+    }
+
     /// The window was minimized (`EVENT_SYSTEM_MINIMIZESTART`).  It leaves the strip so
     /// that the other windows close the gap it would leave, and its place is
     /// remembered for [`Self::restore_window`].  A floating window keeps its float
     /// state and is just left alone until it comes back.
     pub fn minimize_window(&mut self, window_id: WindowId, backend: &BackendHandle) {
+        if self.edge_auto(window_id) {
+            if self.edge_states[&window_id] == EdgeState::Minimizing {
+                self.edge_states.insert(window_id, EdgeState::Auto);
+            }
+            return;
+        }
+        self.edge_states.remove(&window_id);
+        self.edge_minimums.remove(&window_id);
         if !self.tiled_windows.contains_key(&window_id) || self.minimized.contains_key(&window_id) {
             return;
         }
@@ -2792,7 +2993,11 @@ impl TilingEngine {
             .filter(|(ws_id, _)| **ws_id != active_ws)
             .flat_map(|(_, ws)| ws.columns.iter())
             .flat_map(|column| column.tiles.iter().map(|tile| tile.window_id))
-            .filter(|wid| !self.sticky_windows.contains(wid) && !self.transitions.retained(*wid))
+            .filter(|wid| {
+                !self.edge_auto(*wid)
+                    && !self.sticky_windows.contains(wid)
+                    && !self.transitions.retained(*wid)
+            })
             .collect();
 
         for wid in to_hide {
@@ -3259,44 +3464,75 @@ impl TilingEngine {
                 .any(|p| p.as_ref().is_some_and(|s| !s.columns.is_empty()));
         let multi_display = !overview_active && self.monitors.len() > 1;
         let mut clipped = HashSet::new();
-        let mut too_narrow = HashSet::new();
+        let mut direct = HashSet::new();
+        let mut edge_changes = Vec::new();
         let park_y = self.parking_y();
-        if pinned || multi_display {
+        if pinned {
+            positions.extend(self.pin_positions(monitor, &eff_cfg));
+        }
+        if !overview_active && (pinned || multi_display || !self.edge_states.is_empty()) {
+            use crate::layout::AnimationTarget::{ScrollX, WorkspaceX};
+            let moving = slide_offset_y != 0
+                || self.gesture_output == Some(output_id)
+                || self.transitions.workspace_active(output_id)
+                || self.animation.get_value(&ScrollX(output_id)).is_some()
+                || self.animation.get_value(&WorkspaceX(output_id)).is_some();
             let bounds = monitor.bounds;
             positions.retain_mut(|(id, rect)| {
-                if draw_modes.get(id) == Some(&DrawMode::Exact) {
+                let prior = self.edge_states.get(id).copied();
+                let exact = draw_modes.get(id) == Some(&DrawMode::Exact);
+                let strip = pinned && !exact && monitor.pin_index(*id).is_none();
+                let crosses = multi_display && !exact && self.monitors.values()
+                    .any(|m| !m.bounds.intersects(bounds) && m.bounds.intersects(*rect));
+                if !strip && !crosses && prior.is_none() {
                     return true;
                 }
-                let crosses = multi_display
-                    && self
-                        .monitors
-                        .values()
-                        .any(|m| !m.bounds.intersects(bounds) && m.bounds.intersects(*rect));
-                if !pinned && !crosses {
+                if self.native_move_resize_active(*id) || self.source_is_held(*id) {
                     return true;
                 }
-                // Pins only reserve horizontal space. Keep the vertical position
-                // of a workspace slide unless it crosses a real display seam.
-                let mut view = if crosses { bounds } else { *rect };
-                if pinned {
+                // Pins reserve horizontal space only. Already parked tiles must
+                // never count as visible just because they no longer cross a seam.
+                let mut view = if crosses || rect.loc.y >= park_y { bounds } else { *rect };
+                if strip {
                     view.loc.x = work_rect.loc.x;
                     view.size.w = work_rect.size.w;
                 }
-                let Some(visible) =
-                    clip_to_view(*rect, view, self.native_limits(*id).min_width, park_y)
-                else {
-                    too_narrow.insert(*id);
-                    return false;
+                let action = edge_plan(*rect, view, self.edge_minimum(*id), moving, prior, park_y);
+                let target = match action {
+                    EdgeAction::Place(r) => r,
+                    EdgeAction::Restore(_) | EdgeAction::Minimize => {
+                        edge_changes.push((*id, action, None));
+                        return false;
+                    }
+                    EdgeAction::Hold => return false,
                 };
-                if visible != *rect {
-                    clipped.insert(*id);
-                    *rect = visible;
+                let partial = target != *rect;
+                if !partial && prior.is_none() {
+                    return true;
                 }
+                direct.insert(*id);
+                let next = if partial {
+                    clipped.insert(*id);
+                    if prior == Some(EdgeState::Manual) {
+                        prior
+                    } else if moving || target.loc.y >= park_y {
+                        Some(EdgeState::Moving)
+                    } else if matches!(prior, Some(EdgeState::Clipped { target: t, view: v, .. }) if t == target && v == view) {
+                        prior
+                    } else {
+                        Some(EdgeState::Clipped {
+                            target,
+                            view,
+                            due: Some(std::time::Instant::now() + std::time::Duration::from_millis(300)),
+                        })
+                    }
+                } else {
+                    None
+                };
+                edge_changes.push((*id, action, next));
+                *rect = target;
                 true
             });
-        }
-        if pinned {
-            positions.extend(self.pin_positions(monitor, &eff_cfg));
         }
 
         // Snapshot positions for later write-back to Tile.cached_bounds so that
@@ -3354,6 +3590,31 @@ impl TilingEngine {
         // (`scrolling.rs:1293-1300`, `column.update_tile_sizes`); once that request is
         // narrower than the size a window chose for itself, the request governs again.
         let mut requested_tile_widths: HashMap<WindowId, i32> = HashMap::new();
+
+        for (id, action, next) in edge_changes {
+            self.animating_rects.remove(&id);
+            if action == EdgeAction::Minimize {
+                self.minimize_at_edge(id, backend);
+                continue;
+            }
+            if matches!(action, EdgeAction::Restore(_)) {
+                if BackendHandle::restore_edge_window(id.as_isize()) {
+                    self.edge_states.insert(id, EdgeState::Restoring);
+                }
+                continue;
+            }
+            if let Some(state) = next {
+                if matches!(state, EdgeState::Clipped { due: Some(_), .. }) {
+                    if let Some(wake) = &self.animation_wake {
+                        wake.notify_one();
+                    }
+                }
+                self.edge_states.insert(id, state);
+            } else {
+                self.edge_states.remove(&id);
+                self.edge_minimums.remove(&id);
+            }
+        }
 
         for (window_id, rect) in positions {
             if self.native_move_resize_active(window_id)
@@ -3448,13 +3709,7 @@ impl TilingEngine {
                 let inset = self.rule_border_inset(window_id, &eff_cfg);
                 if clipped.contains(&window_id) {
                     // Give up border pixels before violating a native minimum.
-                    let min = self.native_limits(window_id);
-                    let spare = rect
-                        .size
-                        .w
-                        .saturating_sub(min.min_width.max(1))
-                        .min(rect.size.h.saturating_sub(min.min_height.max(1)));
-                    inset.min((spare / 2) as i32)
+                    edge_inset(rect, self.edge_minimum(window_id), inset)
                 } else {
                     inset
                 }
@@ -3472,7 +3727,9 @@ impl TilingEngine {
                     && draw_mode == DrawMode::Inset,
             );
             let inset_rect = geometry.window;
-            requested_tile_widths.insert(window_id, inset_rect.size.w as i32 + 2 * inset);
+            if !clipped.contains(&window_id) {
+                requested_tile_widths.insert(window_id, inset_rect.size.w as i32 + 2 * inset);
+            }
 
             // The corner radius the config asks for, as the preference DWM understands (windows
             // keep what they have when it asks for none, and on Windows 10 there is nothing to ask).
@@ -3491,10 +3748,11 @@ impl TilingEngine {
                 .get(&window_id)
                 .copied()
                 .unwrap_or(ConfigureIntent::ShouldSend);
-            let skip_pos = matches!(
-                intent,
-                ConfigureIntent::NotNeeded | ConfigureIntent::Throttled
-            );
+            let skip_pos = !direct.contains(&window_id)
+                && matches!(
+                    intent,
+                    ConfigureIntent::NotNeeded | ConfigureIntent::Throttled
+                );
 
             // ---- Applied-state cache lookup ----
             let prior = self
@@ -3635,8 +3893,9 @@ impl TilingEngine {
                     .animation
                     .get_value(&crate::layout::AnimationTarget::WorkspaceX(output_id))
                     .is_some();
-                let opening = self.begin_window_open(window_id, inset_rect, output_id);
-                if !opening
+                let opening = !direct.contains(&window_id)
+                    && self.begin_window_open(window_id, inset_rect, output_id);
+                if !opening && !direct.contains(&window_id)
                     && prior.rect != Rect::new(0, 0, 0, 0)
                     && !scalar_frame
                     // Never animate to or from the parking area through the screen below.
@@ -3854,28 +4113,6 @@ impl TilingEngine {
             overview_active || self.transitions.workspace_active(output_id),
         );
 
-        // Let the normal WindowMinimized / WindowRestored path own the slot.
-        // Never minimize merely because a slide passes through a narrow frame.
-        if !too_narrow.is_empty()
-            && slide_offset_y == 0
-            && self
-                .animation
-                .get_value(&crate::layout::AnimationTarget::WorkspaceX(output_id))
-                .is_none()
-            && !self.transitions.preparing
-            && !self.transitions.workspace_active(output_id)
-            && self
-                .animation
-                .get_value(&crate::layout::AnimationTarget::ScrollX(output_id))
-                .is_none()
-        {
-            for &id in &too_narrow {
-                if !self.native_move_resize_active(id) && !self.source_is_held(id) {
-                    let _ = backend.minimize_window(id.as_isize());
-                }
-            }
-        }
-
         // Bring the focused window to the foreground if it changed since last layout.
         // A size-only apply leaves both native focus and last_activated untouched.
         // Only the focused monitor's focus drives Win32 activation.  The attempt is
@@ -3887,7 +4124,7 @@ impl TilingEngine {
         {
             let current_focus = self.monitors.get(&output_id).and_then(|m| m.focus_window);
             if let Some(wid) = current_focus {
-                if Some(wid) != self.last_activated && !too_narrow.contains(&wid) {
+                if Some(wid) != self.last_activated {
                     self.activate_now(wid, backend);
                 }
             }
@@ -3904,6 +4141,7 @@ impl TilingEngine {
         if (self.is_overview() && self.thumbnail_overview.is_some())
             || self.activation_suppressed
             || self.source_is_held(wid)
+            || self.edge_auto(wid)
         {
             return;
         }
@@ -4870,8 +5108,8 @@ impl TilingEngine {
             current_windows
         };
         for wid in current_windows {
-            if self.sticky_windows.contains(&wid) {
-                continue; // sticky windows stay visible at all times
+            if self.edge_auto(wid) || self.sticky_windows.contains(&wid) {
+                continue; // Keep taskbar access to minimized tiles.
             }
             let _ = backend.show_window(wid.as_isize(), false);
             // Remember that wiri hid it, and when: see `sync_os_foreground`.
@@ -4899,6 +5137,9 @@ impl TilingEngine {
             if let Some(workspace) = monitor.workspace() {
                 for col in &workspace.columns {
                     for tile in &col.tiles {
+                        if self.edge_auto(tile.window_id) {
+                            continue;
+                        }
                         let _ = backend.show_window(tile.window_id.as_isize(), true);
                         shown.push(tile.window_id);
                     }
@@ -5157,6 +5398,13 @@ impl TilingEngine {
         workspace: i32,
         rect: Rect,
     ) {
+        self.edge_minimums.remove(&window_id);
+        if matches!(
+            self.edge_states.remove(&window_id),
+            Some(EdgeState::Minimizing | EdgeState::Auto)
+        ) {
+            BackendHandle::restore_edge_window(window_id.as_isize());
+        }
         let seq = self.next_float_seq();
         self.floating_windows.insert(window_id);
         self.float_homes.insert(
@@ -6517,6 +6765,10 @@ impl TilingEngine {
     /// per-window rect animations from `animating_rects`).
     pub fn has_active_animations(&self) -> bool {
         self.animation.has_active()
+            || self
+                .edge_states
+                .values()
+                .any(|s| matches!(s, EdgeState::Clipped { due: Some(_), .. }))
             || !self.animating_rects.is_empty()
             || self.transitions.active()
             || self.overview_camera.animating()
@@ -6844,6 +7096,9 @@ impl TilingEngine {
             acc
         };
         for wid in to_hide {
+            if self.edge_auto(wid) {
+                continue;
+            }
             let _ = backend.show_window(wid.as_isize(), false);
             #[cfg(test)]
             {
@@ -8875,6 +9130,12 @@ impl TilingEngine {
             crate::backend::taskbar::mark_fullscreen(window_id.as_isize(), false);
         }
 
+        for (id, state) in self.edge_states.drain() {
+            if matches!(state, EdgeState::Minimizing | EdgeState::Auto) {
+                BackendHandle::restore_edge_window(id.as_isize());
+            }
+        }
+        self.edge_minimums.clear();
         // Show every window wiri hid (inactive workspaces, the fullscreen
         // cover-up, parked columns are merely moved).  Before this a quit with
         // another workspace active left those windows hidden for good.
@@ -16920,12 +17181,12 @@ mod tests {
         let view = Rect::new(-1280, -100, 1280, 900);
         let right = Rect::new(-200, 0, 400, 600);
         let visible = Rect::new(-200, 0, 200, 600);
-        assert_eq!(clip_to_view(right, view, 0, 1900), Some(visible));
-        assert_eq!(clip_to_view(right, view, 200, 1900), Some(visible));
-        assert_eq!(clip_to_view(right, view, 201, 1900), None);
+        assert_eq!(clip_to_view(right, view, (0, 0), 1900), Some(visible));
+        assert_eq!(clip_to_view(right, view, (200, 0), 1900), Some(visible));
+        assert_eq!(clip_to_view(right, view, (201, 0), 1900), None);
         let bottom = Rect::new(-900, 640, 500, 320);
         assert_eq!(
-            clip_to_view(bottom, view, 100, 1900),
+            clip_to_view(bottom, view, (100, 0), 1900),
             Some(Rect::new(-900, 640, 500, 160))
         );
     }
@@ -16936,15 +17197,15 @@ mod tests {
         for x in [0, 800] {
             let tile = Rect::new(x, 20, 800, 600);
             for min in [0, 240, 300] {
-                let visible = clip_to_view(tile, strip, min, 1900).unwrap();
+                let visible = clip_to_view(tile, strip, (min, 0), 1900).unwrap();
                 assert_eq!(visible, Rect::new(x.max(500), 20, 300, 600));
             }
-            assert_eq!(clip_to_view(tile, strip, 360, 1900), None);
+            assert_eq!(clip_to_view(tile, strip, (360, 0), 1900), None);
             // Parking preserves the original width. A visual crop is the
             // intersection of the source and strip, with no source resize.
             let outside = Rect::new(1100, 20, 800, 600);
             assert_eq!(
-                clip_to_view(outside, strip, 360, 1900),
+                clip_to_view(outside, strip, (360, 0), 1900),
                 Some(Rect::new(500, 1900, 800, 600))
             );
             assert_eq!(
@@ -16953,6 +17214,174 @@ mod tests {
             );
             assert_eq!(tile.size.w, 800);
         }
+    }
+
+    #[test]
+    fn edge_auto_minimize_restores_at_minimum_without_touching_user_minimize() {
+        let view = Rect::new(0, 0, 1000, 800);
+        let plan = |x, prior| {
+            edge_plan(
+                Rect::new(x, 0, 600, 600),
+                view,
+                (320, 240),
+                false,
+                prior,
+                1900,
+            )
+        };
+        let auto = Some(EdgeState::Auto);
+        assert_eq!(plan(681, None), EdgeAction::Minimize);
+        assert_eq!(plan(710, auto), EdgeAction::Hold);
+        assert_eq!(plan(1001, auto), EdgeAction::Hold);
+        let visible = Rect::new(680, 0, 320, 600);
+        assert_eq!(plan(680, auto), EdgeAction::Restore(visible));
+        // No Drift-owned minimize means no native restore, even at the threshold.
+        assert_eq!(plan(680, None), EdgeAction::Place(visible));
+    }
+
+    #[test]
+    fn edge_taskbar_restore_reveals_instead_of_reminimizing() {
+        let view = Rect::new(-1000, 0, 1000, 800);
+        for moving in [true, false, false] {
+            assert_eq!(
+                edge_plan(
+                    Rect::new(-20, 0, 600, 600),
+                    view,
+                    (320, 240),
+                    moving,
+                    Some(EdgeState::Manual),
+                    1900
+                ),
+                EdgeAction::Place(Rect::new(-600, 0, 600, 600))
+            );
+        }
+    }
+
+    #[test]
+    fn edge_vertical_seams_respect_minimum_height_on_both_sides() {
+        let view = Rect::new(0, -800, 1000, 800);
+        for y in [-1161, -239] {
+            let tile = Rect::new(0, y, 600, 600);
+            assert_eq!(
+                edge_plan(tile, view, (320, 240), false, None, 1900),
+                EdgeAction::Minimize
+            );
+            assert_eq!(
+                clip_to_view(tile, view, (320, 239), 1900).unwrap().size.h,
+                239
+            );
+        }
+    }
+
+    #[test]
+    fn edge_motion_parks_once_then_returns_or_minimizes_at_rest() {
+        let view = Rect::new(0, 0, 1000, 800);
+        let plan = |w, moving| {
+            edge_plan(
+                Rect::new(1000 - w, 0, 800, 600),
+                view,
+                (320, 240),
+                moving,
+                None,
+                1900,
+            )
+        };
+        for w in [319, 290, 260, 240, 259, 298, 319] {
+            assert_eq!(
+                plan(w, true),
+                EdgeAction::Place(Rect::new(0, 1900, 800, 600))
+            );
+        }
+        assert_eq!(
+            plan(320, true),
+            EdgeAction::Place(Rect::new(680, 0, 320, 600))
+        );
+        assert_eq!(plan(319, false), EdgeAction::Minimize);
+    }
+
+    #[test]
+    fn edge_refused_resize_waits_for_observed_width_before_restore() {
+        let strip = Rect::new(200, 0, 800, 700);
+        let requested = Rect::new(700, 0, 300, 600);
+        assert_eq!(refused_edge_minimum(requested, strip, requested), None);
+        assert_eq!(
+            refused_edge_minimum(requested, strip, Rect::new(540, 0, 460, 600)),
+            None
+        );
+        let floor = refused_edge_minimum(requested, strip, Rect::new(700, 0, 460, 600)).unwrap();
+        assert_eq!(floor, (460, 0));
+        let plan = |x| {
+            edge_plan(
+                Rect::new(x, 0, 600, 600),
+                strip,
+                edge_limits((100, 100), floor),
+                false,
+                Some(EdgeState::Auto),
+                1900,
+            )
+        };
+        assert_eq!(plan(700), EdgeAction::Hold);
+        assert_eq!(plan(541), EdgeAction::Hold);
+        assert_eq!(plan(540), EdgeAction::Restore(Rect::new(540, 0, 460, 600)));
+        assert_eq!(
+            refused_edge_minimum(requested, strip, Rect::new(700, -50, 300, 720)),
+            Some((0, 720))
+        );
+    }
+
+    #[test]
+    fn edge_pending_events_serialize_fast_scroll_reversals() {
+        let view = Rect::new(0, 0, 1000, 800);
+        let plan = |x, phase| {
+            edge_plan(
+                Rect::new(x, 0, 600, 600),
+                view,
+                (320, 240),
+                false,
+                Some(phase),
+                1900,
+            )
+        };
+        assert_eq!(plan(500, EdgeState::Minimizing), EdgeAction::Hold);
+        assert!(matches!(plan(500, EdgeState::Auto), EdgeAction::Restore(_)));
+        assert_eq!(plan(990, EdgeState::Restoring), EdgeAction::Hold);
+        assert_eq!(plan(990, EdgeState::Moving), EdgeAction::Minimize);
+        for phase in [EdgeState::Minimizing, EdgeState::Auto, EdgeState::Restoring] {
+            assert!(phase.owns_minimize());
+        }
+        assert!(!EdgeState::Manual.owns_minimize());
+    }
+
+    #[test]
+    fn edge_inset_never_undercuts_observed_width_or_height() {
+        let minimum = edge_limits((100, 100), (460, 360));
+        assert_eq!(edge_inset(Rect::new(540, 0, 460, 600), minimum, 4), 0);
+        assert_eq!(edge_inset(Rect::new(0, 440, 600, 360), minimum, 4), 0);
+        assert_eq!(edge_inset(Rect::new(0, 0, 468, 368), minimum, 4), 4);
+        let view = Rect::new(0, 0, 1000, 800);
+        let inner = Rect::new(544, 4, 452, 592);
+        let actual = Rect::new(544, 4, 460, 592);
+        assert_eq!(refused_edge_minimum(inner, view, actual), Some((460, 0)));
+    }
+
+    #[test]
+    fn edge_horizontal_clip_does_not_restore_below_refused_height() {
+        let strip = Rect::new(200, 0, 800, 600);
+        let requested = Rect::new(704, 4, 292, 592);
+        let floor = refused_edge_minimum(requested, strip, Rect::new(704, 4, 292, 640)).unwrap();
+        assert_eq!(floor, (0, 640));
+        let plan = |h| {
+            edge_plan(
+                Rect::new(700, 0, 600, h),
+                Rect::new(200, 0, 800, h),
+                edge_limits((100, 100), floor),
+                false,
+                Some(EdgeState::Auto),
+                1900,
+            )
+        };
+        assert_eq!(plan(600), EdgeAction::Hold);
+        assert_eq!(plan(640), EdgeAction::Restore(Rect::new(700, 0, 300, 640)));
     }
 
     #[test]

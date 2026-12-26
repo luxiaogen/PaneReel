@@ -1,10 +1,11 @@
-// Drift for Windows. Mod is Alt+Shift, Ctrl+Mod moves instead of focusing.
+// Drift for Windows. Mod is Win+Alt, Ctrl+Mod moves instead of focusing.
 // Ctrl+Alt+Shift+Q quits even after changing mod-key.
 version "1.0"
 
 input {
-    // If Alt+Shift switches input languages, use mod-key "win-alt" instead.
-    mod-key "alt-shift"
+    mod-key "win-alt"
+    // To use the previous shortcut, replace the line above with:
+    // mod-key "alt-shift"
     touchpad { }
 }
 

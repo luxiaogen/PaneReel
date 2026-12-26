@@ -970,7 +970,7 @@ mod tests {
         use crate::settings::fields::{changed_fragment, initial_values};
         let fixture = Fixture::new(include_str!("../../resources/drift.kdl"));
         let mut document = SettingsDocument::load(&fixture.root).unwrap();
-        for (choice, flags) in [("win-alt", 9), ("alt-shift", 5)] {
+        for (choice, flags) in [("alt-shift", 5), ("win-alt", 9)] {
             let base = initial_values(&document.config);
             let mut after = base.clone();
             after.insert("mod_key".into(), choice.into());

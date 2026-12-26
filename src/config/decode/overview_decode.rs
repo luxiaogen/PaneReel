@@ -141,7 +141,7 @@ mod tests {
         assert!(cfg.layout.always_center_single_column);
         assert!(cfg.animations.enabled);
         let prefix = crate::input::mod_key_flags(&cfg.input.mod_key).unwrap();
-        assert_eq!(prefix, crate::input::MOD_ALT | crate::input::MOD_SHIFT);
+        assert_eq!(prefix, crate::input::MOD_WIN | crate::input::MOD_ALT);
         assert!(!cfg.binds.extend_defaults);
         assert!(cfg.recent_windows.binds.iter().all(|b| !b.action.backwards));
         let up = cfg

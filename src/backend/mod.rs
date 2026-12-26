@@ -1537,6 +1537,18 @@ impl BackendHandle {
             .map(|m| m.id)
     }
 
+    // Do not take ownership of an existing user minimize or steal focus on return.
+    pub(crate) fn minimize_edge_window(&self, hwnd: isize) -> bool {
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE;
+        let hwnd = HWND(hwnd as *mut std::ffi::c_void);
+        unsafe { !IsIconic(hwnd).as_bool() && ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE).as_bool() }
+    }
+
+    pub(crate) fn restore_edge_window(hwnd: isize) -> bool {
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE;
+        unsafe { ShowWindowAsync(HWND(hwnd as *mut std::ffi::c_void), SW_SHOWNOACTIVATE).as_bool() }
+    }
+
     /// Minimize the window identified by `hwnd`.
     pub fn minimize_window(&self, hwnd: isize) -> Result<()> {
         unsafe {

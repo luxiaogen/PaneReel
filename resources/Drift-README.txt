@@ -12,28 +12,28 @@ Drift  ·  Windows x64  ·  v0.5 试用
   恢复记录在 %LOCALAPPDATA%\wiri\hidden.json，恢复前请保留它。
 
 先试这几个操作
-  Alt + Shift + 左 / 右     在各列之间切换，也可以用 H / L
-  Alt + Shift + 上 / 下     切换同列中的窗口，也可以用 K / J
-  Alt + Shift + I / U       上一个 / 下一个工作区，屏幕上方的实心圆表示当前位置
-  Alt + Shift + O           打开或关闭总览
-  Alt + Shift + R           切换列宽，预设为 33%、50%、66%、80%
-  Alt + Shift + F           最大化当前列，再按一次恢复
-  Alt + Shift + /           快捷键提示
-  Ctrl + Alt + Shift + 左 / 右    左右移动当前列
-  Ctrl + Alt + Shift + 上 / 下    在同一列内移动当前窗口
-  Ctrl + Alt + Shift + I / U      将当前列移到上方 / 下方工作区
-  Alt + Shift + 1 到 9      切工作区，额外按住 Ctrl 移动整列
-  Alt + Shift + C / V / W   居中、切换浮动、切换标签列
-  Alt + Shift + [ 或 ]      与相邻列合并或从堆叠拆出
-  Alt + Shift + 滚轮        上下切换工作区，横向滚动切换列
-  Alt + Shift + 左键拖动    拖动窗口，右键拖动调整大小
-  单独按住 Alt + Shift      约 0.6 秒后显示提示，松开关闭
-  Alt + Shift + Tab          最近窗口，反引号键只切换同应用窗口
-  Alt + Shift + 分号 / 单引号   加入左列或右列，不能跨固定列。句号拆到固定列旁
-  Alt + Shift + 逗号 / 回车     倒序轮换浮窗 / 激活目标窗口，全屏时也保留目标
-  Alt + Shift + P           固定左列，额外按 Ctrl 固定右列，同侧再按取消
-  Ctrl + Alt + Shift + S    加入或移出暂存区，首次加入会收起，移出后保持浮动
-  Alt + Shift + S           显示暂存组，同屏切换工作区时跟随，聚焦后再按收起
+  Win + Alt + 左 / 右     在各列之间切换，也可以用 H / L
+  Win + Alt + 上 / 下     切换同列中的窗口，也可以用 K / J
+  Win + Alt + I / U       上一个 / 下一个工作区，屏幕上方的实心圆表示当前位置
+  Win + Alt + O           打开或关闭总览
+  Win + Alt + R           切换列宽，预设为 33%、50%、66%、80%
+  Win + Alt + F           最大化当前列，再按一次恢复
+  Win + Alt + /           快捷键提示
+  Ctrl + Win + Alt + 左 / 右    左右移动当前列
+  Ctrl + Win + Alt + 上 / 下    在同一列内移动当前窗口
+  Ctrl + Win + Alt + I / U      将当前列移到上方 / 下方工作区
+  Win + Alt + 1 到 9      切工作区，额外按住 Ctrl 移动整列
+  Win + Alt + C / V / W   居中、切换浮动、切换标签列
+  Win + Alt + [ 或 ]      与相邻列合并或从堆叠拆出
+  Win + Alt + 滚轮        上下切换工作区，横向滚动切换列
+  Win + Alt + 左键拖动    拖动窗口，右键拖动调整大小
+  单独按住 Win + Alt      约 0.6 秒后显示提示，松开关闭
+  Win + Alt + Tab          最近窗口，反引号键只切换同应用窗口
+  Win + Alt + 分号 / 单引号   加入左列或右列，不能跨固定列。句号拆到固定列旁
+  Win + Alt + 逗号 / 回车     倒序轮换浮窗 / 激活目标窗口，全屏时也保留目标
+  Win + Alt + P           固定左列，额外按 Ctrl 固定右列，同侧再按取消
+  Ctrl + Win + Alt + S    加入或移出暂存区，首次加入会收起，移出后保持浮动
+  Win + Alt + S           显示暂存组，同屏切换工作区时跟随，聚焦后再按收起
   退出时会尝试重新显示隐藏窗口。重启后需要重新加入暂存组。
   总览中输入标题或程序名，Tab 切换，Enter 激活，Esc 清空后再按一次退出。
   系统拒绝聚焦时自动退出总览。Ctrl+W 请求关闭所选窗口，注意保存工作。
@@ -45,7 +45,8 @@ Drift  ·  Windows x64  ·  v0.5 试用
   多屏同时显示，搜索框可以查各屏窗口。滚轮跟随鼠标所在屏幕。
   单击缩略图切换窗口。卡片限同屏拖放，跨屏松手取消。按 Esc 返回。
   接缝或固定列旁会缩窄实际窗口，列宽保留。完全离屏时停放到屏幕外。
-  部分露出的空间小于应用报告的最小宽度时才请求最小化，可从任务栏恢复。
+  部分露出但宽高不足时，滚动中先停放，停稳后仍放不下或应用拒绝缩小且越界时自动最小化。
+  滚回足够空间时自动还原。任务栏恢复会带回该列。手动最小化不会自动还原。
   试用时可以先把一列移到下一个工作区，再比较滚动浏览和点击切换。
   精确式触控板四指上推进入，下拉退出。松手前可反向拖回。若与系统手势冲突，可将 touchpad { } 改为 touchpad { off; }。
 
@@ -55,10 +56,10 @@ Drift  ·  Windows x64  ·  v0.5 试用
   试用脚本加载同目录的 drift.kdl。直接双击 Drift.exe 使用用户配置。
   试用夜航主题时，在 drift.kdl 末尾另起一行加入 include "night.kdl"。
   换成 include "sky.kdl" 可试晴空主题。只保留一行，保存后用托盘 Reload config 重载。
-  如果 Alt + Shift 和输入法冲突，单击托盘图标，在 Input & shortcuts → Keyboard
-  → Mod shortcut prefix 选 Windows + Alt，点 Save changes。也可以在当前配置的
+  默认 Win + Alt，升级保留旧配置。单击托盘图标，在 Input & shortcuts → Keyboard
+  → Mod shortcut prefix 选 Windows + Alt 或旧版 Alt + Shift，点 Save changes。也可以在当前配置的
   input 段把 mod-key 改为 "win-alt"，保存后用托盘 Reload config 重载。
-  改完按 Win + Alt + O 打开总览，长按 Win + Alt 显示提示。退出键不变。
+  默认按 Win + Alt + O 打开总览，长按 Win + Alt 显示提示。退出键不变。
   若使用 "ctrl-alt"，请把 Ctrl+Mod+ 同步改为 Shift+Mod+，避免绑定冲突。
   默认让文件资源管理器、微信和系统设置浮动。日志在 %LOCALAPPDATA%\wiri\wiri.log。
   如需单独检查配置，可在解压目录的命令提示符运行 Drift.exe --config drift.kdl validate。

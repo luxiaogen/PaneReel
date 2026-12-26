@@ -266,7 +266,9 @@ impl TilingEngine {
                     .map(|i| c.tiles[i].window_id)
             })
             .filter(|wid| {
-                !self.sticky_windows.contains(wid) && !self.native_moves.contains_key(wid)
+                !self.edge_auto(*wid)
+                    && !self.sticky_windows.contains(wid)
+                    && !self.native_moves.contains_key(wid)
             })
             .filter_map(|wid| {
                 let rect = self.applied_state.get(&wid).map(|s| s.rect)?;
@@ -438,6 +440,20 @@ impl TilingEngine {
             compositor::finish(*id);
         }
         self.transitions.preparing = false;
+        // The final tick above also advanced scrolls on other displays.
+        let settle: HashSet<_> = self
+            .edge_states
+            .iter()
+            .filter(|(_, state)| **state == super::EdgeState::Moving)
+            .filter_map(|(&id, _)| {
+                self.locate_window(id)
+                    .map(|(output, _, _)| output)
+                    .or_else(|| self.pin_location(id).map(|(output, _)| output))
+            })
+            .collect();
+        for output in settle {
+            self.apply_layout_for_monitor(output, backend);
+        }
     }
 
     pub(super) fn reset_composited_transitions(&mut self) {
