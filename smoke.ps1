@@ -1,0 +1,117 @@
+param([switch]$Fixture)
+$ErrorActionPreference = 'Stop'
+if ($Fixture) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $tile = New-Object System.Windows.Forms.Form
+    $tile.Text = 'Drift smoke tile'
+    $tile.Width = 480
+    $tile.Height = 360
+    $tile.Show()
+    $member = New-Object System.Windows.Forms.Form
+    $member.Text = 'Drift smoke member'
+    $member.Width = 520
+    $member.Height = 400
+    [System.Windows.Forms.Application]::Run($member)
+    exit
+}
+$env:WIRI_PIPE = '\\.\pipe\wiri_smoke_' + $PID
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class Probe {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
+    public static extern bool WaitNamedPipe(string name, uint timeout);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern IntPtr FindWindow(IntPtr cls, string title);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern IntPtr GetProp(IntPtr hwnd, string name);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+}
+'@
+function Wait-For($label, $check) {
+    for ($i=0; $i -lt 80; $i++) {
+        if (& $check) { Write-Host "SMOKE OK $label"; return }
+        Start-Sleep -Milliseconds 150
+    }
+    throw "SMOKE timeout $label"
+}
+function Invoke-Control {
+    $response = (& .\wiri-ctl.exe --json @args | Out-String) | ConvertFrom-Json
+    if (!$response.success -or $LASTEXITCODE -ne 0) { throw "IPC failed $args $($response.error)" }
+    $response.result
+}
+function Start-DriftTest {
+    $script:wm = Start-Process .\Drift.exe -ArgumentList '--config','drift.kdl' -PassThru
+    Wait-For 'Drift process and IPC' {
+        if ($wm.HasExited) { throw "Drift exited $($wm.ExitCode)" }
+        [Probe]::WaitNamedPipe($env:WIRI_PIPE, 100)
+    }
+    Start-Sleep -Milliseconds 1200
+}
+function Stop-DriftTest {
+    & .\wiri-ctl.exe quit
+    if (!$wm.WaitForExit(15000) -or $wm.ExitCode -ne 0) { throw 'Drift did not exit normally' }
+}
+function Test-Member($tag,$visible) {
+    ([Probe]::GetProp($id,'Drift.Scratchpad.v1').ToInt64() -eq $tag) -and ([Probe]::IsWindowVisible($id) -eq $visible)
+}
+$check = Start-Process .\Drift.exe -ArgumentList '--config','drift.kdl','validate' -Wait -PassThru
+if ($check.ExitCode -ne 0) { throw 'Invalid packaged config' }
+Write-Host 'SMOKE OK packaged config'
+$app = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',$PSCommandPath,'-Fixture' -WindowStyle Hidden -PassThru
+try {
+    Wait-For 'WinForms window ready' { [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke member') -ne [IntPtr]::Zero }
+    $id = [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke member').ToInt64()
+    Start-DriftTest
+    Wait-For 'Both fixtures admitted' { @((Invoke-Control windows).windows | Where-Object { $_.pid -eq $app.Id -and $_.title -like 'Drift smoke *' }).Count -eq 2 }
+    $other = [Probe]::FindWindow([IntPtr]::Zero,'Drift smoke tile').ToInt64()
+    $tile = (Invoke-Control windows).windows | Where-Object id -eq $other
+    if ($null -eq $tile.layout.pos_in_scrolling_layout) { throw 'Missing initial tile' }
+    Invoke-Control action focus-window --id $other
+    Wait-For 'Focused the tile before pinning' { [Probe]::GetForegroundWindow().ToInt64() -eq $other }
+    Invoke-Control action pin-column-right --id $other
+    Wait-For 'Right pin left the ordinary strip' {
+        $pin = (Invoke-Control windows).windows | Where-Object id -eq $other
+        $pin -and !$pin.is_floating -and !$pin.is_minimized -and $null -eq $pin.layout.pos_in_scrolling_layout -and [Probe]::IsWindowVisible($other)
+    }
+    Invoke-Control action pin-column-right --id $other
+    Wait-For 'Unpin placed right of the visible tile' {
+        $wins = (Invoke-Control windows).windows
+        $base = ($wins | Where-Object id -eq $id).layout.pos_in_scrolling_layout
+        $returned = ($wins | Where-Object id -eq $other).layout.pos_in_scrolling_layout
+        $returned -and $base -and $returned[0] -eq ($base[0]+1)
+    }
+    Invoke-Control action toggle-scratchpad-window --id $id
+    Wait-For 'First member parked and hidden' { Test-Member 1 $false }
+    Stop-DriftTest
+    Wait-For 'Normal quit exposed the parked HWND' { Test-Member 1 $true }
+    Start-DriftTest
+    Wait-For 'New Drift process restored parked membership' { Test-Member 1 $false }
+    Invoke-Control action toggle-scratchpad
+    Wait-For 'Group recalled and HWND visible' { Test-Member 2 $true }
+    $before = ((Invoke-Control windows).windows | Where-Object id -eq $id).workspace_id
+    if ($null -eq $before) { throw 'No current workspace for recalled member' }
+    Invoke-Control action focus-workspace 2
+    Start-Sleep -Milliseconds 1200
+    Wait-For 'Shown member followed workspace' {
+        $active = (Invoke-Control workspaces).workspaces | Where-Object is_focused
+        $win = (Invoke-Control windows).windows | Where-Object id -eq $id
+        $active.idx -eq 2 -and $active.id -ne $before -and $win.workspace_id -eq $active.id -and $win.is_floating -and (Test-Member 2 $true)
+    }
+    Stop-DriftTest
+    Start-DriftTest
+    Wait-For 'Shown member on restart' {
+        $win = (Invoke-Control windows).windows | Where-Object id -eq $id
+        $win.is_floating -and (Test-Member 2 $true)
+    }
+    Invoke-Control action toggle-scratchpad-window --id $id
+    Wait-For 'Explicit detach removed the HWND marker' { Test-Member 0 $true }
+    Stop-DriftTest
+    Write-Host 'SMOKE PASS'
+} finally {
+    if ($wm -and !$wm.HasExited) { & .\wiri-ctl.exe quit }
+    if (!$app.HasExited) { $app.Kill() }
+}

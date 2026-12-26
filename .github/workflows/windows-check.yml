@@ -36,3 +36,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed += $suite }
           }
           if ($failed.Count) { throw "Failed suites $failed" }
+      - name: Run packaged Drift with two isolated WinForms windows
+        if: always()
+        shell: powershell
+        timeout-minutes: 3
+        run: |
+          if ((Get-FileHash Drift-v0.5-step2-Windows-x64.zip -Algorithm SHA256).Hash -ne (Get-Content checksums.txt)[2]) {
+            throw "App archive hash mismatch"
+          }
+          Expand-Archive Drift-v0.5-step2-Windows-x64.zip -DestinationPath .
+          Set-Location Drift-v0.5-step2-Windows-x64
+          ..\smoke.ps1
