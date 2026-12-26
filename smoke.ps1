@@ -89,6 +89,17 @@ try {
         $pin = (Invoke-Control windows).windows | Where-Object id -eq $other
         $pin -and !$pin.is_floating -and !$pin.is_minimized -and $null -eq $pin.layout.pos_in_scrolling_layout -and [Probe]::IsWindowVisible($other)
     }
+    # The runner can have other top-level windows. Reveal the intended neighbor first.
+    Invoke-Control action focus-window --id $id
+    Wait-For 'Intended neighbor visible before unpinning' {
+        $windows = (Invoke-Control windows).windows
+        $base = ($windows | Where-Object id -eq $id).layout
+        $pin = ($windows | Where-Object id -eq $other).layout
+        $base.tile_pos_in_workspace_view[0] -ge 0 -and
+            $base.tile_pos_in_workspace_view[0] + $base.tile_size[0] -le $pin.tile_pos_in_workspace_view[0]
+    }
+    Invoke-Control action focus-window --id $other
+    Wait-For 'Pinned window focused' { [Probe]::GetForegroundWindow().ToInt64() -eq $other }
     Invoke-Control action pin-column-right --id $other
     Wait-For 'Unpin placed right of the visible tile' {
         $wins = (Invoke-Control windows).windows

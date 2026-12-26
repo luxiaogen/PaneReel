@@ -104,7 +104,8 @@ try {
             $tile.layout.tile_size[0] -eq $width -and $pin.layout.tile_size[0] -eq $width -and
             $a.Left -ge $b.Right -and [Math]::Abs(($a.Right - $a.Left) - ($b.Right - $b.Left)) -le 2
     }
-    $stripStart = (Get-Tile $id).layout.tile_pos_in_workspace_view[0]
+    $pinLayout = (Get-Tile $other).layout
+    $stripStart = $pinLayout.tile_pos_in_workspace_view[0] + $pinLayout.tile_size[0] + 8
     Write-Host "SMOKE inherited tile width=$width"
     $large = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',"$PSScriptRoot\wide-form.ps1",$minimum -NoNewWindow -PassThru
     Wait-For 'minimum-size form opened' { [Probe]::FindWindow([IntPtr]::Zero,'Drift wide fixture') -ne [IntPtr]::Zero }
