@@ -205,5 +205,6 @@ try {
     Write-Host 'SMOKE OK wide scroll restored the full column without stealing pin focus'
     Stop-DriftTest
 } finally {
+    if (Test-Path view-trace.txt) { Get-Content view-trace.txt -Tail 48 | Write-Host }
     if ($large -and !$large.HasExited) { $large.Kill() }
 }
