@@ -38,6 +38,12 @@ public class Picker {
     [DllImport("user32")] public static extern int GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr hwnd, uint name, out Rect rect, int size);
+    public static Rect Frame(IntPtr hwnd) {
+        Rect r;
+        if (DwmGetWindowAttribute(hwnd, 9, out r, Marshal.SizeOf(typeof(Rect))) != 0) GetWindowRect(hwnd, out r);
+        return r;
+    }
     [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, int wp, int lp);
     [DllImport("user32")] public static extern bool PostMessage(IntPtr hwnd, uint msg, int wp, int lp);
     [DllImport("user32")] public static extern bool SetCursorPos(int x,int y);
@@ -101,13 +107,16 @@ function Workspaces {
 $out = (New-Item -ItemType Directory -Path .scratch/indicator-review -Force).FullName
 $env:PANEREEL_PIPE = '\\.\pipe\panereel_picker_' + $PID
 $env:PANEREEL_CONFIG = "$out\fixture.kdl"
-@'
-version "1.0"
+# Keep the stock shortcut bindings and change only the workspaces and picker.
+$template = Get-Content resources/panereel.kdl -Raw -Encoding UTF8
+$pickerFixture = @'
 workspace "Dev" {}
 workspace "Web" {}
 workspace "Doc" {}
 menu-bar { indicator "pill"; inactive-style "outlined"; columns true; }
-'@ | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+'@
+$configText = $template -replace '(?ms)^menu-bar \{.*?^\}', $pickerFixture
+[IO.File]::WriteAllText($env:PANEREEL_CONFIG, $configText)
 $apps = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',('"' + $PSCommandPath + '"'),'-Fixture' -PassThru -NoNewWindow
 Start-Sleep -Milliseconds 2200
 $wm = Start-Process "$Bin\panereel.exe" -ArgumentList '--no-autostart' -PassThru
@@ -211,8 +220,8 @@ try {
         Check-Language $index $title
         Start-Sleep -Milliseconds 550
     }
-    function Capture-Language($code,$first,$last) {
-        Capture "settings-$code" (Bounds $settings)
+    function Capture-Language($code,$expected) {
+        Capture "settings-$code" ([Picker]::Frame($settings))
         [void][Picker]::SetCursorPos(300,200)
         [void][Picker]::PostMessage($tray,0x464,1,0x205)
         Wait-For "tray menu $code" { [Picker]::IsWindowVisible((Find '#32768')) }
@@ -224,13 +233,22 @@ try {
         [void][Picker]::PostMessage($tray,0x1f,0,0)
         Wait-For 'menu dismissed' { ![Picker]::IsWindowVisible((Find '#32768')) }
         [void][Picker]::SetCursorPos(10,10)
-        if ($items[0] -ne $first -or $items[8] -ne $last -or $items -contains '') { throw "Wrong menu language: $code" }
+        if (($items -join '|') -cne $expected) { throw "Wrong menu language: $code" }
     }
     $originalConfig = (Get-FileHash $env:PANEREEL_CONFIG).Hash
     $systemTitle = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'zh') { 'PaneReel 设置' } else { 'PaneReel Settings' }
     Check-Language 0 $systemTitle
+    Capture 'settings-system' ([Picker]::Frame($settings))
     Select-Language 1 'PaneReel 设置'
-    Capture-Language 'zh' '设置' '退出 PaneReel'
+    Capture-Language 'zh' '设置|切换到上一个窗口|显示或隐藏平铺窗口|截取屏幕|截取焦点窗口|重新加载配置|打开配置文件夹|关于 PaneReel|退出 PaneReel'
+    $nav = [Picker]::GetDlgItem($settings,100)
+    $pages = 'home','layout','input','applications','displays','diagnostics'
+    foreach ($i in 1,2,3,4,5,0) {
+        [void][Picker]::SendMessage($nav,0x186,$i,0)
+        [void][Picker]::SendMessage($settings,0x111,(65536+100),0)
+        Start-Sleep -Milliseconds 300
+        if ($i) { Capture "settings-zh-$($pages[$i])" ([Picker]::Frame($settings)) }
+    }
     [void][Picker]::PostMessage($settings,0x10,0,0)
     Wait-For 'settings closed after language change' { ![Picker]::IsWindowVisible($settings) }
     [void][Picker]::PostMessage($tray,0x464,1,0x202)
@@ -239,7 +257,7 @@ try {
     Check-Language 1 'PaneReel 设置'
     Start-Sleep -Milliseconds 900
     Select-Language 2 'PaneReel Settings'
-    Capture-Language 'en' 'Settings' 'Quit PaneReel'
+    Capture-Language 'en' 'Settings|Focus previous window|Show or hide tiled windows|Take screenshot|Capture focused window|Reload config|Open config folder|About PaneReel|Quit PaneReel'
     Select-Language 0 $systemTitle
     if ((Get-FileHash $env:PANEREEL_CONFIG).Hash -ne $originalConfig) { throw 'Language change modified KDL' }
     [void][Picker]::PostMessage($settings,0x10,0,0)
@@ -253,13 +271,12 @@ try {
         [void][Picker]::PostMessage($tray,0x1f,0,0)
         Wait-For 'menu dismissed' { ![Picker]::IsWindowVisible((Find '#32768')) }
     }
-    $configText = Get-Content $env:PANEREEL_CONFIG -Raw
-    $configText.Replace('columns true;', 'enabled false;') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+    [IO.File]::WriteAllText($env:PANEREEL_CONFIG, $configText.Replace('columns true;', 'enabled false;'))
     & "$Bin\panereel-ctl.exe" reload-config
     Wait-For 'disabling only the indicator leaves tray available' {
         (Find 'PaneReelMenuBar') -eq [IntPtr]::Zero -and (Find 'PaneReelTrayWnd') -eq $tray
     }
-    ($configText -replace '(?m)^menu-bar .*$','') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+    [IO.File]::WriteAllText($env:PANEREEL_CONFIG, ($configText -replace '(?m)^menu-bar .*$',''))
     & "$Bin\panereel-ctl.exe" reload-config
     Wait-For 'default picker returns after reload' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
     Start-Sleep -Milliseconds 700

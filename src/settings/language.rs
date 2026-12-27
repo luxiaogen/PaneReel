@@ -94,15 +94,50 @@ impl Locale {
     }
 
     pub(super) fn status(self, value: &str) -> String {
-        if self == Self::Chinese {
-            if let Some((version, pid)) = value
-                .strip_prefix("Running · ")
-                .and_then(|s| s.split_once(" · process "))
+        if self == Self::English {
+            return value.into();
+        }
+        if let Some((version, pid)) = value
+            .strip_prefix("Running · ")
+            .and_then(|s| s.split_once(" · process "))
+        {
+            return format!("运行中 · {version} · 进程 {pid}");
+        }
+        // Field validation reports the field label followed by its reason.
+        if let Some((label, reason)) = value.split_once(": ") {
+            if super::fields::FIELDS
+                .iter()
+                .any(|field| field.label == label)
             {
-                return format!("运行中 · {version} · 进程 {pid}");
+                return format!("{}：{}", self.text(label), self.validation(reason));
+            }
+            if self.text(label) != label {
+                return format!("{}：{reason}", self.text(label));
             }
         }
-        self.text(value).into()
+        if let Some((chord, command)) = value
+            .strip_suffix(". Select Replace existing shortcut to change it.")
+            .and_then(|v| v.split_once(" already runs "))
+        {
+            return format!("{chord} 已绑定 {command}。请勾选“替换”后重试。");
+        }
+        self.validation(value)
+    }
+
+    fn validation(self, reason: &str) -> String {
+        for (prefix, kind) in [
+            ("Enter a whole number between ", "整数"),
+            ("Enter a number between ", "数字"),
+        ] {
+            if let Some((min, max)) = reason
+                .strip_prefix(prefix)
+                .and_then(|s| s.strip_suffix('.'))
+                .and_then(|s| s.split_once(" and "))
+            {
+                return format!("请输入 {min} 到 {max} 之间的{kind}。");
+            }
+        }
+        self.text(reason).into()
     }
 
     // Only UI-owned strings go through the catalogue. Keep keys, paths,
@@ -137,6 +172,23 @@ impl Locale {
             "Wheel ←" => "滚轮 ←",
             "Wheel →" => "滚轮 →",
             "All applications" => "所有应用",
+            "Choose on or off." => "请选择开或关。",
+            "Enter a hex color such as #3381D9." => "请输入十六进制颜色，例如 #3381D9。",
+            "Choose a listed value." => "请从列表中选择。",
+            "Choose a listed modifier." => "请从列表中选择修饰键。",
+            "Choose an action from the list." => "请从列表中选择操作。",
+            "Enter an executable name, for example notepad.exe." => "请输入可执行文件名，例如 notepad.exe。",
+            "Use an executable name on one line." => "请在一行内输入可执行文件名。",
+            "Invalid shortcut" => "无效的快捷键",
+            "This chord has a built-in action. Select Replace existing shortcut to change it." => "此组合键已有内置操作，请勾选“替换”后重试。",
+            "Saved on disk, but reload failed" => "已保存，但重新加载失败",
+            "The config file changed outside Settings and no longer loads" => "配置文件已在外部修改，无法加载",
+            "Configuration saved on disk. Startup was not changed and the running manager was not reloaded" => "配置已保存，启动项未更改，管理器未重新加载",
+            "Left click" => "左键",
+            "Right click" => "右键",
+            "Middle click" => "中键",
+            "Back button" => "后退键",
+            "Forward button" => "前进键",
             "Gap between windows" => "窗口间距",
             "Logical pixels, 0–1000" => "逻辑像素，0–1000",
             "Gap at screen edges" => "屏幕边缘间距",
@@ -334,6 +386,7 @@ impl Locale {
             "Unsaved changes." => "有未保存的更改。",
             "PaneReel Settings (unsaved changes)" => "PaneReel 设置（有未保存的更改）",
             "PaneReel Settings" => "PaneReel 设置",
+            "PaneReel Settings could not open." => "无法打开 PaneReel 设置。",
             "Contacting PaneReel… Your drafts are kept." => "正在连接 PaneReel，草稿已保留。",
             "Add the unfinished shortcut or rule first, or choose Revert to discard drafts. Your other edits are kept." => "请先添加未完成的快捷键或规则，或选择“还原”放弃草稿。其他修改已保留。",
             "Startup changes are disabled in an isolated UI test." => "独立界面测试中无法修改启动项。",
@@ -509,6 +562,20 @@ mod tests {
             assert_eq!(Preference::Chinese.resolve(id), Locale::Chinese);
         }
         assert_eq!(Preference::from_index(99), Preference::System);
+    }
+
+    #[test]
+    fn translated_validation_preserves_numbers_and_raw_diagnostics() {
+        let message = "Column width: Enter a whole number between 80 and 16384.";
+        assert_eq!(
+            Locale::Chinese.status(message),
+            "列宽：请输入 80 到 16384 之间的整数。"
+        );
+        assert_eq!(Locale::English.status(message), message);
+        assert_eq!(
+            Locale::Chinese.status("Saved on disk, but reload failed: config.kdl:35"),
+            "已保存，但重新加载失败：config.kdl:35"
+        );
     }
 
     #[test]

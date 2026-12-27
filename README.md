@@ -14,7 +14,9 @@
 
 先退出其他平铺窗口管理器。有便携包时，完整解压后双击 **Try PaneReel.cmd**。按住 `Win+Alt` 查看全部快捷键。
 
-单击[工作区指示条](docs/reference/NATIVE-SETTINGS.md#workspace-indicator)切换工作区，右键打开菜单。托盘和设置界面目前使用英文。
+单击[工作区指示条](docs/reference/NATIVE-SETTINGS.md#workspace-indicator)切换工作区，右键打开菜单。
+
+界面默认跟随 Windows 显示语言。单击托盘图标，在 **主页 → 语言 / Language** 切换简体中文或 English，立即生效。
 
 | 操作 | 默认快捷键 |
 | --- | --- |

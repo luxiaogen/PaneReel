@@ -4333,6 +4333,22 @@ impl Drop for Window {
         }
     }
 }
+pub fn show_open_error(error: &anyhow::Error) {
+    let locale = Locale::current();
+    let message = format!(
+        "{}\n\n{error:#}",
+        locale.text("PaneReel Settings could not open.")
+    );
+    unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(wide(&message).as_ptr()),
+            PCWSTR(wide(locale.text("PaneReel Settings")).as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
 pub fn run(options: Options) -> Result<()> {
     unsafe {
         ensure!(
@@ -4568,6 +4584,30 @@ pub fn self_test(out: &Path) -> Result<()> {
                 window.capture(&out.join(format!("{name}-page-{page}-96.bmp")))?;
             }
             window.page(1);
+        }
+        // Exercise the same combo notification as a user change. Offline
+        // windows keep their preference in memory so this never writes HKCU.
+        let original_language = window.state.borrow().language;
+        for language in [Preference::Chinese, Preference::English, original_language] {
+            window.page(0);
+            let combo = window.state.borrow().controls[&LANGUAGE];
+            SendMessageW(combo, CB_SETCURSEL, WPARAM(language as usize), LPARAM(0));
+            window.send(LANGUAGE, CBN_SELCHANGE as u16);
+            SendMessageW(window.hwnd(), REBUILD, WPARAM(0), LPARAM(0));
+            for (index, page) in PAGES.iter().enumerate() {
+                window.page(index);
+                let app = window.state.borrow();
+                ensure!(
+                    text(app.title) == language.locale().text(page),
+                    "Wrong language on {page}"
+                );
+            }
+            window.page(1);
+            ensure!(
+                window.state.borrow().dirty()
+                    && text(window.state.borrow().controls[&FIELD_BASE]) == "27.5",
+                "Changing language lost a draft"
+            );
         }
         window.state.borrow_mut().appearance = Appearance::System;
         SendMessageW(window.hwnd(), WM_THEMECHANGED, WPARAM(0), LPARAM(0));
@@ -4819,7 +4859,11 @@ pub fn self_test(out: &Path) -> Result<()> {
             .collect::<Vec<_>>()
             .join("\n");
         ensure!(
-            warning_text.contains("1 warning(s)") && warning_text.contains("left unapplied"),
+            warning_text.contains(if warning.state.borrow().locale == Locale::Chinese {
+                "1 条警告"
+            } else {
+                "1 warning(s)"
+            }) && warning_text.contains("left unapplied"),
             "Diagnostics hid a valid-but-unapplied setting warning"
         );
         warning.capture(&out.join("diagnostics-warning-96.bmp"))?;
@@ -4905,7 +4949,7 @@ pub fn self_test(out: &Path) -> Result<()> {
         std::fs::write(
             out.join("result.json"),
             serde_json::to_vec_pretty(
-                &serde_json::json!({"passed":true,"native_controls":true,"checks":["lifecycle buttons disable during refresh and recover after reply","compact Home configuration links and concise content","live light/dark/system themes preserve draft fields","captionless ownerdraw surfaces render without callback exceptions","draft navigation and configured modifier aliases","save/decoder readback","invalid draft retention","revert including unstaged forms","included-file conflict","explicit shortcut replacement","application rule save","friendly selected rule edit preserving advanced content","common-editor selection target and unstaged-form protection","unstaged shortcut protection","mixed-page save keeps new rule editable","own-window captures","compact bounds and keyboard reveal","invalid config retains lifecycle controls","located decoder warnings shown in Diagnostics","direct and caption closing end message loop","worker reply during close question retains draft"],"preview_scales":[96,192],"scale_note":"Authored preview scales; not a physical monitor DPI transition test.","daemon_started":false,"startup_written":false}),
+                &serde_json::json!({"passed":true,"native_controls":true,"checks":["lifecycle buttons disable during refresh and recover after reply","compact Home configuration links and concise content","live light/dark/system themes preserve draft fields","live language switch on six pages preserves drafts","captionless ownerdraw surfaces render without callback exceptions","draft navigation and configured modifier aliases","save/decoder readback","invalid draft retention","revert including unstaged forms","included-file conflict","explicit shortcut replacement","application rule save","friendly selected rule edit preserving advanced content","common-editor selection target and unstaged-form protection","unstaged shortcut protection","mixed-page save keeps new rule editable","own-window captures","compact bounds and keyboard reveal","invalid config retains lifecycle controls","located decoder warnings shown in Diagnostics","direct and caption closing end message loop","worker reply during close question retains draft"],"preview_scales":[96,192],"scale_note":"Authored preview scales; not a physical monitor DPI transition test.","daemon_started":false,"startup_written":false}),
             )?,
         )?;
         Ok(())
@@ -5085,6 +5129,21 @@ unsafe fn capture_by_printing(hwnd: HWND, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chinese_covers_the_six_pages_groups_and_common_shortcut_actions() {
+        for label in PAGES
+            .into_iter()
+            .chain(DESCRIPTIONS)
+            .chain(GROUPS.iter().map(|g| g.1))
+        {
+            assert_ne!(Locale::Chinese.text(label), label);
+        }
+        for action in fields::COMMON_ACTIONS {
+            let label = action_label(action);
+            assert_ne!(Locale::Chinese.action(&label), label);
+        }
+    }
 
     #[test]
     fn every_dependent_setting_follows_a_switch_in_its_own_group() {

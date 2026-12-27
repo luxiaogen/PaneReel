@@ -14,7 +14,9 @@ Pin a document on the left and scroll through your editor, terminal and browser 
 
 Quit any other tiling window managers. If you have the portable build, extract the entire archive and double-click **Try PaneReel.cmd**. Hold `Win+Alt` to see all shortcuts.
 
-Click a workspace on the [workspace indicator](reference/NATIVE-SETTINGS.md#workspace-indicator) to switch to it. Right-click for the tray menu. The tray and settings currently use English.
+Click a workspace on the [workspace indicator](reference/NATIVE-SETTINGS.md#workspace-indicator) to switch to it. Right-click for the tray menu.
+
+PaneReel follows the Windows display language by default. Click the tray icon and choose **Home → Language / 语言** to switch to English or 简体中文 immediately.
 
 | Action | Default shortcut |
 | --- | --- |

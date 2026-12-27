@@ -4,6 +4,8 @@ Open **PaneReel Settings** from Start, run `panereel-settings.exe`, or click Pan
 
 [Configuration selection](../QUICKSTART.md#configuration) is shared with the manager. Existing Drift profiles remain in place. Validation and preview commands do not create configuration files.
 
+**Home → Language / 语言** controls Settings and the tray menu. **Follow system** uses Simplified Chinese for Chinese Windows display languages and English for all others. Choose **简体中文** or **English** to override it. Settings updates immediately and the tray uses the choice next time its menu opens. The choice is saved per Windows user in `HKCU\Software\PaneReel\Language`, independently of KDL and unsaved edits.
+
 The pages cover:
 
 - **Home:** a status card (running, stopped or needs attention, with the version), the one lifecycle button that applies now, the **Start with Windows** switch, the everyday shortcuts as key caps, and links to the main pages. The complete reference is on Input & shortcuts; build/config identity and paths are on Diagnostics.
