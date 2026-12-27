@@ -96,29 +96,6 @@ try {
     Wait-For 'named workspaces' { @(Workspaces).Count -ge 3 }
     Start-Sleep -Milliseconds 900
     $tray = Find 'PaneReelTrayWnd'
-    $t = [Picker]::Tray($tray)
-    if ($t.R -le $t.L) {
-        # Open Explorer's own overflow through its accessible button.
-        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-        $shell = Find 'Shell_TrayWnd'
-        if ($shell -ne [IntPtr]::Zero) {
-            $root = [Windows.Automation.AutomationElement]::FromHandle($shell)
-            $elements = $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-            foreach ($item in $elements) {
-                if ($item.Current.Name -match 'Show hidden icons|Show hidden tray icons') {
-                    $rect = $item.Current.BoundingRectangle
-                    [Picker]::Click($rect.X+$rect.Width/2,$rect.Y+$rect.Height/2)
-                    Start-Sleep -Milliseconds 500
-                    $t = [Picker]::Tray($tray)
-                    break
-                }
-            }
-        }
-    }
-    if ($t.R -gt $t.L -and $t.B -gt $t.T) {
-        $t.L-=6; $t.R+=6
-        Capture 'tray' $t
-    }
     $r = Bounds $bar
     Capture 'workspaces' $r
     Write-Host "Picker $($r.L),$($r.T) to $($r.R),$($r.B)"
@@ -136,8 +113,47 @@ try {
     [void][Picker]::SetCursorPos(10,10)
     Start-Sleep -Milliseconds 300
     Capture 'active' (Bounds $bar)
-    # Shell callback for a single left click, even when Explorer hides the icon.
-    [void][Picker]::PostMessage($tray,0x464,1,0x202)
+    # Explorer can return the chevron instead of the hidden icon. Look for
+    # the three characteristic colours in the shell's notification area only.
+    function Find-Logo($r) {
+        $width = $r.R-$r.L; $height = $r.B-$r.T
+        if ($width -le 0 -or $height -le 0 -or $width -gt 600 -or $height -gt 600) { return }
+        $b = New-Object Drawing.Bitmap $width,$height
+        $g = [Drawing.Graphics]::FromImage($b)
+        try {
+            $g.CopyFromScreen($r.L,$r.T,0,0,$b.Size)
+            for ($y=0;$y -lt $height;$y++) {
+                for ($x=5;$x -lt $width-5;$x++) {
+                    $mid=$b.GetPixel($x,$y)
+                    if ($mid.R -lt 150 -or $mid.R -gt 175 -or $mid.B -lt 243 -or $mid.G -lt 221) { continue }
+                    $left=$b.GetPixel($x-5,$y); $right=$b.GetPixel($x+5,$y)
+                    if ($left.R -gt 100 -or $left.B -lt 210 -or $right.R -gt 85 -or $right.B -lt 226) { continue }
+                    $box = New-Object Picker+Rect
+                    $box.L = $r.L+$x-18; $box.T = $r.T+$y-14
+                    $box.R = $box.L+36; $box.B = $box.T+36
+                    return $box
+                }
+            }
+        } finally { $g.Dispose(); $b.Dispose() }
+    }
+    $t = [Picker]::Tray($tray)
+    $button = Find-Logo $t
+    if (!$button -and $t.R -gt $t.L -and $t.B -gt $t.T) {
+        [Picker]::Click(($t.L+$t.R)/2,($t.T+$t.B)/2)
+        [void][Picker]::SetCursorPos(10,10)
+        Start-Sleep -Milliseconds 800
+        $button = Find-Logo ([Picker]::Tray($tray))
+        foreach ($class in 'TopLevelWindowForOverflowXamlIsland','NotifyIconOverflowWindow') {
+            $overflow = Find $class
+            if (!$button -and [Picker]::IsWindowVisible($overflow)) {
+                $button = Find-Logo (Bounds $overflow)
+            }
+        }
+    }
+    if (!$button) { throw 'No PaneReel logo in the notification area or its overflow' }
+    Capture 'tray' $button
+    [Picker]::Click(($button.L+$button.R)/2,($button.T+$button.B)/2)
+    [void][Picker]::SetCursorPos(10,10)
     Wait-For 'tray left click opens settings' { [Picker]::IsWindowVisible((Find 'PaneReelSettingsWindow')) }
     $settings = Find 'PaneReelSettingsWindow'
     foreach ($size in 0,1) {
@@ -162,12 +178,17 @@ try {
         [void][Picker]::PostMessage($tray,0x1f,0,0)
         Wait-For 'menu dismissed' { ![Picker]::IsWindowVisible((Find '#32768')) }
     }
-    $fixture = Get-Content $env:PANEREEL_CONFIG -Raw
-    $fixture.Replace('columns true;', 'enabled false;') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+    $configText = Get-Content $env:PANEREEL_CONFIG -Raw
+    $configText.Replace('columns true;', 'enabled false;') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
     & "$Bin\panereel-ctl.exe" reload-config
     Wait-For 'disabling only the indicator leaves tray available' {
         (Find 'PaneReelMenuBar') -eq [IntPtr]::Zero -and (Find 'PaneReelTrayWnd') -eq $tray
     }
+    ($configText -replace '(?m)^menu-bar .*$','') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+    & "$Bin\panereel-ctl.exe" reload-config
+    Wait-For 'default picker returns after reload' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
+    Start-Sleep -Milliseconds 700
+    Capture 'default' (Bounds (Find 'PaneReelMenuBar'))
 } finally {
     if (!$apps.HasExited) { $apps.Kill() }
     if (!$wm.HasExited) {

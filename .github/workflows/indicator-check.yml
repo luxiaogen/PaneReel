@@ -44,12 +44,17 @@ jobs:
         timeout-minutes: 3
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: ./scripts/ci/test-menu-bar.ps1
+        run: |
+          try { ./scripts/ci/test-menu-bar.ps1 | Tee-Object -FilePath picker.log }
+          catch { Write-Output $_.Exception.Message | Add-Content picker.log; throw }
+          finally { if (Test-Path .scratch/indicator-review) { Copy-Item picker.log .scratch/indicator-review/ } }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         with:
           name: windows-review
-          path: .scratch/indicator-review/*.png
+          path: |
+            .scratch/indicator-review/*.png
+            .scratch/indicator-review/picker.log
           if-no-files-found: warn
           retention-days: 3
       - name: Compile local installer if Inno Setup is present

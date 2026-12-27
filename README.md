@@ -1,5 +1,7 @@
 # PaneReel
 
+**简体中文** · [English](docs/README.en.md)
+
 **Windows 横向滚动平铺窗口管理器** · Rust / Win32 · v0.5.0 预览
 
 把文档固定在左边，在右边切换编辑器、终端和浏览器。想找窗口时，打开总览，直接搜中文标题。
@@ -11,6 +13,8 @@
 ## 第一次运行
 
 先退出其他平铺窗口管理器。有便携包时，完整解压后双击 **Try PaneReel.cmd**。按住 `Win+Alt` 查看全部快捷键。
+
+单击[工作区指示条](docs/reference/NATIVE-SETTINGS.md#workspace-indicator)切换工作区，右键打开菜单。托盘和设置界面目前使用英文。
 
 | 操作 | 默认快捷键 |
 | --- | --- |
