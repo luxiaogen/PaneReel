@@ -4,7 +4,7 @@
 //! any other non-Latin layout is active: when the layout's own keysym does not match, niri
 //! tries the Latin keysym of the same key code.
 //!
-//! wiri binds Windows virtual keys, and those are already layout-independent for the
+//! panereel binds Windows virtual keys, and those are already layout-independent for the
 //! letters on almost every layout — the Russian and Greek layouts, for instance, report
 //! the same `VK_T` for the physical T key, so `Mod+T` fires there without any help.  For a
 //! layout that *does* remap the virtual keys (a Dvorak-family or other character remap),
@@ -15,7 +15,7 @@
 //! is: `MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC_EX, <the active layout>)` and then
 //! `MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK_EX, <en-US>)`.  The en-US half uses an English
 //! (United States) layout that is already loaded on the machine, and a built-in scan-code
-//! table when there is none: wiri never loads, activates or changes a keyboard layout, and
+//! table when there is none: panereel never loads, activates or changes a keyboard layout, and
 //! never writes a system setting.
 //!
 //! Results are cached per virtual key, so a keystroke costs at most one map lookup, and

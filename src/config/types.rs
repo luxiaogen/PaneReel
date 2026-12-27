@@ -6,7 +6,7 @@ pub struct Config {
     pub workspace: Vec<WorkspaceConfig>,
     pub window_rules: Vec<WindowRule>,
     /// niri `layer-rule` sections.  Windows has no layer shell, so the only layer surface
-    /// wiri has is its own overlays; a layer rule's `namespace` is their name and its
+    /// panereel has is its own overlays; a layer rule's `namespace` is their name and its
     /// `block-out-from` decides whether they are excluded from screen capture.
     pub layer_rules: Vec<WindowRule>,
     pub binds: BindsConfig,
@@ -32,7 +32,7 @@ pub struct Config {
     /// Suppress failed-load balloons, not diagnostics or ConfigLoaded events.
     pub disable_failed_config_notification: bool,
     /// Screen-reader announcements (niri's Accessibility support).  On by default, as in
-    /// niri; `accessibility false` turns them off (wiri extension).
+    /// niri; `accessibility false` turns them off (panereel extension).
     pub accessibility: bool,
     /// niri `debug { … }`: the one option with a Windows meaning.
     pub debug: DebugConfig,
@@ -131,11 +131,11 @@ impl SwitchEventsConfig {
     }
 }
 
-/// niri `hotkey-overlay { ... }`: what the "Important Hotkeys" sheet does when wiri starts and
+/// niri `hotkey-overlay { ... }`: what the "Important Hotkeys" sheet does when panereel starts and
 /// which entries it lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HotkeyOverlayConfig {
-    /// `skip-at-startup`: do not show the sheet when wiri starts (it can still be opened with
+    /// `skip-at-startup`: do not show the sheet when panereel starts (it can still be opened with
     /// the `show-hotkey-overlay` action).
     pub skip_at_startup: bool,
     /// `hide-not-bound`: leave out the essential actions that have no key bound to them
@@ -201,7 +201,7 @@ pub struct InputConfig {
     pub numlock: bool,
 
     // ---- touch fields (input.touch { ... } block) ----
-    /// Enable touch input handling. Default false — wiri only reads touch when
+    /// Enable touch input handling. Default false — panereel only reads touch when
     /// this is true.
     pub touch_enabled: bool,
     /// Opt-in promoted tablet pen gestures (input.tablet without off).
@@ -214,7 +214,7 @@ pub struct InputConfig {
     pub touch_scroll_speed: f64,
 
     // ---- pointing-device options (niri `input { mouse/touchpad/trackpoint/trackball }`) ----
-    // Every `Option` is `None` when the config says nothing about it: wiri then leaves the
+    // Every `Option` is `None` when the config says nothing about it: panereel then leaves the
     // Windows setting alone, and a reload that removes the key restores what was there before
     // (`crate::input::pointer_settings`).
     /// niri `accel-profile "flat"` / `"adaptive"` (Windows: "Enhance pointer precision").
@@ -333,7 +333,7 @@ impl InputConfig {
     pub fn touch(&self) -> TouchSubConfig {
         TouchSubConfig {
             enabled: self.touch_enabled,
-            // swipe defaults — wiri does not yet ship configurable swipe thresholds,
+            // swipe defaults — panereel does not yet ship configurable swipe thresholds,
             // so we surface sensible OS-aligned values here.
             swipe_threshold_px: 16,
             swipe_timeout_ms: 250,
@@ -388,7 +388,7 @@ impl ScrollFactor {
 /// niri `accel-profile "flat"` / `"adaptive"`.
 ///
 /// Windows has one global acceleration curve ("Enhance pointer precision"), which is what
-/// wiri maps this to: `Flat` turns it off, `Adaptive` turns it on.
+/// panereel maps this to: `Flat` turns it off, `Adaptive` turns it on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccelProfile {
     Flat,
@@ -549,7 +549,7 @@ pub struct OutputConfig {
     pub name: String,
     /// Unset position leaves the physical desktop arrangement unchanged.
     pub position_set: bool,
-    /// Select this output in wiri once at startup, not as the Windows primary display.
+    /// Select this output in panereel once at startup, not as the Windows primary display.
     pub focus_at_startup: bool,
     /// Omitted inherits global gestures.hot-corners; a block replaces it.
     pub hot_corners: Option<super::hot_corner_config::HotCorners>,
@@ -631,10 +631,10 @@ pub struct LayoutConfigPartial {
     pub snap_threshold_px: Option<u32>,
     pub status_bar: Option<bool>,
     pub hide_method: Option<String>,
-    /// wiri extension `unified-grid`: one shared horizontal camera per monitor
+    /// panereel extension `unified-grid`: one shared horizontal camera per monitor
     /// instead of niri's one camera per workspace row.
     pub unified_grid: Option<bool>,
-    /// wiri extension `unified-grid-chord-ms`: how long two arrow presses count as
+    /// panereel extension `unified-grid-chord-ms`: how long two arrow presses count as
     /// one diagonal chord, measured from the input events' own timestamps.
     pub unified_grid_chord_ms: Option<u32>,
     /// Unset edges inherit independently; explicit physical zero remains an override.
@@ -864,11 +864,11 @@ pub struct LayoutConfig {
     /// `empty-workspace-above-first`: the workspace list keeps an empty workspace above the
     /// first one, so that `focus-workspace-up` from the first workspace has somewhere to go.
     pub empty_workspace_above_first: bool,
-    /// wiri extension `unified-grid`: all workspace rows of a monitor share one
+    /// panereel extension `unified-grid`: all workspace rows of a monitor share one
     /// horizontal camera, so vertical moves land on the x-matched column and the
     /// desktop can be traversed diagonally. Off by default (niri parity).
     pub unified_grid: bool,
-    /// wiri extension `unified-grid-chord-ms`: the window, in milliseconds, in which
+    /// panereel extension `unified-grid-chord-ms`: the window, in milliseconds, in which
     /// two arrow presses merge into one diagonal action. Measured from the input
     /// events' own timestamps. `0` disables merging.
     pub unified_grid_chord_ms: u32,
@@ -937,7 +937,7 @@ pub struct LayoutConfig {
 
     /// niri `layout { background-color }`: the colour behind the workspaces.  niri's deprecated
     /// per-output `background-color` maps here too.  Windows owns the desktop behind tiled
-    /// windows, so wiri paints this behind the overview's workspaces (see
+    /// windows, so panereel paints this behind the overview's workspaces (see
     /// `OverviewConfig::backdrop_color`, which overrides it there).
     pub background_color: Option<String>,
 }
@@ -1186,9 +1186,9 @@ pub enum Matcher {
     AppId(RegexPat),
     /// niri `title="regex"`: the regex is searched anywhere in the window title.
     TitleSearch(RegexPat),
-    /// niri `class-name="regex"` / wiri extension: searched in the window class.
+    /// niri `class-name="regex"` / panereel extension: searched in the window class.
     ClassSearch(RegexPat),
-    /// wiri extension `process-name="regex"`: searched in the process's file name.
+    /// panereel extension `process-name="regex"`: searched in the process's file name.
     ProcessSearch(RegexPat),
     /// Match only when the window has the keyboard focus (niri `is-focused`).
     IsFocused,
@@ -1541,7 +1541,7 @@ pub struct WindowRule {
     pub effects: crate::window::rule_effects::RuleEffects,
     pub policy: crate::window::rule_policy::RulePolicy,
     /// niri `block-out-from "screencast"` / `"screen-capture"`: keep the window out of
-    /// screen capture.  Windows only lets the owning process set that affinity, so wiri
+    /// screen capture.  Windows only lets the owning process set that affinity, so panereel
     /// applies it to its own overlays (see [`crate::window::block_out`]); foreign
     /// application windows are decoded and kept but cannot be excluded.
     pub block_out_from: Option<crate::window::block_out::BlockOutFrom>,
@@ -1670,7 +1670,7 @@ impl WindowRule {
 #[derive(Debug, Clone)]
 pub struct BindsConfig {
     pub hotkeys: Vec<HotkeyBinding>,
-    /// Wiri extension: explicitly opt into built-in keybindings. Defaults to
+    /// PaneReel extension: explicitly opt into built-in keybindings. Defaults to
     /// false: niri never fills in missing binds (even an empty binds block).
     pub extend_defaults: bool,
 }
@@ -1700,7 +1700,7 @@ pub struct HotkeyBinding {
     /// niri's `repeat=false` turns this off: holding the key fires the action once.  True
     /// (the default) lets the key's auto-repeat fire it again.
     pub repeat: bool,
-    /// Wiri extension `on-release=true` (also `release=true`); pinned niri has no
+    /// PaneReel extension `on-release=true` (also `release=true`); pinned niri has no
     /// generic release-bind property. The chord is captured on down, fired on up.
     pub release: bool,
     /// niri's `cooldown-ms=`: after the action fired, the bind is ignored for this long.

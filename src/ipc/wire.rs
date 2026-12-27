@@ -1,5 +1,5 @@
 //! The two IPC dialects and bounded, incremental JSON-line framing.
-//! A complete undelimited first wiri value retains the legacy one-shot protocol.
+//! A complete undelimited first panereel value retains the legacy one-shot protocol.
 use serde_json::{json, Value};
 
 use super::{IpcEvent, IpcMessage};
@@ -9,7 +9,7 @@ pub const MAX_REQUEST_BYTES: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialect {
-    Wiri,
+    PaneReel,
     Niri,
 }
 
@@ -21,7 +21,7 @@ pub struct Request {
 
 pub fn dialect(value: &Value) -> Dialect {
     if value.get("type").is_some() {
-        Dialect::Wiri
+        Dialect::PaneReel
     } else {
         Dialect::Niri
     }
@@ -32,7 +32,7 @@ pub fn dialect(value: &Value) -> Dialect {
 pub fn decode(value: Value) -> Result<Request, String> {
     let style = dialect(&value);
     let adjacent = match style {
-        Dialect::Wiri
+        Dialect::PaneReel
             if value["type"] == "preview_window_placement" && value.get("data").is_none() =>
         {
             json!({
@@ -40,7 +40,7 @@ pub fn decode(value: Value) -> Result<Request, String> {
                 "data": {"window_hwnd": value["window_hwnd"]},
             })
         }
-        Dialect::Wiri => value,
+        Dialect::PaneReel => value,
         Dialect::Niri => {
             let (name, data) = match value {
                 Value::String(name) => (name, Value::Null),
@@ -244,14 +244,14 @@ fn action(value: Value) -> Result<Value, String> {
 pub fn error(dialect: Dialect, text: impl Into<String>) -> Value {
     let text = text.into();
     match dialect {
-        Dialect::Wiri => json!({"success":false,"error":text,"schema_version":SCHEMA_VERSION}),
+        Dialect::PaneReel => json!({"success":false,"error":text,"schema_version":SCHEMA_VERSION}),
         Dialect::Niri => json!({"Err":text}),
     }
 }
 
-/// Preserve wiri's payloads and adapt only the envelope for a niri client.
+/// Preserve panereel's payloads and adapt only the envelope for a niri client.
 pub fn reply(dialect: Dialect, name: &str, mut response: Value) -> Value {
-    if dialect == Dialect::Wiri {
+    if dialect == Dialect::PaneReel {
         response["schema_version"] = json!(SCHEMA_VERSION);
         return response;
     }
@@ -281,11 +281,11 @@ pub fn reply(dialect: Dialect, name: &str, mut response: Value) -> Value {
     json!({"Ok":tagged})
 }
 
-/// Wiri-only events cannot be decoded by niri-ipc, so do not send those in its
+/// PaneReel-only events cannot be decoded by niri-ipc, so do not send those in its
 /// dialect. Niri events retain their exact externally tagged names and fields.
 pub fn event(dialect: Dialect, event: &IpcEvent) -> Option<Value> {
     let value = serde_json::to_value(event).ok()?;
-    if dialect == Dialect::Wiri {
+    if dialect == Dialect::PaneReel {
         return Some(value);
     }
     let name = value["type"].as_str()?;
@@ -360,7 +360,7 @@ impl Framer {
             return None;
         }
         match serde_json::from_slice::<Value>(&self.pending) {
-            Ok(value) if dialect(&value) == Dialect::Wiri => {
+            Ok(value) if dialect(&value) == Dialect::PaneReel => {
                 self.pending.clear();
                 Some(Ok(value))
             }
@@ -595,9 +595,9 @@ mod tests {
                 vec!["--skip-confirmation"],
             ),
             (
-                json!({"LoadConfigFile":{"path":r"C:\wiri\other.kdl"}}),
+                json!({"LoadConfigFile":{"path":r"C:\panereel\other.kdl"}}),
                 "load-config-file",
-                vec![r"C:\wiri\other.kdl"],
+                vec![r"C:\panereel\other.kdl"],
             ),
             (json!("PowerOffMonitors"), "power-off-monitors", vec![]),
             (json!("PowerOnMonitors"), "power-on-monitors", vec![]),
@@ -653,10 +653,10 @@ mod tests {
     }
 
     #[test]
-    fn niri_and_wiri_spellings_select_the_reply_dialect() {
+    fn niri_and_panereel_spellings_select_the_reply_dialect() {
         for (value, expected) in [
             (json!("Windows"), Dialect::Niri),
-            (json!({"type":"windows","extra":3}), Dialect::Wiri),
+            (json!({"type":"windows","extra":3}), Dialect::PaneReel),
         ] {
             let request = decode(value).unwrap();
             assert_eq!(request.dialect, expected);
@@ -1309,7 +1309,7 @@ mod tests {
     }
 
     #[test]
-    fn niri_events_are_external_and_wiri_only_events_are_suppressed() {
+    fn niri_events_are_external_and_panereel_only_events_are_suppressed() {
         assert_eq!(
             event(Dialect::Niri, &IpcEvent::WindowFocusChanged { id: Some(3) }),
             Some(json!({"WindowFocusChanged":{"id":3}}))
@@ -1321,7 +1321,7 @@ mod tests {
             Some(json!({"TouchpadToggled":{"on":true}}))
         );
         assert_eq!(
-            event(Dialect::Wiri, &IpcEvent::TouchpadToggled { on: false }),
+            event(Dialect::PaneReel, &IpcEvent::TouchpadToggled { on: false }),
             Some(json!({"type":"touchpad_toggled","data":{"on":false}}))
         );
     }

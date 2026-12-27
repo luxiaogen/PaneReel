@@ -117,7 +117,7 @@ public static class LaneZ {
     }
 }
 '@
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane Z refuses an existing daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane Z refuses an existing daemon' }
         $zConfig = @'
 input { mod-key "ctrl-alt"; }
 animations { off; }
@@ -128,7 +128,7 @@ layout { default-column-width { proportion 1.0; }; }
 window-rule { match title="^lane-z-(tile|float)"; open-on-workspace "lane-z"; }
 window-rule { match title="^lane-z-float"; open-floating true; }
 '@
-        $zProcess = Start-WiriWithConfig $zConfig (Join-Path $zDir 'wiri.stderr.log')
+        $zProcess = Start-PaneReelWithConfig $zConfig (Join-Path $zDir 'panereel.stderr.log')
         $null = $zProcess.Handle
         if ($zProcess.HasExited) { throw 'Lane Z daemon exited' }
         foreach ($zRun in 1..$FloatRuns) {
@@ -165,7 +165,7 @@ window-rule { match title="^lane-z-float"; open-floating true; }
             $zResult['h45_settled_stack_does_not_restack'] = (SameList $zRest0 $zRest1)
 
             # A real unmanaged tool takes focus. Cause a tile/float inversion BELOW it:
-            # wiri must not promote the floats over that application's window.
+            # panereel must not promote the floats over that application's window.
             $zTool = [TestForms]::OpenTool(('lane-z-unmanaged-'+$zRun))
             [LT]::SwitchToThisWindow($zTool,$true)
             $zExternalFocused = WaitForeground $zTool 500 3000
@@ -205,7 +205,7 @@ window-rule { match title="^lane-z-float"; open-floating true; }
         if ($zTool -ne [IntPtr]::Zero) { [TestForms]::CloseForm($zTool) }
         foreach ($zHwnd in $zOwnedForms) { [LaneZ]::Close($zHwnd) }
         if ($null -ne $zProcess -and -not $zProcess.HasExited) {
-            try { [LaneZ]::QuitOwned((WiriPipeName),$zProcess.Id) | Set-Content (Join-Path $zDir 'quit.txt') }
+            try { [LaneZ]::QuitOwned((PaneReelPipeName),$zProcess.Id) | Set-Content (Join-Path $zDir 'quit.txt') }
             finally { if (-not $zProcess.WaitForExit(5000)) { $zProcess.Kill(); $null = $zProcess.WaitForExit(5000) } }
         }
     }

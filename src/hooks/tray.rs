@@ -48,11 +48,11 @@ fn send_action(tx: &mpsc::Sender<TrayAction>, action: TrayAction) {
 pub enum TrayAction {
     /// Open the matching on-demand settings companion.
     Settings,
-    /// Show/hide all wiri-managed windows (toggle).
+    /// Show/hide all panereel-managed windows (toggle).
     ShowHide,
     /// Reload the on-disk configuration file.
     ReloadConfig,
-    /// Open the wiri config folder in Explorer.
+    /// Open the panereel config folder in Explorer.
     OpenConfigDir,
     /// Show the About dialog (balloon notification with version + GitHub URL).
     About,
@@ -66,7 +66,7 @@ pub enum TrayAction {
     /// HWND via the engine just before dispatch — so the menu always
     /// captures whatever the user was last focused on.
     CaptureWindow,
-    /// Quit wiri.
+    /// Quit panereel.
     Quit,
 }
 
@@ -104,7 +104,7 @@ unsafe fn create_icon(
     let hinstance = GetModuleHandleW(None).context("GetModuleHandleW failed")?;
 
     // Register window class
-    let class_name: Vec<u16> = "WiriTrayWnd\0".encode_utf16().collect();
+    let class_name: Vec<u16> = "PaneReelTrayWnd\0".encode_utf16().collect();
     let wnd_class = WNDCLASSW {
         style: CS_HREDRAW | CS_VREDRAW,
         lpfnWndProc: Some(TrayIcon::tray_window_proc),
@@ -120,7 +120,7 @@ unsafe fn create_icon(
     RegisterClassW(&wnd_class);
 
     // Create message-only window
-    let window_name: Vec<u16> = "WiriTrayWindow\0".encode_utf16().collect();
+    let window_name: Vec<u16> = "PaneReelTrayWindow\0".encode_utf16().collect();
     let hwnd = CreateWindowExW(
         WINDOW_EX_STYLE(0),
         PCWSTR(class_name.as_ptr()),
@@ -162,7 +162,7 @@ unsafe fn create_icon(
     nid.uID = 1;
     nid.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
     nid.uCallbackMessage = WM_TRAYICON;
-    let tip: Vec<u16> = "Drift\0".encode_utf16().collect();
+    let tip: Vec<u16> = "PaneReel\0".encode_utf16().collect();
     nid.szTip[..tip.len().min(128)].copy_from_slice(&tip[..tip.len().min(128)]);
 
     // Use a default system icon
@@ -256,7 +256,7 @@ impl TrayIcon {
             *HOST_REQUEST.lock() = None;
         }
         let handle = std::thread::Builder::new()
-            .name("wiri-tray".to_string())
+            .name("panereel-tray".to_string())
             .spawn(move || {
                 if let Err(e) = Self::run_tray_loop(action_tx, hwnd_raw) {
                     warn!("Tray icon error: {}", e);
@@ -421,8 +421,8 @@ impl TrayIcon {
             let capture_window_text: Vec<u16> = "Capture focused window\0".encode_utf16().collect();
             let reload_text: Vec<u16> = "Reload config\0".encode_utf16().collect();
             let open_dir_text: Vec<u16> = "Open config folder\0".encode_utf16().collect();
-            let about_text: Vec<u16> = "About Wiri\0".encode_utf16().collect();
-            let quit_text: Vec<u16> = "Quit Drift\0".encode_utf16().collect();
+            let about_text: Vec<u16> = "About PaneReel\0".encode_utf16().collect();
+            let quit_text: Vec<u16> = "Quit PaneReel\0".encode_utf16().collect();
 
             let settings_text: Vec<u16> = "Settings\0".encode_utf16().collect();
             AppendMenuW(
@@ -505,7 +505,7 @@ impl TrayIcon {
         }
     }
 
-    /// Open the wiri config folder in Explorer, creating it if missing.
+    /// Open the panereel config folder in Explorer, creating it if missing.
     /// Used by the tray menu's "Open config folder" item.
     pub fn open_config_folder() -> Result<()> {
         let dir = crate::config::default_config_dir()

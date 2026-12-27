@@ -1,7 +1,7 @@
 # H96: the floating layer under a fullscreen tile (niri workspace.rs:1722-1728 `is_floating_visible`,
 # scrolling.rs:2946-2962 `fullscreen_window_above_top_layer`). niri does not draw the floating windows of a
 # workspace while its active window is a fullscreen scrolling window and the floating layer is not the active
-# one; focusing a float (or leaving fullscreen) brings them back, where they were. wiri hides them with its
+# one; focusing a float (or leaving fullscreen) brings them back, where they were. panereel hides them with its
 # ordinary hide path (`layout { hide-method }`) and restores them as soon as niri would draw them.
 # The parent owns the global live-test mutex and isolated APPDATA. Only lane-owned forms are focused, made
 # fullscreen or closed; the retained daemon owns its pipe. Every gate group has its own try/catch. Nothing
@@ -25,8 +25,8 @@
     }
     $dpfProcess = $null
     $dpfForms = New-Object System.Collections.ArrayList
-    $dpfSavedPipe = $env:WIRI_PIPE
-    $dpfPipe = '\\.\pipe\wiri_live_h96_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $dpfSavedPipe = $env:PANEREEL_PIPE
+    $dpfPipe = '\\.\pipe\panereel_live_h96_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $dpfSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
     function DPFGate([string]$name, [bool]$pass, $observed) {
         $summary[$name] = $pass
@@ -39,7 +39,7 @@
         }
     }
     function DPFCtl([string]$tag, [string[]]$words) {
-        if ($null -eq $dpfProcess -or $dpfProcess.HasExited -or $env:WIRI_PIPE -ne $dpfPipe) {
+        if ($null -eq $dpfProcess -or $dpfProcess.HasExited -or $env:PANEREEL_PIPE -ne $dpfPipe) {
             throw 'H96 retained daemon/pipe ownership is no longer valid'
         }
         $text = Ctl ('h96-' + $tag) $words
@@ -96,17 +96,17 @@
     }
     function DPFIsFloat($entry) { return ($entry.floating -eq $true) }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H96 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H96 refuses an existing panereel instance'
         }
-        $env:WIRI_PIPE = $dpfPipe
+        $env:PANEREEL_PIPE = $dpfPipe
         $dpfConfig = @'
 input { mod-key "ctrl-alt"; }
 animations { off; }
 layout { gaps 0; center-focused-column "never"; }
 window-rule { match title="^lane-h96-float$"; open-floating true; }
 '@
-        $dpfProcess = Start-WiriWithConfig $dpfConfig (Join-Path $dpfDir 'wiri.stderr.log') -NoDefaultBinds
+        $dpfProcess = Start-PaneReelWithConfig $dpfConfig (Join-Path $dpfDir 'panereel.stderr.log') -NoDefaultBinds
         $null = $dpfProcess.Handle
         if ($dpfProcess.HasExited) { throw 'H96 daemon exited during startup' }
         $dpfDetails['daemon_pid'] = $dpfProcess.Id
@@ -221,7 +221,7 @@ window-rule { match title="^lane-h96-float$"; open-floating true; }
         }
         try {
             if ($null -ne $dpfProcess -and -not $dpfProcess.HasExited) {
-                if ($env:WIRI_PIPE -eq $dpfPipe) { Stop-WiriGracefully $dpfProcess 'h96-owned' }
+                if ($env:PANEREEL_PIPE -eq $dpfPipe) { Stop-PaneReelGracefully $dpfProcess 'h96-owned' }
                 elseif (-not $dpfProcess.HasExited) { $dpfProcess.Kill(); $null = $dpfProcess.WaitForExit(5000) }
             }
         } catch {
@@ -230,7 +230,7 @@ window-rule { match title="^lane-h96-float$"; open-floating true; }
                 try { $dpfProcess.Kill(); $null = $dpfProcess.WaitForExit(5000) } catch { $dpfDetails['daemon_kill_error'] = [string]$_ }
             }
         } finally {
-            $env:WIRI_PIPE = $dpfSavedPipe
+            $env:PANEREEL_PIPE = $dpfSavedPipe
             if ($null -ne $dpfSavedConfig) { [IO.File]::WriteAllText($cfg, $dpfSavedConfig, (New-Object Text.UTF8Encoding($false))) }
             $dpfDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $dpfRoot 'evidence.json')
             $summary['lane_dpi_floats_details'] = $dpfDetails

@@ -1,7 +1,7 @@
 //! CBT (Computer-Based Training) Hook for intercepting window events before they happen.
 //!
 //! Unlike WinEventHook which fires AFTER events, CBT hook fires BEFORE window creation,
-//! destruction, activation, focus, and moves/resizes. This allows wiri to:
+//! destruction, activation, focus, and moves/resizes. This allows panereel to:
 //!
 //! - Set initial window size/position before the window is shown
 //! - Prevent unwanted windows from appearing
@@ -34,7 +34,7 @@ const HCBT_KEYSTROKE: i32 = 6;
 ///
 /// # Thread-scope note
 /// The hook is installed with `dwThreadId = GetCurrentThreadId()`, meaning it
-/// intercepts only wiri's own thread — NOT other processes. A system-wide CBT hook
+/// intercepts only panereel's own thread — NOT other processes. A system-wide CBT hook
 /// would require an in-process DLL loaded into every target process, which is not
 /// implemented here.
 #[derive(Debug)]
@@ -45,10 +45,10 @@ pub struct CbtHook {
 impl CbtHook {
     /// Create and install a thread-local CBT hook.
     ///
-    /// The hook is scoped to the calling thread only. It intercepts wiri's own
+    /// The hook is scoped to the calling thread only. It intercepts panereel's own
     /// window operations; other processes are not affected.
     pub fn new(backend: BackendHandle) -> Result<Self> {
-        // CBT hook is thread-local — intercepts wiri's own thread, not system-wide.
+        // CBT hook is thread-local — intercepts panereel's own thread, not system-wide.
         // A system-wide hook would require a DLL.
         let current_thread_id = unsafe { GetCurrentThreadId() };
         let hook =

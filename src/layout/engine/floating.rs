@@ -146,7 +146,7 @@ impl TilingEngine {
     }
 
     /// Where a floating window is now: on screen if that can be read, else where
-    /// wiri last put it.
+    /// panereel last put it.
     pub(super) fn float_rect_of(&self, window_id: WindowId) -> Option<Rect> {
         Self::live_window_rect(window_id)
             .or_else(|| self.float_homes.get(&window_id).map(|h| h.rect))
@@ -464,7 +464,7 @@ impl TilingEngine {
         let Some((output, _)) = self.float_location(window_id) else {
             return;
         };
-        // Native and rule bounds hold a float too, without a Wiri tile border.
+        // Native and rule bounds hold a float too, without a PaneReel tile border.
         let limits = self.effective_window_limits(window_id);
         let (w, h) = limits.clamp(rect.size.w, rect.size.h);
         let rect = Rect::new(rect.loc.x, rect.loc.y, w, h);

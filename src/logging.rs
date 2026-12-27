@@ -1,9 +1,9 @@
 //! Logging for a program that has no console.
 //!
-//! `wiri.exe` is a GUI-subsystem program (starting it must not open a console
-//! window, which wiri would then tile).  A GUI process has no console to print
-//! to, so its log goes to `%LOCALAPPDATA%\wiri\wiri.log`, rotated by size.  When
-//! wiri is started from a shell (`wiri -v`) it additionally attaches to the
+//! `panereel.exe` is a GUI-subsystem program (starting it must not open a console
+//! window, which panereel would then tile).  A GUI process has no console to print
+//! to, so its log goes to `%LOCALAPPDATA%\panereel\panereel.log`, rotated by size.  When
+//! panereel is started from a shell (`panereel -v`) it additionally attaches to the
 //! shell's console and mirrors the log there.
 
 use parking_lot::Mutex;
@@ -16,12 +16,13 @@ use tracing_subscriber::fmt::MakeWriter;
 /// Rotate the log when it grows past this size.
 pub const LOG_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// `%LOCALAPPDATA%\wiri\wiri.log`.
+/// `%LOCALAPPDATA%\panereel\panereel.log`.
 pub fn default_log_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("wiri").join("wiri.log"))
+    std::env::var_os("LOCALAPPDATA")
+        .map(|dir| PathBuf::from(dir).join("panereel").join("panereel.log"))
 }
 
-/// `wiri.log` -> `wiri.log.1`: where the previous log goes when it rotates.
+/// `panereel.log` -> `panereel.log.1`: where the previous log goes when it rotates.
 pub fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".1");
@@ -150,13 +151,13 @@ pub fn stderr_is_usable() -> bool {
     }
 }
 
-/// Attach to the console of the process that started wiri, if it has one, and
+/// Attach to the console of the process that started panereel, if it has one, and
 /// point any standard stream that is not already redirected at it.
 ///
-/// A GUI-subsystem program starts with no console, so `wiri -v`, `--help` and
+/// A GUI-subsystem program starts with no console, so `panereel -v`, `--help` and
 /// command-line errors would print into the void.  This makes them appear in
-/// the shell that launched wiri, without ever creating a console window of
-/// our own.  Streams that were redirected (`2> wiri.log`) are left alone.
+/// the shell that launched panereel, without ever creating a console window of
+/// our own.  Streams that were redirected (`2> panereel.log`) are left alone.
 /// Returns true when a console was attached.
 pub fn attach_parent_console() -> bool {
     use std::os::windows::io::IntoRawHandle;
@@ -194,7 +195,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("wiri-log-test-{}-{}", tag, std::process::id()));
+            std::env::temp_dir().join(format!("panereel-log-test-{}-{}", tag, std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -202,15 +203,15 @@ mod tests {
     #[test]
     fn test_backup_path_appends_dot_one() {
         assert_eq!(
-            backup_path(Path::new(r"C:\Users\x\AppData\Local\wiri\wiri.log")),
-            PathBuf::from(r"C:\Users\x\AppData\Local\wiri\wiri.log.1")
+            backup_path(Path::new(r"C:\Users\x\AppData\Local\panereel\panereel.log")),
+            PathBuf::from(r"C:\Users\x\AppData\Local\panereel\panereel.log.1")
         );
     }
 
     #[test]
     fn test_rotating_file_rotates_when_the_limit_is_reached() {
         let dir = temp_dir("rotate");
-        let path = dir.join("wiri.log");
+        let path = dir.join("panereel.log");
         let mut log = RotatingFile::open(path.clone(), 100).unwrap();
 
         log.write_all(&[b'a'; 60]).unwrap();
@@ -237,7 +238,7 @@ mod tests {
     fn test_rotating_file_rotates_an_oversized_file_at_startup() {
         let dir = temp_dir("startup");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("wiri.log");
+        let path = dir.join("panereel.log");
         std::fs::write(&path, vec![b'x'; 500]).unwrap();
 
         let mut log = RotatingFile::open(path.clone(), 100).unwrap();
@@ -252,7 +253,7 @@ mod tests {
     fn test_rotating_file_appends_to_a_small_existing_log() {
         let dir = temp_dir("append");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("wiri.log");
+        let path = dir.join("panereel.log");
         std::fs::write(&path, b"old\n").unwrap();
 
         let mut log = RotatingFile::open(path.clone(), 1000).unwrap();
@@ -266,11 +267,11 @@ mod tests {
     #[test]
     fn test_shared_log_writer_never_fails() {
         let dir = temp_dir("shared");
-        let log = SharedLog::new(RotatingFile::open(dir.join("wiri.log"), 1000).unwrap());
+        let log = SharedLog::new(RotatingFile::open(dir.join("panereel.log"), 1000).unwrap());
         let mut writer = log.make_writer();
         assert_eq!(writer.write(b"hello").unwrap(), 5);
         writer.flush().unwrap();
-        assert_eq!(std::fs::read(dir.join("wiri.log")).unwrap(), b"hello");
+        assert_eq!(std::fs::read(dir.join("panereel.log")).unwrap(), b"hello");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

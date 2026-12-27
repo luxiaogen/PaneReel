@@ -81,7 +81,7 @@ mod source_placement;
 mod strip_model;
 mod tabs;
 mod transitions;
-// wiri extension `unified-grid`: one shared horizontal camera per monitor, the
+// panereel extension `unified-grid`: one shared horizontal camera per monitor, the
 // x-matched vertical moves and the diagonal grid actions.
 mod unified_grid;
 
@@ -215,9 +215,9 @@ struct UnpluggedMonitor {
 /// What the window that has the keyboard focus looks like to the engine.
 ///
 /// Built from `GetForegroundWindow()`: the window itself and the root of its
-/// owner chain (a dialog or popup is owned by the application window wiri
-/// manages), plus whether it is something wiri never acts on (the desktop, the
-/// taskbar, wiri's own windows).
+/// owner chain (a dialog or popup is owned by the application window panereel
+/// manages), plus whether it is something panereel never acts on (the desktop, the
+/// taskbar, panereel's own windows).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForegroundWindow {
     pub hwnd: isize,
@@ -286,7 +286,7 @@ pub fn query_foreground() -> Option<ForegroundWindow> {
 /// The managed window an action acts on, and which layer it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionTarget {
-    /// The window wiri manages (an application's main window).
+    /// The window panereel manages (an application's main window).
     pub window: WindowId,
     /// It floats instead of sitting in a column.
     pub floating: bool,
@@ -416,11 +416,11 @@ pub struct LayoutConfig {
     pub preset_window_heights: Vec<crate::config::types::SizeSpec>,
     /// `empty-workspace-above-first`: keep an empty workspace above the first one.
     pub empty_workspace_above_first: bool,
-    /// wiri extension `unified-grid`: all workspace rows of a monitor share one
+    /// panereel extension `unified-grid`: all workspace rows of a monitor share one
     /// horizontal camera, so vertical moves land on the x-matched column. Off by
     /// default, which keeps niri's one-camera-per-row behaviour exactly.
     pub unified_grid: bool,
-    /// wiri extension `unified-grid-chord-ms`: the window in which two arrow presses
+    /// panereel extension `unified-grid-chord-ms`: the window in which two arrow presses
     /// merge into one diagonal action, in milliseconds, measured from the input events'
     /// own timestamps. `0` disables merging.
     pub unified_grid_chord_ms: u32,
@@ -754,7 +754,7 @@ pub struct TilingEngine {
     /// Source of `FloatHome::seq`.
     float_seq: u64,
     /// Windows the user minimized, with the place they come back to.  They stay in
-    /// `tiled_windows` (wiri still knows them) but are in no column.
+    /// `tiled_windows` (panereel still knows them) but are in no column.
     minimized: HashMap<WindowId, MinimizedWindow>,
     edge_states: HashMap<WindowId, EdgeState>,
     edge_minimums: HashMap<WindowId, (u32, u32)>,
@@ -765,7 +765,7 @@ pub struct TilingEngine {
     /// How the windows of inactive workspaces are hidden (from the config; the backend has
     /// its own copy of the setting).
     hide_method: crate::backend::cloak::HideMethod,
-    /// When wiri hid each window of an inactive workspace.
+    /// When panereel hid each window of an inactive workspace.
     hidden_since: HashMap<WindowId, std::time::Instant>,
     /// `restore_all` has put everything back: the process is on its way out, and no layout
     /// pass may hide, move or cloak a window again (the 750 ms reconciler and the IPC server
@@ -806,7 +806,7 @@ pub struct TilingEngine {
     /// Windows maximized to the edges of the work area (niri `maximize-window-to-edges`).
     maximized_edges: HashSet<WindowId>,
     /// The windows of `fullscreen_windows` that went fullscreen on their own (a video player,
-    /// F11): their frame is not touched, and wiri follows them out of fullscreen.
+    /// F11): their frame is not touched, and panereel follows them out of fullscreen.
     app_fullscreen: HashSet<WindowId>,
     /// Native fullscreen style state for tabs: hidden siblings defer changes until
     /// selected. False means inherited fullscreen has not stripped this HWND yet.
@@ -824,7 +824,7 @@ pub struct TilingEngine {
     restore_to_floating: HashMap<WindowId, Rect>,
     /// When each fullscreen window went fullscreen.
     fullscreen_since: HashMap<WindowId, std::time::Instant>,
-    /// When wiri last took each window out of a fullscreen it made (giving the window its frame
+    /// When panereel last took each window out of a fullscreen it made (giving the window its frame
     /// back), see `sizing::FULLSCREEN_SETTLE`.
     fullscreen_left_at: HashMap<WindowId, std::time::Instant>,
     full_config: Option<crate::config::Config>,
@@ -876,7 +876,7 @@ pub struct TilingEngine {
     /// indicator and insert hint): `None` in tests and until the daemon installs one.
     decor: Option<Arc<dyn crate::overlay::decor::DecorSink>>,
     /// Original window bounds at first registration. Used to restore windows
-    /// when wiri exits so the user gets their layout back.
+    /// when panereel exits so the user gets their layout back.
     original_bounds: HashMap<WindowId, Rect>,
     /// The narrowest each window can be made (a visible width in pixels, what the window
     /// answers to `WM_GETMINMAXINFO`).  The tiles carry a copy for the layout; this is
@@ -952,14 +952,14 @@ pub struct TilingEngine {
     last_noted_workspace: Option<(OutputId, i32)>,
     frame_in_progress: bool,
     /// True while `apply_layout_for_monitor` is committing a SetWindowPos batch.  A size
-    /// change reported meanwhile is wiri's own, not the window's: the self-resize
+    /// change reported meanwhile is panereel's own, not the window's: the self-resize
     /// reconciliation must not adopt it (niri only reads the size a *client* committed,
     /// `scrolling.rs:1287-1300`).
     applying_batch: bool,
     transitions: transitions::Transitions,
     gesture_output: Option<OutputId>,
     gesture_workspace_offset: Option<(OutputId, f64)>,
-    /// wiri `unified-grid` rule 5: the state the last chordable vertical arrow started
+    /// panereel `unified-grid` rule 5: the state the last chordable vertical arrow started
     /// from, so a merged chord continues from there. `None` with the mode off.
     grid_chord: Option<unified_grid::GridAnchor>,
     /// The next grid action continues from `grid_chord` (set by the chorded dispatch).
@@ -1373,13 +1373,13 @@ impl TilingEngine {
     ///
     /// Called when Windows reports that `window_id` became the foreground
     /// window (the user clicked it, alt-tabbed to it, an app activated itself,
-    /// or wiri's own activation request took effect).  The window already *is*
+    /// or panereel's own activation request took effect).  The window already *is*
     /// the foreground window, so no activation of our own is issued - issuing
-    /// one made wiri and apps with several top-level windows hand the focus
+    /// one made panereel and apps with several top-level windows hand the focus
     /// back and forth forever.
     ///
     /// Returns `(column index, workspace id)` when the window is tiled, `None`
-    /// for windows wiri does not manage.
+    /// for windows panereel does not manage.
     pub fn sync_os_foreground(
         &mut self,
         window_id: WindowId,
@@ -1426,7 +1426,7 @@ impl TilingEngine {
             // niri's focus layers: a float the user selected is the floating layer.
             self.focus_layer = Some(FocusLayer::Floating);
             // The user is looking at a floating window: it goes to the top of the float stack.
-            // Not a float of an inactive workspace that wiri itself hid: Windows reports it as
+            // Not a float of an inactive workspace that panereel itself hid: Windows reports it as
             // the foreground window when it picks a replacement for a window hidden a moment
             // ago (a workspace switch hides two floats; the second becomes the foreground), and
             // touching it would reorder the stack the user comes back to.
@@ -1435,7 +1435,7 @@ impl TilingEngine {
                     .get(&home.output)
                     .map_or(false, |m| m.active_workspace != home.workspace)
             });
-            let hidden_by_wiri = !self
+            let hidden_by_panereel = !self
                 .applied_state
                 .get(&window_id)
                 .map_or(true, |s| s.visible);
@@ -1443,7 +1443,7 @@ impl TilingEngine {
             // `hide-method "cloak"`) is the floating layer coming back, not a replacement
             // Windows picked for a window hidden a moment ago.
             let asked_for = self.float_reveal_requested(window_id);
-            if !(on_inactive_workspace || (hidden_by_wiri && !asked_for)) {
+            if !(on_inactive_workspace || (hidden_by_panereel && !asked_for)) {
                 self.touch_float(window_id);
                 self.remember_action_focus(window_id);
             }
@@ -1453,7 +1453,7 @@ impl TilingEngine {
         // A tiled window that the OS reports as the foreground one is the tiling layer.
         self.focus_layer = Some(FocusLayer::Tiling);
 
-        // A window on an inactive workspace that wiri itself hid is not the user asking
+        // A window on an inactive workspace that panereel itself hid is not the user asking
         // to go there: Windows reports it as the foreground window when it picks a
         // replacement for the window that was hidden a moment ago.  Following that report
         // would switch straight back and undo the workspace switch that hid it.
@@ -1461,7 +1461,7 @@ impl TilingEngine {
             .monitors
             .get(&output_id)
             .map_or(false, |m| m.active_workspace != workspace_id);
-        let hidden_by_wiri = !self
+        let hidden_by_panereel = !self
             .applied_state
             .get(&window_id)
             .map_or(true, |s| s.visible);
@@ -1483,10 +1483,10 @@ impl TilingEngine {
                     crate::layout::workspace::ColumnDisplay::Tabbed { .. }
                 ) && col.active_window() != Some(window_id)
             });
-        if inactive_tab && hidden_by_wiri && just_hidden {
+        if inactive_tab && hidden_by_panereel && just_hidden {
             return None;
         }
-        if on_inactive_workspace && hidden_by_wiri {
+        if on_inactive_workspace && hidden_by_panereel {
             debug!(
                 "foreground report for window {} of workspace {}: just hidden {}, method {:?}",
                 window_id.as_isize(),
@@ -1496,7 +1496,7 @@ impl TilingEngine {
             );
         }
         if on_inactive_workspace
-            && hidden_by_wiri
+            && hidden_by_panereel
             && (self.hide_method != crate::backend::cloak::HideMethod::Cloak || just_hidden)
         {
             return None;
@@ -1702,7 +1702,7 @@ impl TilingEngine {
             .unified_grid_for(focused_output)
             .then(|| self.camera_offset(focused_output));
         if unified_camera.is_some() {
-            // wiri `unified-grid`: every row shares one horizontal camera, so the row
+            // panereel `unified-grid`: every row shares one horizontal camera, so the row
             // change carries x across and lands on the column under its anchor.
             self.unified_switch_workspace(focused_output, workspace_id);
         } else if let Some(monitor) = self.monitors.get_mut(&focused_output) {
@@ -1725,7 +1725,7 @@ impl TilingEngine {
                 continue; // Keep taskbar access to minimized tiles.
             }
             let _ = backend.show_window(wid.as_isize(), false);
-            // Remember that wiri hid it, and when: see `sync_os_foreground`.
+            // Remember that panereel hid it, and when: see `sync_os_foreground`.
             self.note_hidden(wid);
         }
 
@@ -1811,7 +1811,7 @@ impl TilingEngine {
     // The window the user is looking at: the OS foreground window (or the
     // application window that owns it), floating windows included.  The engine's
     // own idea of the focus is only the fallback, for when the foreground is the
-    // desktop, the taskbar or wiri itself.
+    // desktop, the taskbar or panereel itself.
     // =========================================================================
 
     /// The managed window that `foreground` (a window, or a dialog/popup it is
@@ -1873,9 +1873,9 @@ impl TilingEngine {
     /// Resolve the window an action acts on from the OS foreground window and, when
     /// it is a tile, make it the engine's focus (the OS already has it activated, so
     /// no activation request is sent).  `strict` refuses to guess when the
-    /// foreground is an ordinary window wiri does not manage (the Start menu, an
+    /// foreground is an ordinary window panereel does not manage (the Start menu, an
     /// elevated program): closing a background tile then would be a surprise.
-    /// Otherwise, and when the foreground is the desktop, the taskbar or wiri
+    /// Otherwise, and when the foreground is the desktop, the taskbar or panereel
     /// itself, the engine's own focus decides.
     pub fn resolve_action_target_for(
         &mut self,
@@ -2238,7 +2238,7 @@ impl TilingEngine {
         };
 
         let hwnd_win = HWND(hwnd as *mut std::ffi::c_void);
-        // Mark the window as wiri's own before its style changes: the frame change echoes
+        // Mark the window as panereel's own before its style changes: the frame change echoes
         // on the hook thread at once, while the window can still be as big as its monitor,
         // and an unmarked echo reads as the application making itself fullscreen.
         backend.mark_self_applied(hwnd);
@@ -2290,7 +2290,7 @@ impl TilingEngine {
 
         let hwnd_win = HWND(hwnd as *mut std::ffi::c_void);
         let window_id = WindowId::new(hwnd);
-        // Mark the window as wiri's own before its style changes: the frame change echoes
+        // Mark the window as panereel's own before its style changes: the frame change echoes
         // on the hook thread at once, while the window can still be as big as its monitor,
         // and an unmarked echo reads as the application making itself fullscreen.
         backend.mark_self_applied(hwnd);
@@ -3351,7 +3351,7 @@ impl TilingEngine {
     /// outline so the user sees no border on them.  For those classes we also
     /// set DWMWA_CAPTION_COLOR (attr 35) so the top edge is recoloured to
     /// match — gives the user *something* visible to indicate the tile is
-    /// wiri-managed.  See `is_border_unfriendly_class`.
+    /// panereel-managed.  See `is_border_unfriendly_class`.
     fn set_dwm_border_color(&self, hwnd: isize, color_hex: &str) {
         use windows::Win32::Foundation::HWND;
         let hwnd_win = HWND(hwnd as *mut std::ffi::c_void);
@@ -3443,7 +3443,7 @@ impl TilingEngine {
     }
 
     /// Push the "no colour" sentinel COLORREF to DWMWA_BORDER_COLOR so the
-    /// system reverts to its default chrome (no wiri-painted outline).  Used
+    /// system reverts to its default chrome (no panereel-painted outline).  Used
     /// by the `smart_borders` path when the active workspace has exactly one
     /// column with exactly one tile.  We use `0xFFFFFFFF` per the niri-parity
     /// brief — Windows treats this as `DWMWA_COLOR_DEFAULT`, which falls
@@ -3692,7 +3692,7 @@ impl TilingEngine {
         direction: WorkspaceDirection,
         backend: &BackendHandle,
     ) {
-        // wiri `unified-grid` rule 5: this is the chordable vertical focus arrow, so
+        // panereel `unified-grid` rule 5: this is the chordable vertical focus arrow, so
         // remember where it started before the row changes.
         self.note_grid_vertical(matches!(direction, WorkspaceDirection::Previous), false);
         let target = self.monitors.focused().and_then(|monitor| {
@@ -3713,7 +3713,7 @@ impl TilingEngine {
     /// Focus the second-most-recently-used window on the focused monitor ("alt-tab back").
     /// Reads `focus_ring.previous()` from the focused monitor, locates that window
     /// across all workspaces, updates focus state, and re-applies layout.
-    /// The raw HWND of the window the focused output has focused, if Wiri manages it.
+    /// The raw HWND of the window the focused output has focused, if PaneReel manages it.
     pub fn focused_window_hwnd(&self) -> Option<isize> {
         let output = self.monitors.focused_id()?;
         let wid = self.monitors.get(&output)?.focus_window?;

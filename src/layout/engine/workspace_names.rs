@@ -214,7 +214,7 @@ impl TilingEngine {
     }
 
     /// niri's `reload_config` unnames the workspaces whose configured name is gone from the new
-    /// config (niri e19df12 src/niri.rs:1701-1710).  Runtime renames stay: wiri records exactly
+    /// config (niri e19df12 src/niri.rs:1701-1710).  Runtime renames stay: panereel records exactly
     /// the names it applied from a config in `configured_workspace_names`, and only those are
     /// removed here.
     pub(crate) fn unname_removed_workspaces(&mut self) {

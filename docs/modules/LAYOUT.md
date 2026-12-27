@@ -2,9 +2,9 @@
 
 ## Overview
 
-The layout module (`src/layout/`) implements wiri's scrollable tiling engine for Windows. It manages window positioning across multiple monitors using Win32 APIs, dynamically arranging windows in columns that extend infinitely to the right.
+The layout module (`src/layout/`) implements panereel's scrollable tiling engine for Windows. It manages window positioning across multiple monitors using Win32 APIs, dynamically arranging windows in columns that extend infinitely to the right.
 
-Unlike niri (Wayland compositor), wiri does not manage window creation. Instead, it discovers existing windows via `EnumWindows` and hooks them via CBT hooks, then tiles them according to the scrollable tiling layout.
+Unlike niri (Wayland compositor), panereel does not manage window creation. Instead, it discovers existing windows via `EnumWindows` and hooks them via CBT hooks, then tiles them according to the scrollable tiling layout.
 
 ## Module Structure
 
@@ -253,7 +253,7 @@ pub enum AddWindowTarget {
 
 ## Scrollable Tiling
 
-Wiri implements scrollable tiling where windows are arranged in vertical columns extending infinitely to the right. Key properties:
+PaneReel implements scrollable tiling where windows are arranged in vertical columns extending infinitely to the right. Key properties:
 
 1. **No Resizing on Open**: Opening new windows never resizes existing windows
 2. **Infinite Width**: Columns extend rightward; users scroll to see more

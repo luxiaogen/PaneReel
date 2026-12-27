@@ -168,7 +168,7 @@ fn save_image_inner(
                 // A failed disk write never loses the successful clipboard capture.
                 warn!("Screenshot copied but not saved: {error:#}");
                 balloon(
-                    "wiri: screenshot copied",
+                    "panereel: screenshot copied",
                     &format!("Could not save: {error}"),
                 );
                 emit(None);
@@ -184,7 +184,7 @@ fn save_image_inner(
     );
     emit(saved.clone());
     balloon(
-        "wiri: screenshot captured",
+        "panereel: screenshot captured",
         &saved
             .as_ref()
             .map(|p| format!("Copied to clipboard and saved to {p}"))
@@ -222,7 +222,7 @@ fn focused_output_rect() -> Result<RECT> {
 fn balloon(title: &str, text: &str) {
     unsafe {
         // Reuse the existing tray icon; never create a second icon or resident window.
-        let Ok(hwnd) = FindWindowW(w!("WiriTrayWnd"), None) else {
+        let Ok(hwnd) = FindWindowW(w!("PaneReelTrayWnd"), None) else {
             return;
         };
         let mut pid = 0;

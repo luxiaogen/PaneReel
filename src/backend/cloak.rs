@@ -1,6 +1,6 @@
 //! Hiding a window without hiding it from the system: shell cloaking.
 //!
-//! `SW_HIDE` (what wiri has always done to the windows of inactive workspaces) takes a
+//! `SW_HIDE` (what panereel has always done to the windows of inactive workspaces) takes a
 //! window out of the taskbar and out of Alt+Tab.  The shell can instead *cloak* a
 //! window: the window stays visible to the system and to its application (it keeps its
 //! taskbar button and its place in Alt+Tab), but DWM does not draw it.  This is the way
@@ -164,7 +164,7 @@ thread_local! {
 
 /// The shell's interfaces are COM: every thread that cloaks a window joins the
 /// multithreaded apartment first (a thread that is a single-threaded apartment already
-/// keeps what it has).  Never undone: the threads that call this live as long as wiri.
+/// keeps what it has).  Never undone: the threads that call this live as long as panereel.
 fn ensure_com() {
     COM_READY.with(|ready| {
         if !ready.get() {
@@ -318,7 +318,7 @@ pub fn uncloak(hwnd: isize) {
     }
 }
 
-/// Uncloak `hwnd` whether or not this run cloaked it: the wiri that did may have died.
+/// Uncloak `hwnd` whether or not this run cloaked it: the panereel that did may have died.
 /// Used on start (from `hidden.json`), on quit and from the panic hook.
 pub fn uncloak_forced(hwnd: isize) {
     CLOAKED.lock().remove(&hwnd);

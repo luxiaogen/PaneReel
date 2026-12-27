@@ -63,7 +63,7 @@
     function C70Open([string]$label, [int]$expectedWidth) {
         $reply = C70Request 'run_action' @{name='focus-workspace'; args=@('c2-local'); quoted=@($true)}
         if ($reply.success -ne $true) { throw 'H70 named workspace focus failed' }
-        $nState.form = [TestForms]::Open(('wiri-h70-' + $label), 70, 140, 210)
+        $nState.form = [TestForms]::Open(('panereel-h70-' + $label), 70, 140, 210)
         Start-Sleep -Milliseconds 1300
         $reply = C70Request 'tile_request' @{window_hwnd=[int64]$nState.form; target_workspace='c2-local'}
         if ($reply.success -ne $true) { throw 'H70 owned form tiling failed' }
@@ -87,11 +87,11 @@
         $nState.form = [IntPtr]::Zero
     }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H70 refused an existing wiri process' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H70 refused an existing panereel process' }
         $text = C70Config 440 $true
-        $nState.daemon = Start-WiriWithConfig $text (Join-Path $nDir 'daemon.stderr.log') -NoDefaultBinds
-        $nState.rpc = New-Object LaneHConnection $env:WIRI_PIPE,$nState.daemon.Id
-        $nState.events = New-Object LaneHConnection $env:WIRI_PIPE,$nState.daemon.Id
+        $nState.daemon = Start-PaneReelWithConfig $text (Join-Path $nDir 'daemon.stderr.log') -NoDefaultBinds
+        $nState.rpc = New-Object LaneHConnection $env:PANEREEL_PIPE,$nState.daemon.Id
+        $nState.events = New-Object LaneHConnection $env:PANEREEL_PIPE,$nState.daemon.Id
         $nState.events.Send("{`"type`":`"subscribe_events`",`"data`":{`"event_types`":[`"config_loaded`"]}}`n")
         $line = $nState.events.ReadLine(4000)
         if ($null -eq $line -or ($line | ConvertFrom-Json).success -ne $true) { throw 'H70 event subscription failed' }
@@ -116,7 +116,7 @@
         if ($null -ne $p) {
             if (-not $p.HasExited) {
                 try {
-                    $quit = New-Object LaneHConnection $env:WIRI_PIPE,$p.Id
+                    $quit = New-Object LaneHConnection $env:PANEREEL_PIPE,$p.Id
                     try { $quit.Send("{`"type`":`"quit`"}`n") } finally { $quit.Dispose() }
                 } catch { $cleanup.Add([string]$_) }
                 if (-not $p.WaitForExit(3000)) {

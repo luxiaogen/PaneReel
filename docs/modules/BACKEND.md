@@ -2,7 +2,7 @@
 
 ## Overview
 
-The backend module (`src/backend/`) provides the Windows-specific implementation for wiri, a tiling window manager. Unlike niri which supports multiple backends (TTY/DRM, Winit, Headless), wiri is Windows-only and exposes a unified `Backend` trait for window and monitor management.
+The backend module (`src/backend/`) provides the Windows-specific implementation for panereel, a tiling window manager. Unlike niri which supports multiple backends (TTY/DRM, Winit, Headless), panereel is Windows-only and exposes a unified `Backend` trait for window and monitor management.
 
 ## Module Structure
 
@@ -343,7 +343,7 @@ pub enum RenderResult {
 }
 ```
 
-For wiri (Windows), these map to:
+For panereel (Windows), these map to:
 - `Submitted`: `SetWindowPos` or similar succeeded
 - `NoDamage`: Window positions unchanged from last frame
 - `Skipped`: Backend is paused or shutting down
@@ -499,7 +499,7 @@ The `is_interesting_window` function filters out:
 - Tool windows (`WS_EX_TOOLWINDOW`)
 - Desktop windows
 - Start menu/Tray windows
-- Windows from wiri itself
+- Windows from panereel itself
 - Windows from excluded applications
 
 ```rust
@@ -823,7 +823,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### DPI Awareness
 
-- wiri should run as **Per-Monitor DPI Aware** (PMA)
+- panereel should run as **Per-Monitor DPI Aware** (PMA)
 - Use `GetDpiForMonitor` for per-monitor DPI values
 - Scale calculations must account for mixed DPI environments
 - Handle `WM_DPICHANGED` messages for DPI changes

@@ -48,7 +48,7 @@ Checked with `curl.exe` against current GitHub sources:
 - [Runner image maintainers' desktop/foreground investigation](https://github.com/actions/runner-images/issues/14049#issuecomment-5217338266)
   confirms **interactive desktops on both images**, including ARM64 `WinSta0`.
   ARM64 can nevertheless refuse `SetForegroundWindow`; this is not proof of a
-  headless session. Wiri's real foreground/hotkey assertions remain enabled and
+  headless session. PaneReel's real foreground/hotkey assertions remain enabled and
   may expose this limitation. Do not paper over their failures as software skips.
   [Reports of ARM privacy/OOBE and other foreground windows](https://github.com/actions/runner-images/issues/14069)
   also make clear that a clean desktop/input environment is not guaranteed.
@@ -59,10 +59,10 @@ session, matching Default input/thread desktops and screen capture before
 starting anything. If unavailable, it records `status: skipped` and the reason;
 **a skip is not a live-test pass**. It never unlocks/logs in via RDP or schedules
 an interactive task. Run mode refuses non-GitHub/self-hosted machines and any
-pre-existing wiri process. Config and runtime data are isolated inside the
+pre-existing panereel process. Config and runtime data are isolated inside the
 checkout's `.scratch/live-profile`.
 
-With **`WIRI_LIVE_CI=1` only**, a missing `wt.exe` skips just the explicit H2
+With **`PANEREEL_LIVE_CI=1` only**, a missing `wt.exe` skips just the explicit H2
 Windows Terminal spawn, records its gate as `null` and explains it in `ci_skips`.
 All other spawn tests and cmd.exe console phases B/F/H9 still run (classic
 console coverage is not Windows Terminal minimum-width coverage). Normal laptop
@@ -82,7 +82,7 @@ Evidence artifact contents:
 - `.live/harness/`: screenshots, logs, step outputs and the original harness
   summary/DONE marker when the test ran. No screenshots are invented for skips.
 
-Local fixtures and read-only capability check (neither starts wiri, opens test
+Local fixtures and read-only capability check (neither starts panereel, opens test
 windows or injects keys):
 
 ```powershell
@@ -99,15 +99,18 @@ Do not run the full desktop harness on a shared build host just to validate CI.
   A manual input cannot select a branch. Tags must include these CI helpers.
 - **build**: native x64 and ARM64 jobs verify the runner architecture and Rust host,
   use separate Cargo caches and identical warning-denying flags, check all targets,
-  run native release tests, and build both release EXEs. Packaging fixture tests
-  run without executing their synthetic PE files. `package-release.ps1` verifies
-  each real EXE's PE machine type, then puts
-  `wiri.exe`, `wiri-ctl.exe`, `default_config.kdl`, `README.md` and `LICENSE` (when
-  present) at the ZIP root. Fixed entry ordering/timestamps make repeated packaging
+  run native release tests, and build all three release EXEs. Packaging fixture tests
+  run without executing their synthetic PE files. The tag must match the package version
+  (for example, `v0.5.0`). Each job also extracts its ZIP to a directory with spaces
+  and runs `panereel.exe --config panereel.kdl validate` without managing the desktop. `package-release.ps1` verifies
+  each real EXE's PE machine type. The ZIP root contains panereel.exe,
+  panereel-ctl.exe, panereel-settings.exe, both launchers (Try and Exit),
+  panereel.kdl, night.kdl, sky.kdl, README.md, README.txt and LICENSE.
+  All files are required. Fixed entry ordering/timestamps make repeated packaging
   of the same bytes reproducible under the same runtime; Rust builds are not promised
   to be reproducible.
 - **publish**: downloads both packages, recomputes SHA-256 from the downloaded
-  bytes, and attaches `wiri-<tag>-<target>.zip`, each `.zip.sha256` sidecar and a
+  bytes, and attaches `PaneReel-<tag>-<target>.zip`, each `.zip.sha256` sidecar and a
   combined `SHA256SUMS` to a **draft** release. Only this job has `contents: write`;
   it checks the tag has not moved and refuses to change a published release.
   Reruns replace only these named draft assets; uploads for one tag are serialized.
@@ -116,11 +119,11 @@ The release workflow never publishes automatically.
 
 Cutting a release:
 
-1. A pull request sets `version` in `Cargo.toml` (and the `wiri` entry in
+1. A pull request sets `version` in `Cargo.toml` (and the `panereel` entry in
    `Cargo.lock`), turns `## [Unreleased]` in `CHANGELOG.md` into
    `## [X.Y.Z] — YYYY-MM-DD` above a new empty `[Unreleased]`, and updates the
    compare links at the end of the changelog.
-2. After it is merged, tag the merge commit: `git tag -a vX.Y.Z -m "Wiri X.Y.Z"`
+2. After it is merged, tag the merge commit: `git tag -a vX.Y.Z -m "PaneReel X.Y.Z"`
    and `git push origin vX.Y.Z`. The tag push starts this workflow.
 3. Check the draft's ZIPs (both architectures) and `SHA256SUMS`, then publish it:
    `gh release edit vX.Y.Z --draft=false`.

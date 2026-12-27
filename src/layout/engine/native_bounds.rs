@@ -1,4 +1,4 @@
-//! Native application bounds in visible physical pixels, before Wiri borders.
+//! Native application bounds in visible physical pixels, before PaneReel borders.
 //!
 //! Zero denotes an unconstrained axis. Freshness/backoff are Windows policies,
 //! independent of pinned niri's constraint merging and fixed-height heuristic.

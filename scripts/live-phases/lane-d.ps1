@@ -55,7 +55,7 @@ function DPng([string]$path) {
 }
 # One `screenshot-window` capture of the fixture.  The bind captures the *foreground* window,
 # so the fixture has to be foreground first; a session whose foreground is held by another
-# (invisible) window makes the OS refuse wiri's activation, and the same action is then
+# (invisible) window makes the OS refuse panereel's activation, and the same action is then
 # requested for the fixture's own id (`screenshot-window --id`, niri's form) so the gate still
 # describes the fixture instead of whatever happened to be foreground.  Returns which path ran.
 function DCaptureWindow([string]$tag) {
@@ -102,11 +102,11 @@ try {
     New-Item -ItemType Directory -Force $dDir | Out-Null
     $dTemplate = (Join-Path $dDir 'screen_%Y-%m-%d_%H-%M-%S.png').Replace('\','/')
     $dText = DConfig ('"'+$dTemplate+'"') 'scale 1.25'
-    $dLog = Join-Path $D 'wiri.lane-d.log'
-    $dProc = Start-WiriWithConfig $dText $dLog
+    $dLog = Join-Path $D 'panereel.lane-d.log'
+    $dProc = Start-PaneReelWithConfig $dText $dLog
     $dForm = [TestForms]::Open('lane-d-capture', 43, 177, 89)
     Start-Sleep -Milliseconds 1600
-    # Ask wiri for the focus and wait for it: `screenshot-window` captures the *foreground*
+    # Ask panereel for the focus and wait for it: `screenshot-window` captures the *foreground*
     # window, and SwitchToThisWindow alone silently left another window foreground (measured
     # 2026-10-31: a zero-sized handle whose capture was the whole screen), which made the
     # window-capture gates describe a window that is not the fixture.
@@ -128,7 +128,7 @@ try {
     DGate 'h26_screen_is_a_decodable_png_of_focused_output' ($dScreenPng[2] -eq 1 -and $dScreenPng[0] -eq $dBefore[0] -and $dScreenPng[1] -eq $dBefore[1])
     DGate 'h26_template_is_expanded' ($dScreenFiles.Count -eq 1 -and $dScreenFiles[0].Name -match '^screen_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.png$')
     DGate 'h26_screen_is_on_clipboard' ($clipScreen[0] -eq $dBefore[0] -and $clipScreen[1] -eq $dBefore[1] -and $clipScreen[2] -eq 1 -and [LaneD]::GetClipboardSequenceNumber() -ne $seq0)
-    # Reload the template; the next capture must use it without restarting wiri.
+    # Reload the template; the next capture must use it without restarting panereel.
     $dText = $dText.Replace('screen_%Y','window_%Y')
     [IO.File]::WriteAllText($cfg,$dText,(New-Object Text.UTF8Encoding($false)))
     Ctl 'h27-template-reload' @('reload-config') | Out-Null
@@ -209,5 +209,5 @@ try {
 } finally {
     if ($dEventsProc -and -not $dEventsProc.HasExited) { Stop-Process -Id $dEventsProc.Id -Force }
     if ($dForm -ne [IntPtr]::Zero -and [LT]::IsWindow($dForm)) { [TestForms]::CloseForm($dForm) }
-    if ($dProc -and -not $dProc.HasExited) { Stop-WiriGracefully $dProc 'lane-d' }
+    if ($dProc -and -not $dProc.HasExited) { Stop-PaneReelGracefully $dProc 'lane-d' }
 }

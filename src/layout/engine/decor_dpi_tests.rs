@@ -13,7 +13,7 @@
 //!   pixels, the blur sigma (softness / 2) is not rounded.
 //!
 //! The fake monitors never touch Win32: the engine is fed `register_monitor_with_scale` at
-//! 100%, 125%, 150%, 175% and 200%. The 100% case keeps wiri's historic pixels.
+//! 100%, 125%, 150%, 175% and 200%. The 100% case keeps panereel's historic pixels.
 
 use super::decor::{frame_specs, FrameInputs};
 use super::rules::RuleState;

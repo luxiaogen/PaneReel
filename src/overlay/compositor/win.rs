@@ -16,7 +16,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId, G
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const WORK: u32 = WM_APP + 0x24b;
-const CLASS: PCWSTR = w!("WiriAnimationLayer");
+const CLASS: PCWSTR = w!("PaneReelAnimationLayer");
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static COMMANDS: Mutex<Vec<Command>> = Mutex::new(Vec::new());
 // Only active sources live here. Backend show/hide owns final visibility; a show
@@ -318,7 +318,7 @@ impl Host {
         let hwnd = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             CLASS,
-            w!("wiri animation"),
+            w!("PaneReel animation"),
             WS_POPUP,
             bounds.loc.x,
             bounds.loc.y,
@@ -527,18 +527,22 @@ impl Host {
         {
             return false;
         }
-        prop(self.hwnd, w!("WiriAnimationKind"), last_effect);
-        prop(self.hwnd, w!("WiriAnimationSource"), first_source);
-        prop(self.hwnd, w!("WiriAnimationFrames"), frames);
-        prop(self.hwnd, w!("WiriAnimationThumbnailCount"), registrations);
+        prop(self.hwnd, w!("PaneReelAnimationKind"), last_effect);
+        prop(self.hwnd, w!("PaneReelAnimationSource"), first_source);
+        prop(self.hwnd, w!("PaneReelAnimationFrames"), frames);
         prop(
             self.hwnd,
-            w!("WiriAnimationIncomingY"),
+            w!("PaneReelAnimationThumbnailCount"),
+            registrations,
+        );
+        prop(
+            self.hwnd,
+            w!("PaneReelAnimationIncomingY"),
             incoming_y as isize as usize,
         );
         prop(
             self.hwnd,
-            w!("WiriAnimationOutgoingY"),
+            w!("PaneReelAnimationOutgoingY"),
             outgoing_y as isize as usize,
         );
         SetWindowPos(

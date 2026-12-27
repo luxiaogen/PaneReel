@@ -323,7 +323,7 @@ pub fn configure(enabled: bool, engine: Arc<RwLock<TilingEngine>>, backend: Back
         return;
     }
     unsafe {
-        let class = w!("WiriTouchpadRawInput");
+        let class = w!("PaneReelTouchpadRawInput");
         let wc = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             lpszClassName: class,

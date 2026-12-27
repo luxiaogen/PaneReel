@@ -2,7 +2,7 @@
 
 ## Overview
 
-The IPC module (src/ipc/) provides named pipe-based inter-process communication for external control of wiri, a Windows tiling window manager.
+The IPC module (src/ipc/) provides named pipe-based inter-process communication for external control of panereel, a Windows tiling window manager.
 
 ## Module Structure
 
@@ -20,12 +20,12 @@ ipc/
 ### Pipe Path
 
 `
-\\.\pipe\wiri_control_<user>_<session>
+\\.\pipe\panereel_control_<user>_<session>
 `
 
 The name carries the user and the session the daemon runs in, because a pipe
 name is machine-global on Windows: with one name for everybody, a second user
-logged in on the same machine would collide with the first one.  `WIRI_PIPE`
+logged in on the same machine would collide with the first one.  `PANEREEL_PIPE`
 overrides the name (the tests use it).
 
 ### Protocol
@@ -1008,23 +1008,23 @@ pub async fn connect_to_pipe(name: &str) -> Result<HANDLE> {
 
 ## CLI Integration
 
-The wiri CLI uses IPC for external control:
+The panereel CLI uses IPC for external control:
 
 `ash
 # Get current state
-wiri-ctl get-state
+panereel-ctl get-state
 
 # Move window
-wiri-ctl move-window --hwnd 123456 --x 100 --y 200
+panereel-ctl move-window --hwnd 123456 --x 100 --y 200
 
 # Resize window
-wiri-ctl resize-window --hwnd 123456 --width 800 --height 600
+panereel-ctl resize-window --hwnd 123456 --width 800 --height 600
 
 # List windows
-wiri-ctl list-windows
+panereel-ctl list-windows
 
 # Subscribe to events
-wiri-ctl events --subscribe WorkspacesChanged,WindowClosed
+panereel-ctl events --subscribe WorkspacesChanged,WindowClosed
 `
 
 ## Key Bindings
@@ -1033,8 +1033,8 @@ IPC can be triggered from key bindings in config:
 
 `kdl
 binds {
-    Mod+Ctrl+R { spawn ""wiri-ctl reload-config""; }
-    Mod+Shift+W { spawn ""wiri-ctl list-windows""; }
+    Mod+Ctrl+R { spawn ""panereel-ctl reload-config""; }
+    Mod+Shift+W { spawn ""panereel-ctl list-windows""; }
 }
 `
 

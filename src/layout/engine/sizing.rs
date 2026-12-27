@@ -4,7 +4,7 @@
 //! niri's model: a fullscreen or maximized window stays a participant of the strip.  It keeps
 //! its column (and its place in it), the other columns stay where they are, and focusing one of
 //! them scrolls the strip, so that the fullscreen window moves away with its slot instead of
-//! staying on top of everything.  wiri does the same on Windows:
+//! staying on top of everything.  panereel does the same on Windows:
 //!
 //! * The window's column is made as wide as the view while it is fullscreen or maximized (the
 //!   state `maximize-column` toggles), so the neighbours are out of the way and come into view
@@ -17,7 +17,7 @@
 //!
 //! An application that goes fullscreen on its own (a video player, F11 in a browser) or whose
 //! maximize button is pressed is followed, not fought: the window is adopted into the same
-//! states, and when the application leaves them wiri tiles the window again.
+//! states, and when the application leaves them panereel tiles the window again.
 
 use super::*;
 use crate::layout::workspace::ColumnDisplay;
@@ -52,8 +52,8 @@ impl Drop for SizingTransition {
 
 /// How long a window is given to settle after its fullscreen state changed.  Until it has, a
 /// report that it no longer covers its monitor (it has just gone fullscreen) or that it covers
-/// it (wiri has just taken it out) is the window catching up, not the application asking for
-/// something: it makes a fuss while its frame is taken away or given back, and wiri's move
+/// it (panereel has just taken it out) is the window catching up, not the application asking for
+/// something: it makes a fuss while its frame is taken away or given back, and panereel's move
 /// reaches it a moment later.
 const FULLSCREEN_SETTLE: Duration = Duration::from_millis(1500);
 
@@ -105,16 +105,16 @@ pub(super) struct SizingState {
     /// The window was asked to give up its native maximized state; the value is whether it is
     /// to be maximized to the edges once it has.
     pub unzoom_pending: Option<bool>,
-    /// The rectangle wiri last put the window in is as big as its monitor (a maximized column
-    /// without gaps on a monitor without a taskbar), so a covering window is wiri's own doing.
+    /// The rectangle panereel last put the window in is as big as its monitor (a maximized column
+    /// without gaps on a monitor without a taskbar), so a covering window is panereel's own doing.
     pub own_rect_covers: bool,
-    /// The rectangle wiri last put the window in is as big as its monitor but beside it (a
+    /// The rectangle panereel last put the window in is as big as its monitor but beside it (a
     /// fullscreen window scrolled with its slot), so a window that does not cover its monitor is
-    /// wiri's own doing, not the application leaving fullscreen.
+    /// panereel's own doing, not the application leaving fullscreen.
     pub own_rect_beside_monitor: bool,
     /// The window has been fullscreen for a while.
     pub fullscreen_settled: bool,
-    /// wiri took the window out of fullscreen a moment ago, and it may not have reached its
+    /// panereel took the window out of fullscreen a moment ago, and it may not have reached its
     /// tile yet.
     pub leaving_fullscreen: bool,
 }
@@ -134,7 +134,7 @@ pub(super) enum SizeReaction {
     EnterFullscreen,
     /// The window stopped covering its monitor on its own: it left fullscreen.
     LeaveFullscreen,
-    /// The window still covers its monitor just after wiri took it out of fullscreen: put it
+    /// The window still covers its monitor just after panereel took it out of fullscreen: put it
     /// on its tile again (once more, if it is there already).
     KeepTile,
 }
@@ -470,7 +470,7 @@ impl TilingEngine {
         };
         let window_id = WindowId::new(hwnd);
         let native = HWND(hwnd as *mut std::ffi::c_void);
-        // Mark the window as wiri's own before its style changes: the frame change echoes
+        // Mark the window as panereel's own before its style changes: the frame change echoes
         // on the hook thread at once, while the window can still be as big as its monitor,
         // and an unmarked echo reads as the application making itself fullscreen.
         backend.mark_self_applied(hwnd);
@@ -517,7 +517,7 @@ impl TilingEngine {
         };
         let window_id = WindowId::new(hwnd);
         let native = HWND(hwnd as *mut std::ffi::c_void);
-        // Mark the window as wiri's own before its style changes: the frame change echoes
+        // Mark the window as panereel's own before its style changes: the frame change echoes
         // on the hook thread at once, while the window can still be as big as its monitor,
         // and an unmarked echo reads as the application making itself fullscreen.
         backend.mark_self_applied(hwnd);
@@ -821,7 +821,7 @@ impl TilingEngine {
     }
 
     /// Make a window fullscreen (`on`) or take it out of fullscreen.  `by_app` says that the
-    /// window did it on its own (a video player, F11): its frame is not touched then, and wiri
+    /// window did it on its own (a video player, F11): its frame is not touched then, and panereel
     /// follows it out of fullscreen when the application leaves.
     ///
     /// A tile keeps its column (and its place in it) and is drawn over the monitor by the layout
@@ -893,7 +893,7 @@ impl TilingEngine {
             self.fullscreen_since.remove(&window_id);
             let by_app_before = self.app_fullscreen.remove(&window_id);
             if !by_app_before {
-                // wiri gives the window its frame back below: it has to catch up with that.
+                // panereel gives the window its frame back below: it has to catch up with that.
                 self.fullscreen_left_at.insert(window_id, Instant::now());
             }
             self.window_sizing.insert(
@@ -1190,7 +1190,7 @@ impl TilingEngine {
                 self.set_fullscreen(window_id, false, false, backend);
             }
             SizeReaction::KeepTile => {
-                // Its frame coming back made the window redo its size, or wiri's move has not
+                // Its frame coming back made the window redo its size, or panereel's move has not
                 // reached it yet; or its application grew it again.  Either way the window
                 // was asked to leave fullscreen: send it to its tile once more.
                 debug!(
@@ -1203,7 +1203,7 @@ impl TilingEngine {
         }
     }
 
-    /// A window that opens maximized or as big as its monitor (it was like that when wiri
+    /// A window that opens maximized or as big as its monitor (it was like that when panereel
     /// started, or its application restored that state) is adopted like one that did it later.
     pub(super) fn adopt_app_sizing_at_open(
         &mut self,
@@ -1400,10 +1400,10 @@ mod tests {
     }
 
     #[test]
-    fn a_fullscreen_window_wiri_scrolled_beside_its_monitor_has_not_left_fullscreen() {
+    fn a_fullscreen_window_panereel_scrolled_beside_its_monitor_has_not_left_fullscreen() {
         // Focusing a neighbour moves the fullscreen window with its slot, monitor-sized but
         // beside the monitor.  On a slow machine the echo of that move can come in as a size
-        // class report: it is wiri's own move, not the application leaving fullscreen.
+        // class report: it is panereel's own move, not the application leaving fullscreen.
         let scrolled = SizingState {
             fullscreen: true,
             fullscreen_settled: true,
@@ -1414,7 +1414,8 @@ mod tests {
     }
 
     #[test]
-    fn a_window_that_covers_its_monitor_just_after_wiri_took_it_out_of_fullscreen_keeps_its_tile() {
+    fn a_window_that_covers_its_monitor_just_after_panereel_took_it_out_of_fullscreen_keeps_its_tile(
+    ) {
         let leaving = SizingState {
             leaving_fullscreen: true,
             ..SizingState::default()
@@ -1438,7 +1439,7 @@ mod tests {
     }
 
     #[test]
-    fn what_wiri_placed_over_the_monitor_itself_is_not_an_application_going_fullscreen() {
+    fn what_panereel_placed_over_the_monitor_itself_is_not_an_application_going_fullscreen() {
         let own = SizingState {
             own_rect_covers: true,
             ..SizingState::default()
@@ -1486,10 +1487,10 @@ mod tests {
     }
 
     #[test]
-    fn style_changes_are_marked_as_wiris_own_before_the_hook_can_echo_them() {
+    fn style_changes_are_marked_as_panereels_own_before_the_hook_can_echo_them() {
         // Leaving fullscreen puts the frame back (SWP_FRAMECHANGED) while the window is still
         // as big as its monitor. The hook thread sees that echo at once; unmarked, it read as
-        // the application making itself fullscreen, and wiri put the window straight back, so
+        // the application making itself fullscreen, and panereel put the window straight back, so
         // fullscreen took two toggles to leave.
         let backend = be();
         let mut engine = engine();
@@ -2132,10 +2133,11 @@ mod tests {
     }
 
     #[test]
-    fn a_window_wiri_just_took_out_of_fullscreen_that_still_covers_its_monitor_keeps_its_tile() {
+    fn a_window_panereel_just_took_out_of_fullscreen_that_still_covers_its_monitor_keeps_its_tile()
+    {
         // The owner's laptop, 2026-12-01: 56 of 143 fullscreen toggles to leave were followed,
         // 11 to 203 ms later, by "is fullscreen (its own doing)", and the key had to be pressed
-        // again.  The window was catching up with wiri (its frame coming back, the move to its
+        // again.  The window was catching up with panereel (its frame coming back, the move to its
         // tile on its way), not going fullscreen.
         let mut engine = with_three_windows();
         let two = WindowId::new(2);
@@ -2165,7 +2167,7 @@ mod tests {
     }
 
     #[test]
-    fn a_window_wiri_put_over_the_monitor_is_not_taken_for_an_application_going_fullscreen() {
+    fn a_window_panereel_put_over_the_monitor_is_not_taken_for_an_application_going_fullscreen() {
         let mut engine = with_three_windows();
         let two = WindowId::new(2);
         let mut applied = AppliedState::unset();

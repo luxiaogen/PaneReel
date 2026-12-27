@@ -81,8 +81,8 @@ animations {
     # `slowdown: Option<FloatOrInt<0, { i32::MAX }>>` (:57), `EasingParams { duration_ms: u32 }`
     # with no upper bound (:119-122) and `SpringParams { damping_ratio: f64, stiffness: u32,
     # epsilon: f64 }` (:134-138) validated as damping-ratio 0.1..=10.0, stiffness >= 1 and
-    # epsilon 0.00001..=0.1 (:888-900).  wiri's decoder now uses the same ranges, so the values
-    # at the limits must load clean (the previous fixture used wiri's old, narrower limits -
+    # epsilon 0.00001..=0.1 (:888-900).  panereel's decoder now uses the same ranges, so the values
+    # at the limits must load clean (the previous fixture used panereel's old, narrower limits -
     # slowdown 1000, duration-ms 60000, stiffness 1e9, epsilon 1 - and was wrong).
     H17Case 'numeric_limits_accepted' @'
 animations {
@@ -95,12 +95,12 @@ animations {
     H17Case 'zero_slowdown_accepted' 'animations { slowdown 0; }'
 
     H17Case 'negative_slowdown_rejected' 'animations { slowdown -1; }' 1 @('slowdown.*must be between')
-    # One past `i32::MAX` (niri-config/src/animations.rs:57), not wiri's old 1000.
+    # One past `i32::MAX` (niri-config/src/animations.rs:57), not panereel's old 1000.
     H17Case 'excessive_slowdown_rejected' 'animations { slowdown 2147483648; }' 1 @('slowdown.*must be between')
     H17Case 'nonfinite_slowdown_rejected' 'animations { slowdown "NaN"; }' 1 @('slowdown.*must be between')
     H17Case 'negative_duration_rejected' 'animations { window-movement { duration-ms -1; } }' 1 @('duration-ms.*must be between')
     # `duration_ms` is a `u32` with no upper bound (niri-config/src/animations.rs:119-122), so
-    # only a value that does not fit the integer type is refused - not wiri's old 60000.
+    # only a value that does not fit the integer type is refused - not panereel's old 60000.
     H17Case 'excessive_duration_rejected' 'animations { duration-ms 4294967296; }' 1 @('duration-ms.*must be between')
     H17Case 'negative_damping_rejected' 'animations { spring damping-ratio=-0.1; }' 1 @('spring.*must be between')
     H17Case 'excessive_damping_rejected' 'animations { spring damping-ratio=100.1; }' 1 @('spring.*must be between')
@@ -130,7 +130,7 @@ animations {
     # `recent-windows-close` -> AnimationsConfig::recent_windows_close), so it must now
     # validate clean, with an explicit duration/curve proving the block is decoded.
     H17Case 'recent_windows_close_accepted' 'animations { recent-windows-close { duration-ms 250; curve "ease-out-expo"; }; }'
-    # Only the three compositor-only effects wiri still has no compositor for warn.
+    # Only the three compositor-only effects panereel still has no compositor for warn.
     # The two implemented blocks (overview-open-close, recent-windows-close) have their
     # own clean fixtures above, which fail on any warning.
     H17Case 'compositor_options_warn_not_implemented' @'
@@ -157,7 +157,7 @@ try {
     $h17ArtifactDir = [System.IO.Path]::GetFullPath((Join-Path $D ('h17-animations-' + [guid]::NewGuid().ToString('N'))))
     [void][System.IO.Directory]::CreateDirectory($h17ArtifactDir)
     [System.IO.File]::WriteAllText((Join-Path $h17ArtifactDir 'scope.txt'), @'
-H17 validates isolated animation config fixtures with wiri-ctl validate-config, before IPC.
+H17 validates isolated animation config fixtures with panereel-ctl validate-config, before IPC.
 Each gate means ONLY that the expected exit code and diagnostics were observed.
 The manifest records the fixture, expected/observed exit codes, patterns and any exception.
 Clean fixtures must print "ok (no issues)". Rejections must name this fixture:line:column.

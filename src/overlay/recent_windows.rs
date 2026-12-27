@@ -536,7 +536,7 @@ impl RecentDebouncer {
         state.running = true;
         let inner = self.inner.clone();
         if std::thread::Builder::new()
-            .name("wiri-recent-debounce".into())
+            .name("panereel-recent-debounce".into())
             .spawn(move || {
                 let job = {
                     let mut state = inner.state.lock();

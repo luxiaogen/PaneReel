@@ -6,11 +6,11 @@
 # No display changes, external applications, synthetic urgency events, or dependencies.
 & {
     # Child scope keeps the parent's config/profile/output variables untouched. The parent's
-    # Ctl, Shot and Start-Wiri helpers resolve these lane-local paths when called below.
+    # Ctl, Shot and Start-PaneReel helpers resolve these lane-local paths when called below.
     $D = Join-Path $D 'lane-w'
     $null = New-Item -ItemType Directory -Force -Path $D
-    $wSavedPipe = $env:WIRI_PIPE
-    $wSavedConfig = $env:WIRI_CONFIG
+    $wSavedPipe = $env:PANEREEL_PIPE
+    $wSavedConfig = $env:PANEREEL_CONFIG
     $wOwned = New-Object 'System.Collections.Generic.List[System.Diagnostics.Process]'
     $wForms = New-Object 'System.Collections.Generic.List[System.IntPtr]'
     $wState = @{ daemon = $null; cursorRestored = $true; inputRestored = $true }
@@ -26,13 +26,13 @@
             'The ring belongs to the active window only; inactive/urgent background windows use their border.',
             'clip-to-geometry is a binary four-corner HWND region; PtInRegion uses DWM-visible offsets within GetWindowRect.',
             'DWM preference is square (1) on both the opt-in clipped target and the global square control; it is not proof of clipping.',
-            'Wheel probes own their Form/WndProc counters and use SendInput tag 0x4c414e57, NOT Wiri replay tag 0x57495257.',
+            'Wheel probes own their Form/WndProc counters and use SendInput tag 0x4c414e57, NOT PaneReel replay tag 0x57495257.',
             'Windows activation requests here mean actual own-application FlashWindowEx -> shell flash/ALERT, never synthetic NotifyWinEvent.',
             'Windows cannot veto an already-granted foreground or supply a Wayland activation serial; explicit focus is not an application request.',
             'Activation policy is latched at admission; the unmatched default is set-urgent.',
             'No output setters; floating offsets and all drag points use the parent work area ($swa).',
             'H54 refuses pre-held input; only its accepted SendInput downs are released in finally. Cursor restoration requires unchanged harness position and owned foreground.',
-            'layer.rs uses class WiriDecor, title WiriDecor Hint 0 (not a wiri.Decor.Hint class); hidden hint HWNDs also count as leaks.',
+            'layer.rs uses class PaneReelDecor, title PaneReelDecor Hint 0 (not a panereel.Decor.Hint class); hidden hint HWNDs also count as leaks.',
             'H54 waits only observe events already injected: no product timer, IPC insertion action, or SetCursorPos-only motion oracle.',
             'srgb-linear midpoint is gamma-2.2 encoded (~186), compared with saved srgb pixels (~128); angle=180 is separately sampled top-to-bottom.'
         )
@@ -75,10 +75,10 @@
     function WAssertDaemon {
         $p = $wState.daemon
         if ($null -eq $p -or -not $wOwned.Contains($p) -or $p.HasExited) { throw 'Lane W has no retained live daemon' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $p.Id }).Count -ne 0) {
-            throw 'Lane W refuses to drive the desktop while a foreign wiri daemon is present'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $p.Id }).Count -ne 0) {
+            throw 'Lane W refuses to drive the desktop while a foreign panereel daemon is present'
         }
-        [LaneWNative]::VerifyPipe($env:WIRI_PIPE, $p.Id)
+        [LaneWNative]::VerifyPipe($env:PANEREEL_PIPE, $p.Id)
     }
     function WCtl([string]$tag, [string[]]$arguments) {
         WAssertDaemon
@@ -251,15 +251,15 @@
         if (@($wForms | Where-Object { [LT]::IsWindow($_) }).Count -ne 0) {
             throw 'Lane W refuses a new scenario while previous owned forms remain unclosed'
         }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'Lane W refuses an existing daemon; it never stops a foreign process'
         }
         # Fresh, lane-owned child environment/config/state for EACH scenario; no parent config rewrite.
         $testRoaming = Join-Path $D ($phase+'\profile\roaming')
         $testLocal = Join-Path $D ($phase+'\profile\local')
-        $cfg = Join-Path $testRoaming 'wiri\config.kdl'
+        $cfg = Join-Path $testRoaming 'panereel\config.kdl'
         $null = New-Item -ItemType Directory -Force -Path (Split-Path $cfg), $testLocal
-        $env:WIRI_CONFIG = $cfg
+        $env:PANEREEL_CONFIG = $cfg
         $device = [Windows.Forms.Screen]::PrimaryScreen.DeviceName
         $text = @"
 input { mod-key "alt"; }
@@ -292,7 +292,7 @@ window-rule {
 $rules
 "@
         [IO.File]::WriteAllText($cfg, $text, (New-Object Text.UTF8Encoding($false)))
-        $p = Start-Wiri (Join-Path $D ($phase+'.stderr.log')) (Join-Path $D ($phase+'.stdout.log'))
+        $p = Start-PaneReel (Join-Path $D ($phase+'.stderr.log')) (Join-Path $D ($phase+'.stdout.log'))
         $wOwned.Add($p); $wState.daemon = $p
         $null = $p.Handle # Retain this exact process before any further operation.
         $wDetails.daemons += [ordered]@{ phase = $phase; pid = $p.Id; config = $cfg; roaming = $testRoaming; local = $testLocal }
@@ -319,7 +319,7 @@ $rules
         if ($null -eq $p -or -not $wOwned.Contains($p) -or $p.HasExited) { return }
         try {
             # Like Lane G, verify the server PID and send quit on THAT SAME connected handle.
-            [LaneWNative]::QuitOwned($env:WIRI_PIPE, $p.Id)
+            [LaneWNative]::QuitOwned($env:PANEREEL_PIPE, $p.Id)
             $wDetails.cleanup[$tag+'-quit'] = 'sent on PID-validated connection'
         } catch { WError ($tag+'-quit') $_ }
         finally {
@@ -382,7 +382,7 @@ $rules
         # Enumeration is read-only and includes hidden HWNDs; never focus/close a host.
         $daemonPid = $wState.daemon.Id
         foreach ($h in [LT]::TopLevel()) {
-            if ([LT]::Pid($h) -eq $daemonPid -and [LT]::Class($h) -eq 'WiriDecor') {
+            if ([LT]::Pid($h) -eq $daemonPid -and [LT]::Class($h) -eq 'PaneReelDecor') {
                 [pscustomobject]@{
                     hwnd=[int64]$h; pid=[LT]::Pid($h); class=[LT]::Class($h); title=[LT]::Title($h)
                     visible=[LT]::IsWindowVisible($h); cloaked=[LT]::Cloaked($h); rect=(Rc $h)
@@ -396,9 +396,9 @@ $rules
         $wait = @(); $stable = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
         do {
             $decor = @(WDecorRows)
-            $hints = @($decor | Where-Object { $_.title -like 'WiriDecor Hint*' })
+            $hints = @($decor | Where-Object { $_.title -like 'PaneReelDecor Hint*' })
             $ready = ($hints.Count -eq 0)
-            if ($wantHint) { $ready = ($hints.Count -eq 1 -and $hints[0].title -eq 'WiriDecor Hint 0' -and $hints[0].visible -and $hints[0].cloaked -eq 0) }
+            if ($wantHint) { $ready = ($hints.Count -eq 1 -and $hints[0].title -eq 'PaneReelDecor Hint 0' -and $hints[0].visible -and $hints[0].cloaked -eq 0) }
             $wait += [ordered]@{ ms=$clock.ElapsedMilliseconds; ready=$ready; decor=$decor }
             if ($ready) { $stable++ } else { $stable=0 }
             if ($stable -ge 3) { break }
@@ -408,22 +408,22 @@ $rules
         $shot = WShot $tag
         $list = @(WWindows ($tag+'-windows'))
         $decor = @(WDecorRows)
-        $hints = @($decor | Where-Object { $_.title -like 'WiriDecor Hint*' })
-        $frames = @($decor | Where-Object { $_.title -like 'WiriDecor Frame *' })
+        $hints = @($decor | Where-Object { $_.title -like 'PaneReelDecor Hint*' })
+        $frames = @($decor | Where-Object { $_.title -like 'PaneReelDecor Frame *' })
         $frameSafe = ($frames.Count -eq $handles.Count -and $decor.Count -eq ($frames.Count+$hints.Count) -and
-            @($list | Where-Object { $_.class_name -eq 'WiriDecor' -or $_.process_id -eq $wState.daemon.Id }).Count -eq 0)
+            @($list | Where-Object { $_.class_name -eq 'PaneReelDecor' -or $_.process_id -eq $wState.daemon.Id }).Count -eq 0)
         $rects = @()
         foreach ($h in $handles) {
             if (-not $wForms.Contains($h) -or [LT]::Pid($h) -ne $PID) { throw 'Insert snapshot lost its owned probe HWND/PID' }
             $null = WEntry $list $h
             $rects += [pscustomobject]@{ hwnd=[int64]$h; rect=(Rc $h); visible=(WVisible $h) }
-            $frameHost = @($frames | Where-Object { $_.title -eq ('WiriDecor Frame '+[int64]$h) })
+            $frameHost = @($frames | Where-Object { $_.title -eq ('PaneReelDecor Frame '+[int64]$h) })
             $frameSafe = $frameSafe -and ($frameHost.Count -eq 1 -and $frameHost[0].passive -and $frameHost[0].pid -eq $wState.daemon.Id -and $frameHost[0].visible)
         }
         $pixels = @(); $paint = ($hints.Count -eq 1)
         if ($paint) {
             $hint=$hints[0]; $hr=$hint.rect
-            $paint = ($hint.title -eq 'WiriDecor Hint 0' -and $hint.passive -and $hint.visible -and $hint.cloaked -eq 0 -and $hint.pid -eq $wState.daemon.Id)
+            $paint = ($hint.title -eq 'PaneReelDecor Hint 0' -and $hint.passive -and $hint.visible -and $hint.cloaked -eq 0 -and $hint.pid -eq $wState.daemon.Id)
             # The moved foreground client may cover the hint, as in niri. Score
             # two SCREENSHOT pixels in its uncovered interior, never source pixels.
             $y=[int][Math]::Floor(($hr.T+$hr.B)/2)
@@ -615,7 +615,7 @@ $rules
     }
 
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane W refuses a foreign daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane W refuses a foreign daemon' }
         if (-not ('LaneWNative' -as [type])) {
             Add-Type -ReferencedAssemblies System.Drawing,System.Core,System.Windows.Forms -TypeDefinition @'
 using System;
@@ -711,7 +711,7 @@ public static class LaneWForms {
                     BackColor=Color.FromArgb(61,113,157), StartPosition=FormStartPosition.WindowsDefaultLocation };
                 handle=form.Handle;
                 lock (sync) forms.Add(handle,form);
-                // Snapshot before Show/admission, not after Wiri may already have clipped it.
+                // Snapshot before Show/admission, not after PaneReel may already have clipped it.
                 form.InitialRegion=LaneWNative.Region(handle,false);
                 form.Shown+=delegate { shown=true; ready.Set(); };
                 Application.Run(form);
@@ -853,7 +853,7 @@ public static class LaneWNative {
     }
     // One harness-owned session. Never release keys/buttons which were already held,
     // and never inject another down after ownership, foreground or cursor interference.
-    const uint LaneTag=0x4c414e57; // NOT Wiri's replay marker 0x57495257.
+    const uint LaneTag=0x4c414e57; // NOT PaneReel's replay marker 0x57495257.
     static LaneWDragInput activeDrag;
     public static bool DragInputPending() {
         var s=activeDrag; return s!=null && (s.AltOwned || s.LeftOwned || s.EscapeOwned);
@@ -990,7 +990,7 @@ public static class LaneWNative {
         if (!ClientToScreen(h,ref point) || !SetCursorPos(point.X,point.Y)) throw new Win32Exception(Marshal.GetLastWin32Error());
         if (WindowFromPoint(point)!=h || GetForegroundWindow()!=h)
             throw new InvalidOperationException("Refuse wheel over non-owned client/foreground");
-        // Wiri must bypass ONLY its own replay marker. This other injected tag must
+        // PaneReel must bypass ONLY its own replay marker. This other injected tag must
         // still be scaled; blanket LLMHF_INJECTED rejection would fail these gates.
         const uint tag=0x4c414e57;
         INPUT move=new INPUT(), wheel=new INPUT();
@@ -1075,8 +1075,8 @@ public static class LaneWNative {
 }
 '@
         }
-        $env:WIRI_PIPE = '\\.\pipe\wiri_live_w_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $wDetails['pipe'] = $env:WIRI_PIPE
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_live_w_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $wDetails['pipe'] = $env:PANEREEL_PIPE
         $wDetails['work-area'] = [ordered]@{ left=$swa.Left; top=$swa.Top; right=$swa.Right; bottom=$swa.Bottom; width=$swa.Width; height=$swa.Height }
 
         # H50: actual on-screen solid colours and contiguous band widths, scoped to ONE title.
@@ -1116,7 +1116,7 @@ window-rule {
             WGate 'h50_unmatched_control_keeps_global_colours_and_widths' ($controlInactive.pass -and $controlActive.pass -and $controlRing.pass) @($controlInactive,$controlActive,$controlRing)
 
             # Flash only this process's OWN background test form. No IPC mark-urgent or
-            # NotifyWinEvent shortcut: the application -> Windows -> wiri path must work.
+            # NotifyWinEvent shortcut: the application -> Windows -> panereel path must work.
             if (-not (WaitForeground $control 0 1000)) { throw 'Refuse flash without owned control foreground' }
             $captionWasActive = [LaneWNative]::FlashOwn($target,$true)
             $urgent = $null; $urgentShots = @()
@@ -1129,7 +1129,7 @@ window-rule {
             }
             $stillControl = WBand $shot (Rc $control) '#40b080' 2 0 2
             WGate 'h50_own_flashwindowex_makes_urgent_border_red' ($inactiveBorder.pass -and $urgent.pass -and $stillControl.pass -and [LT]::GetForegroundWindow() -eq $control) ([ordered]@{ captionWasActive=$captionWasActive; attempts=$urgentShots; target=$urgent; control=$stillControl; windows=@(WWindows 'h50-urgent-windows') })
-            # TIMERNOFG must stop on focus, and wiri must clear its own urgent state.
+            # TIMERNOFG must stop on focus, and panereel must clear its own urgent state.
             # Do not call FLASHW_STOP first: that could mask a broken foreground-clear path.
             WFocus $target
             $shot = WShot 'h50-focus-clears-urgent'
@@ -1225,7 +1225,7 @@ window-rule {
                 target=$doubleProbe; control=@($controlBefore,$controlAfter)
             })
             WGate 'h51_scroll_unmatched_control_receives_unscaled_wheel' $unaffected ([ordered]@{
-                probes=@($controlBefore,$controlAfter); harnessTag='0x4c414e57'; wiriReplayTag='0x57495257'
+                probes=@($controlBefore,$controlAfter); harnessTag='0x4c414e57'; panereelReplayTag='0x57495257'
                 windows=@(WWindows 'h51-scroll-windows')
             })
         } catch { WError 'h51-scroll' $_ }
@@ -1468,9 +1468,9 @@ window-rule {
             foreach ($p in $wOwned) { try { WStop $p ('final-'+$p.Id) } catch { WError ('final-stop-'+$p.Id) $_ } }
         } finally {
             # Restore FIRST, even if cleanup itself or writing an error file threw.
-            $env:WIRI_PIPE = $wSavedPipe
-            $env:WIRI_CONFIG = $wSavedConfig
-            $restored = ($env:WIRI_PIPE -eq $wSavedPipe -and $env:WIRI_CONFIG -eq $wSavedConfig)
+            $env:PANEREEL_PIPE = $wSavedPipe
+            $env:PANEREEL_CONFIG = $wSavedConfig
+            $restored = ($env:PANEREEL_PIPE -eq $wSavedPipe -and $env:PANEREEL_CONFIG -eq $wSavedConfig)
             $remainingForms = @($wForms | Where-Object { [LT]::IsWindow($_) } | ForEach-Object { [int64]$_ })
             $remainingDaemons = @($wOwned | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Id })
             $actualPhases = @($wDetails.daemons | ForEach-Object { $_.phase })

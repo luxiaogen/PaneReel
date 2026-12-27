@@ -52,7 +52,7 @@ static KEY_PRESS_WAS_REPEAT: [std::sync::atomic::AtomicBool; 256] = [KEY_FLAG_OF
 /// Input that reaches an application ends a running window animation at once, so that no
 /// invisible window lags behind it or catches input at an old place (see
 /// `cancel_composited_transitions`).  A key release and the auto-repeat of a held key reach
-/// nothing new (a held shortcut repeats into wiri): they used to end the animation too, so
+/// nothing new (a held shortcut repeats into panereel): they used to end the animation too, so
 /// letting go of Mod+2 a moment into the workspace slide made it jump to its end.
 fn key_ends_animations(pressed: bool, was_down: bool) -> bool {
     pressed && !was_down
@@ -289,7 +289,7 @@ fn run_hook_message_loop(name: &str) {
             break;
         }
         // niri `cursor { hide-after-inactive-ms }`: the one one-shot timer this thread owns.
-        // `WM_TIMER` for a thread timer arrives with a NULL window; only wiri's own id counts.
+        // `WM_TIMER` for a thread timer arrives with a NULL window; only panereel's own id counts.
         if msg.message == WM_TIMER && crate::input::cursor_hide::timer_fired(msg.wParam.0) {
             crate::input::cursor_hide::on_timer();
             continue;
@@ -355,7 +355,7 @@ pub fn start_mouse_hook(
 
     let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
     std::thread::Builder::new()
-        .name("wiri-mouse-hook".to_string())
+        .name("panereel-mouse-hook".to_string())
         .spawn(move || {
             let thread_id = unsafe { GetCurrentThreadId() };
             let hook = unsafe {
@@ -424,7 +424,7 @@ pub fn stop_mouse_hook() {
 // Keyboard hook — double-Alt detection
 // ---------------------------------------------------------------------------
 
-/// Install WH_KEYBOARD_LL on a thread of its own ("wiri-keys") that does nothing but pump
+/// Install WH_KEYBOARD_LL on a thread of its own ("panereel-keys") that does nothing but pump
 /// messages for it.  Windows calls a low-level hook only while the thread that installed it
 /// pumps, holds every key typed anywhere until the hook answers, and passes the key on (or
 /// removes the hook for good) when that takes too long.  On the UI thread, every action,
@@ -437,7 +437,7 @@ pub fn start_keyboard_hook() -> Result<(), String> {
     super::ui_watchdog::started();
     let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
     std::thread::Builder::new()
-        .name("wiri-keys".to_string())
+        .name("panereel-keys".to_string())
         .spawn(move || {
             use windows::Win32::System::Threading::{
                 GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
@@ -552,7 +552,7 @@ struct KeyEvent {
     injected: bool,
     /// `KBDLLHOOKSTRUCT::time`.
     time: u32,
-    /// `KBDLLHOOKSTRUCT::dwExtraInfo`: wiri tags its own synthetic input.
+    /// `KBDLLHOOKSTRUCT::dwExtraInfo`: panereel tags its own synthetic input.
     extra: usize,
 }
 
@@ -1690,7 +1690,7 @@ mod motion_tests {
         assert_eq!(grab_message(&GrabState::None, WM_LBUTTONUP), None);
     }
 
-    /// 2026-12-06: wiri's UI thread (hotkeys, tray, overlays) hung for good while the
+    /// 2026-12-06: panereel's UI thread (hotkeys, tray, overlays) hung for good while the
     /// recent-windows switcher was open.  The outer hook call was in `CallNextHookEx`,
     /// waiting for a slower hook further down the chain, when Windows called this hook again
     /// on the same thread with the next key; the nested call waited for the

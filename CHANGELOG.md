@@ -1,9 +1,18 @@
-# Changelog
-
-All notable changes to wiri are documented in this file. The format loosely
-follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+# PaneReel 更新日志
 
 ## [Unreleased]
+
+### v0.5.0 预览
+
+- 统一使用 PaneReel 名称。主程序、命令行和设置程序分别为 `panereel.exe`、`panereel-ctl.exe`、`panereel-settings.exe`。新安装使用 `%APPDATA%\PaneReel`，已有 Drift 配置可继续使用。
+- 默认修饰键为 `Win+Alt`，支持设置面板改键、长按查看快捷键、中文总览搜索和触控板手势。
+- 固定列可跨工作区保留，暂存组可随工作区切换。总览支持跨屏搜索、窗口激活和拖放整理。
+- 修复宽窗从自动最小化状态恢复后被原焦点列拉回的问题。
+- 修正 Windows x64 和 ARM64 便携包的构建及校验流程。随包提供主题、启动与退出脚本和 MIT 许可证。标签工作流只生成发布草稿。
+
+## Wiri 上游历史
+
+以下保留 [Wiri 0.3.0](https://github.com/jolionlands/wiri/tree/f6c44cc4b39a2d1e552cc931cf0a4666c2b91084) 及更早版本的原始更新记录和发布链接。
 
 ## [0.3.0] — 2026-12-07
 
@@ -1417,7 +1426,7 @@ Initial public release. See `docs/PROGRESS.md` for the full feature matrix.
 - A handful of anti-cheat shims dislike `WH_MOUSE_LL` — disable the mouse
   hook in those games
 
-[Unreleased]: https://github.com/jolionlands/wiri/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/luxiaogen/PaneReel/compare/f6c44cc...main
 [0.3.0]: https://github.com/jolionlands/wiri/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jolionlands/wiri/releases/tag/v0.2.0
 [0.1.2]: https://github.com/jolionlands/wiri/releases/tag/v0.1.2

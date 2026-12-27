@@ -9,7 +9,7 @@
 //! repeats and its release) is swallowed.  Pressing the guide's own chord again closes it
 //! and keeps it closed: its first modifier closes the guide, and the guide does not
 //! reopen until that modifier is released.  Auto-repeat of a key held since the guide
-//! opened neither closes it nor toggles it.  S, or a click on the footer's "Open Wiri
+//! opened neither closes it nor toggles it.  S, or a click on the footer's "Open PaneReel
 //! Settings", closes it and opens Settings on its shortcuts page; a click elsewhere on the
 //! card closes it; the wheel pages through a long guide.
 //! A hold hint uses the same card, but is passive and passes all input through.
@@ -32,7 +32,7 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Window property: pixels from the window edge to the opaque card (see `Card::opaque_inset`).
-const OPAQUE_INSET_PROP: PCWSTR = windows::core::w!("WiriGuideOpaqueInset");
+const OPAQUE_INSET_PROP: PCWSTR = windows::core::w!("PaneReelGuideOpaqueInset");
 
 /// Ask the guide's thread to repaint the current page.
 const WM_GUIDE_PAGE: u32 = WM_APP + 0x47;
@@ -50,7 +50,7 @@ struct Session {
     work: Rect,
     scale: f64,
     opened: Instant,
-    /// The card's "Open Wiri Settings" hint in window pixels, for clicks.
+    /// The card's "Open PaneReel Settings" hint in window pixels, for clicks.
     settings_hint: Mutex<(i32, i32, i32, i32)>,
 }
 
@@ -186,7 +186,7 @@ impl BindingsCheatsheet {
         }
         let failed = session.clone();
         if std::thread::Builder::new()
-            .name("wiri-hotkeys".into())
+            .name("panereel-hotkeys".into())
             .spawn(move || unsafe { run(session) })
             .is_err()
         {
@@ -292,7 +292,7 @@ pub fn dismiss_on_key(vk: u32, down: bool) -> bool {
     true
 }
 
-/// The key that opens Settings from the guide (the footer's "Open Wiri Settings  S").
+/// The key that opens Settings from the guide (the footer's "Open PaneReel Settings  S").
 const VK_S: u32 = 0x53;
 
 /// Close the guide and open Settings on its shortcuts page (the S key or a click on the
@@ -368,7 +368,7 @@ unsafe fn run(session: Arc<Session>) {
         session.closed.store(true, Ordering::Release);
         return;
     };
-    let class = wide("WiriBindingsCheatsheet");
+    let class = wide("PaneReelBindingsCheatsheet");
     let wc = WNDCLASSEXW {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(wnd_proc),

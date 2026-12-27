@@ -43,7 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, WM_CLOSE,
 };
 
-/// Identifies wiri's activation nudge so it cannot count as application input.
+/// Identifies panereel's activation nudge so it cannot count as application input.
 pub(crate) const ACTIVATION_INPUT_TAG: usize = 0x5749_5249;
 
 // Keep native activation attempts separate from their completion boundary so
@@ -306,7 +306,7 @@ fn nudge_foreground_lock() {
 /// SetWindowPos because they don't process WM_SIZE eagerly.
 ///
 /// Only *invalidates*: `RDW_UPDATENOW` would send WM_PAINT synchronously to the
-/// other process, and a slow or hung application then froze wiri while it held
+/// other process, and a slow or hung application then froze panereel while it held
 /// the engine lock - which is also what froze the IPC server for minutes.
 fn request_redraw(hwnd: HWND) {
     unsafe {
@@ -393,7 +393,7 @@ pub enum BackendEvent {
         hwnd: isize,
     },
     /// A window the engine tracks became (or stopped being) natively maximized, or as big
-    /// as its monitor, on its own (not through wiri): an application going fullscreen (a
+    /// as its monitor, on its own (not through panereel): an application going fullscreen (a
     /// video player, F11 in a browser) or its title bar's maximize button.
     WindowSizeClassChanged {
         hwnd: isize,
@@ -492,7 +492,7 @@ impl WindowInfo {
         //
         // ApplicationFrameWindow is deliberately NOT in this list — in Win 11
         // most modern apps (including File Explorer itself) run inside that
-        // wrapper, and skipping it makes wiri unable to tile any of them.  The
+        // wrapper, and skipping it makes panereel unable to tile any of them.  The
         // inner Windows.UI.Core.CoreWindow is still skipped below (correct
         // granularity — ApplicationFrameWindow is the OUTER top-level we want).
         const SKIP_CLASSES: &[&str] = &[
@@ -807,7 +807,7 @@ pub struct BackendHandle {
     windows: Arc<RwLock<HashMap<isize, WindowInfo>>>,
     monitors: Arc<RwLock<HashMap<OutputId, MonitorInfo>>>,
     running: Arc<parking_lot::Mutex<bool>>,
-    /// Self-applied position tracker: hwnd → time of last wiri-issued SetWindowPos.
+    /// Self-applied position tracker: hwnd → time of last panereel-issued SetWindowPos.
     /// Shared with the WinEvent hook thread to suppress spurious LOCATIONCHANGE events.
     self_applied: Arc<RwLock<HashMap<isize, std::time::Instant>>>,
     display_change_deadline: Arc<parking_lot::Mutex<Option<Instant>>>,
@@ -841,7 +841,7 @@ impl BackendHandle {
     }
 
     /// Refresh the backend cache from currently visible top-level windows and
-    /// return the visible snapshot. Hidden valid HWNDs remain cached so wiri can
+    /// return the visible snapshot. Hidden valid HWNDs remain cached so panereel can
     /// keep tracking windows it hid on inactive workspaces.
     pub fn refresh_visible_windows(&self) -> Vec<WindowInfo> {
         let visible = Arc::new(RwLock::new(Vec::<WindowInfo>::new()));
@@ -937,12 +937,12 @@ impl BackendHandle {
         }
         let hwnd_win = HWND(hwnd as *mut std::ffi::c_void);
 
-        // Mark the move as wiri's own before making it: the location-change echo can arrive
+        // Mark the move as panereel's own before making it: the location-change echo can arrive
         // before SetWindowPos returns (on a slow machine, while the success line is logged), and
         // an unmarked echo of a fullscreen window moved with its slot reads as the application
         // leaving fullscreen.
         self.mark_self_applied(hwnd);
-        // What wiri asked for tells its own echo apart from an application that changes its
+        // What panereel asked for tells its own echo apart from an application that changes its
         // size class in the same moment (see `hooks::detect_size_class_change`).
         let no_move_or_size = windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE.0
             | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE.0;
@@ -1087,10 +1087,10 @@ impl BackendHandle {
     ///
     /// Showing uses `SW_SHOWNA` ("show in its current state, do not activate")
     /// rather than `SW_SHOWNORMAL`, which activates the window and restores a
-    /// maximised or minimised one - each of those made wiri grab the focus away
+    /// maximised or minimised one - each of those made panereel grab the focus away
     /// from whatever the user was typing into.  The request goes through
     /// `ShowWindowAsync`, which posts to the window's own thread: a hung
-    /// application can no longer freeze wiri (and, through the engine lock, its
+    /// application can no longer freeze panereel (and, through the engine lock, its
     /// IPC server) inside a synchronous `ShowWindow`.
     ///
     /// Hiding is `SW_HIDE`, or - with `hide-method "cloak"` - shell cloaking, which keeps
@@ -1113,7 +1113,7 @@ impl BackendHandle {
             }
             return Ok(());
         }
-        // Record the hide first: if wiri dies right after the call, the next
+        // Record the hide first: if panereel dies right after the call, the next
         // start still knows this window must be shown again (and uncloaked).
         if cloak::wanted() {
             hidden::note_hidden(hwnd, true, true);
@@ -1169,7 +1169,7 @@ impl BackendHandle {
     /// Bring `hwnd` to the foreground, defeating the foreground lock.
     ///
     /// Windows only lets a process set the foreground window when it owns the
-    /// "foreground lock" (it received the last input event, for example).  wiri
+    /// "foreground lock" (it received the last input event, for example).  panereel
     /// usually does not - it acts on IPC requests, timers and WinEvents - so a
     /// plain `SetForegroundWindow` is routinely refused.  The escalation, from
     /// cheapest to most invasive:
@@ -1407,7 +1407,7 @@ impl BackendHandle {
         )
     }
 
-    /// Put a window back exactly where it was before wiri tiled it.  `rect` is
+    /// Put a window back exactly where it was before panereel tiled it.  `rect` is
     /// the plain `GetWindowRect` rectangle recorded at that time, so unlike
     /// [`Self::set_window_position`] no shadow-margin compensation is applied.
     pub fn restore_window_rect(&self, hwnd: isize, rect: Rect) -> Result<()> {
@@ -1434,7 +1434,7 @@ impl BackendHandle {
 // Self-applied tracker — concrete inherent methods, NOT part of BackendApi.
 // ---------------------------------------------------------------------------
 impl BackendHandle {
-    /// Record that wiri just called SetWindowPos for `hwnd`.
+    /// Record that panereel just called SetWindowPos for `hwnd`.
     /// The WinEvent hook will suppress the resulting EVENT_OBJECT_LOCATIONCHANGE
     /// for up to SELF_APPLIED_RECENT_MS milliseconds.
     pub fn mark_self_applied(&self, hwnd: isize) {
@@ -1448,7 +1448,7 @@ impl BackendHandle {
         }
     }
 
-    /// Returns true if wiri applied a position to `hwnd` within the last
+    /// Returns true if panereel applied a position to `hwnd` within the last
     /// SELF_APPLIED_RECENT_MS milliseconds. Also prunes entries older than
     /// SELF_APPLIED_PRUNE_MS.
     pub fn is_self_applied_recent(&self, hwnd: isize) -> bool {
@@ -1574,7 +1574,7 @@ impl BackendHandle {
     }
 
     /// Take the native maximized state away from a window without waiting for it
-    /// (`ShowWindowAsync`): an application that does not answer must not hold wiri up.
+    /// (`ShowWindowAsync`): an application that does not answer must not hold panereel up.
     pub fn restore_window_async(&self, hwnd: isize) {
         unsafe {
             let _ = ShowWindowAsync(HWND(hwnd as *mut std::ffi::c_void), SW_RESTORE);
@@ -1930,7 +1930,7 @@ mod tests {
             }
         );
         // Native answers are already physical pixels: DPI is not an argument
-        // to this conversion, and Wiri's tile border is not subtracted here.
+        // to this conversion, and PaneReel's tile border is not subtracted here.
     }
 
     #[test]
@@ -2413,8 +2413,8 @@ pub(crate) fn preview_outer_rect(hwnd: HWND, rect: Rect) -> Option<Rect> {
 const MIN_TRACK_QUERY_TIMEOUT_MS: u32 = 120;
 
 /// The minimum *window* width (`ptMinTrackSize.x`) `hwnd` answers to `WM_GETMINMAXINFO`.
-/// `None` when it does not answer: it is gone, it is a window of wiri itself, it is hung
-/// (`SMTO_ABORTIFHUNG` returns at once), it belongs to a process wiri may not send messages
+/// `None` when it does not answer: it is gone, it is a window of panereel itself, it is hung
+/// (`SMTO_ABORTIFHUNG` returns at once), it belongs to a process panereel may not send messages
 /// to, or it is too busy to answer within the timeout.
 fn query_min_track_width(hwnd: HWND) -> Option<i32> {
     query_track_bounds(hwnd, MIN_TRACK_QUERY_TIMEOUT_MS).map(|info| info.ptMinTrackSize.x)

@@ -19,7 +19,7 @@
     $h85State = @{ process=$null; rpc=$null; outTask=$null; errTask=$null; launch_ms=0.0; ready_ms=0.0 }
     $h85Forms = New-Object 'Collections.Generic.List[IntPtr]'
     $h85NativeReady = $false
-    $h85Pipe = '\\.\pipe\wiri_live_h85_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $h85Pipe = '\\.\pipe\panereel_live_h85_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $h85Cfg = Join-Path $h85Dir 'config.kdl'
     $h85Utf8 = New-Object Text.UTF8Encoding($false)
     $h85Prefix = 'h85-' + [Guid]::NewGuid().ToString('N')
@@ -107,7 +107,7 @@ window-rule { match title="^$h85Prefix-" at-startup=false; opacity 0.8; min-widt
         foreach ($helper in @('Rc','Q')) {
             if ($null -eq (Get-Command $helper -ErrorAction SilentlyContinue)) { throw "H85 missing helper $helper" }
         }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H85 refuses an existing wiri process' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H85 refuses an existing panereel process' }
         . (Join-Path (Split-Path $PSScriptRoot -Parent) 'live-fixtures\owned-forms.ps1')
         $h85NativeReady = $true
         $initial = H85Open 'initial'
@@ -116,14 +116,14 @@ window-rule { match title="^$h85Prefix-" at-startup=false; opacity 0.8; min-widt
         $roaming = Join-Path $h85Dir 'roaming'; $local = Join-Path $h85Dir 'local'
         $null = New-Item -ItemType Directory -Force -Path $roaming,$local
         $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName=$wiri; $psi.Arguments='-v --no-autostart --no-startup-overlay -c '+(Q $h85Cfg)
+        $psi.FileName=$panereel; $psi.Arguments='-v --no-autostart --no-startup-overlay -c '+(Q $h85Cfg)
         $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true
         $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
         $psi.WorkingDirectory=$h85Dir
         $psi.EnvironmentVariables['APPDATA']=$roaming; $psi.EnvironmentVariables['LOCALAPPDATA']=$local
-        $psi.EnvironmentVariables['WIRI_PIPE']=$h85Pipe
-        $psi.EnvironmentVariables['WIRI_KEYBOARD_DRY_RUN']='1'
-        $psi.EnvironmentVariables['WIRI_SYSTEM_ACTIONS_DRY_RUN']=Join-Path $h85Dir 'system-actions.ndjson'
+        $psi.EnvironmentVariables['PANEREEL_PIPE']=$h85Pipe
+        $psi.EnvironmentVariables['PANEREEL_KEYBOARD_DRY_RUN']='1'
+        $psi.EnvironmentVariables['PANEREEL_SYSTEM_ACTIONS_DRY_RUN']=Join-Path $h85Dir 'system-actions.ndjson'
         $p = New-Object Diagnostics.Process; $p.StartInfo=$psi
         $h85State.launch_ms=H85Now
         if (-not $p.Start()) { $p.Dispose(); throw 'H85 private daemon did not start' }
@@ -240,7 +240,7 @@ window-rule { match title="^$h85Prefix-" at-startup=false; opacity 0.8; min-widt
                 } catch { $h85Details.cleanup_errors += [string]$_ }
             }
         }
-        $journal=Join-Path $h85Dir 'local\wiri\hidden.json'
+        $journal=Join-Path $h85Dir 'local\panereel\hidden.json'
         $h85Details['recovery_journal_remaining']=Test-Path -LiteralPath $journal
         if ($h85Details.recovery_journal_remaining) {
             $h85Details.cleanup_errors += 'Private recovery journal remains; preserve '+$journal

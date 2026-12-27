@@ -9,7 +9,7 @@
 //! Only explicitly configured options acquire ownership. Native SPI changes
 //! are non-persistent. Native NumLock enforcement is refused: GetKeyState is
 //! queue-relative, so a background daemon cannot safely capture/restore its toggle.
-//! WIRI_KEYBOARD_DRY_RUN=1 selects shadow writes and log-only layout requests:
+//! PANEREEL_KEYBOARD_DRY_RUN=1 selects shadow writes and log-only layout requests:
 //! no SPI setters, SendInput, or layout posts, including restoration/Drop.
 //! The mode is sampled once, so cleanup cannot accidentally change backends.
 //!
@@ -41,7 +41,7 @@ pub struct KeyboardConfigSession {
 impl KeyboardConfigSession {
     /// The literal value `1` selects the read/log-only backend for this lifetime.
     pub fn from_env() -> Self {
-        let dry_run = dry_run_enabled(std::env::var_os("WIRI_KEYBOARD_DRY_RUN").as_deref());
+        let dry_run = dry_run_enabled(std::env::var_os("PANEREEL_KEYBOARD_DRY_RUN").as_deref());
         Self {
             dry_run,
             settings: ManagedSettings::new(if dry_run {
@@ -110,7 +110,7 @@ impl LayoutBackend for WindowsLayout {
                 foreground_thread = plan.thread_id,
                 original_hkl = format_args!("{:08X}", plan.original),
                 selected_hkl = format_args!("{:08X}", plan.selected),
-                "WIRI_KEYBOARD_DRY_RUN (request not posted)"
+                "PANEREEL_KEYBOARD_DRY_RUN (request not posted)"
             );
             return Ok(true);
         }
@@ -494,7 +494,7 @@ impl SettingsBackend for DryRunWindows {
             action = ?phase,
             option = setting.name(),
             native_value = value,
-            "WIRI_KEYBOARD_DRY_RUN (system setting not changed)"
+            "PANEREEL_KEYBOARD_DRY_RUN (system setting not changed)"
         );
         match phase {
             Phase::Apply => {

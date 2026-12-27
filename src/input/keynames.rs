@@ -1,6 +1,6 @@
 //! Windows key names and canonical bind identities.
 //!
-//! XKB/niri, Win32 `VK_*`, and legacy wiri names are case-insensitive. This is
+//! XKB/niri, Win32 `VK_*`, and legacy panereel names are case-insensitive. This is
 //! a virtual-key table, not an XKB keysym implementation: shifted punctuation
 //! names share the underlying US OEM key, and do not add an implicit Shift.
 //! Layout-dependent Unicode/dead keys and Linux-only hardware keys are not
@@ -36,7 +36,7 @@ pub fn parse_key_name(name: &str) -> Option<u32> {
         if ch.is_ascii_digit() {
             return Some(ch as u32);
         }
-        // US physical-key aliases, preserving wiri's historic Plus == Equal.
+        // US physical-key aliases, preserving panereel's historic Plus == Equal.
         let vk = match ch {
             '!' => 0x31,
             '@' => 0x32,
@@ -130,7 +130,7 @@ const KEY_NAMES: &[(u32, &[&str])] = &[
     (0x27, &["right", "arrowright", "kpright"]),
     (0x28, &["down", "arrowdown", "kpdown"]),
     (0x29, &["select"]),
-    // XKB Print and wiri PrintScreen refer to VK_SNAPSHOT, not the obsolete VK_PRINT.
+    // XKB Print and panereel PrintScreen refer to VK_SNAPSHOT, not the obsolete VK_PRINT.
     (0x2A, &["vkprint"]),
     (0x2B, &["execute"]),
     (

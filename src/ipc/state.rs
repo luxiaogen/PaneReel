@@ -1,4 +1,4 @@
-// What event-stream clients are told about wiri's windows and workspaces, in niri's
+// What event-stream clients are told about panereel's windows and workspaces, in niri's
 // vocabulary (niri-ipc `Window`, `Workspace` and the events built from them).
 //
 // This module is pure (no Win32, no engine): the engine describes itself as an
@@ -13,7 +13,7 @@ use super::messages::{IpcEvent, KeyboardLayoutsIpc, WindowIpc, WindowLayoutIpc, 
 /// Windows and workspaces as of one moment.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct IpcSnapshot {
-    /// Every window wiri manages, by ascending id.
+    /// Every window panereel manages, by ascending id.
     pub windows: Vec<WindowIpc>,
     /// Every workspace of every monitor: monitors in the order of their device names, the
     /// workspaces of each from the top.
@@ -24,7 +24,7 @@ pub struct IpcSnapshot {
 }
 
 impl IpcSnapshot {
-    /// The window that has the keyboard focus, if wiri manages it.
+    /// The window that has the keyboard focus, if panereel manages it.
     pub fn focused_window(&self) -> Option<u64> {
         self.windows.iter().find(|w| w.is_focused).map(|w| w.id)
     }

@@ -48,7 +48,7 @@ impl Cache {
             self.pending = next.and_then(|request| {
                 let (tx, rx) = mpsc::channel();
                 std::thread::Builder::new()
-                    .name("wiri-overview-wallpaper".into())
+                    .name("panereel-overview-wallpaper".into())
                     .spawn(move || {
                         let pixels = match load(request) {
                             Ok(pixels) => pixels,

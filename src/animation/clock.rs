@@ -5,7 +5,7 @@
 //!
 //! * `DCompositionWaitForCompositorClock` (`dcomp.dll`, exported by Windows 11) blocks
 //!   until the next DWM compositor clock tick. It is loaded with `GetProcAddress` on first
-//!   use, so wiri still starts (and animates) on a machine without the export.
+//!   use, so panereel still starts (and animates) on a machine without the export.
 //! * `DwmFlush` (`dwmapi.dll`) blocks until the next composition pass.
 //! * Otherwise a sleep of one refresh interval, derived from DWM's composition timing or
 //!   the display mode instead of the old hard-coded 16 ms.
@@ -101,7 +101,7 @@ fn current_interval() -> (Duration, &'static str) {
         ..Default::default()
     };
     // A null device name asks for the current display settings of the calling thread's
-    // display; that is the monitor wiri is animating on.
+    // display; that is the monitor panereel is animating on.
     if unsafe { EnumDisplaySettingsW(None, ENUM_CURRENT_SETTINGS, &mut mode) }.as_bool()
         && mode.dmDisplayFrequency > 1
     {

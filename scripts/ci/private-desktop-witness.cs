@@ -1,6 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
-public static class WiriLifecycleWitness {
+public static class PaneReelLifecycleWitness {
     private delegate IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     private struct WindowClass {
@@ -28,10 +28,10 @@ public static class WiriLifecycleWitness {
     public static int Main(string[] args) {
         IntPtr instance = GetModuleHandle(null);
         WindowClass windowClass = new WindowClass(); windowClass.size=(uint)Marshal.SizeOf(windowClass);
-        windowClass.procedure=procedure; windowClass.instance=instance; windowClass.background=new IntPtr(6); windowClass.name="WiriLifecycleWitness";
+        windowClass.procedure=procedure; windowClass.instance=instance; windowClass.background=new IntPtr(6); windowClass.name="PaneReelLifecycleWitness";
         if (args.Length == 1 && args[0] == "--wallpaper-host") windowClass.name = "Progman";
         if (RegisterClassEx(ref windowClass) == 0) return 2;
-        IntPtr window = CreateWindowEx(0, windowClass.name, "Wiri lifecycle fixture", 0x10CF0000, 120, 100, 520, 280, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
+        IntPtr window = CreateWindowEx(0, windowClass.name, "PaneReel lifecycle fixture", 0x10CF0000, 120, 100, 520, 280, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
         if (window == IntPtr.Zero) return 3;
         CreateWindowEx(0, "STATIC", "Owned private desktop window. It must survive manager shutdown.", 0x50000000, 20, 30, 440, 80, window, IntPtr.Zero, instance, IntPtr.Zero);
         Message message; int result;

@@ -31,7 +31,7 @@
         $mpDetails[$name] = [ordered]@{ pass = $pass; status = 'checked'; observed = $observed }
         $mpDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $mpRoot 'evidence.json')
     }
-    $mpSavedPipe = $env:WIRI_PIPE
+    $mpSavedPipe = $env:PANEREEL_PIPE
     $mpDaemon = $null
     $mpLog = Join-Path $mpDir 'pango.stderr'
     $mpCapture = Join-Path $mpDir 'pango.png'
@@ -209,18 +209,18 @@ public static class LanePangoNative {
         $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
         $null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType = WindowsRuntime]
         $null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H89 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H89 refuses an existing panereel instance'
         }
-        $env:WIRI_PIPE = '\\.\pipe\wiri_live_h89_' + [Guid]::NewGuid().ToString('N')
-        $mpDaemon = Start-WiriWithConfig $mpConfig $mpLog -NoDefaultBinds
-        $mpDetails['daemon'] = [ordered]@{ pid = $mpDaemon.Id; pipe = $env:WIRI_PIPE; config = $cfg; log = $mpLog }
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_live_h89_' + [Guid]::NewGuid().ToString('N')
+        $mpDaemon = Start-PaneReelWithConfig $mpConfig $mpLog -NoDefaultBinds
+        $mpDetails['daemon'] = [ordered]@{ pid = $mpDaemon.Id; pipe = $env:PANEREEL_PIPE; config = $cfg; log = $mpLog }
         $null = Ctl 'h89-show-overlay' @('--json', 'action', 'show-hotkey-overlay')
         $mpClock = [Diagnostics.Stopwatch]::StartNew()
         $mpWindow = [IntPtr]::Zero
         while ($mpClock.ElapsedMilliseconds -lt 10000) {
             if ($mpDaemon.HasExited) { throw 'H89 owned daemon exited before the sheet appeared' }
-            $mpWindow = [LanePangoNative]::Find([uint32]$mpDaemon.Id, 'WiriBindingsCheatsheet')
+            $mpWindow = [LanePangoNative]::Find([uint32]$mpDaemon.Id, 'PaneReelBindingsCheatsheet')
             if ($mpWindow -ne [IntPtr]::Zero) { break }
             Start-Sleep -Milliseconds 150
         }
@@ -319,11 +319,11 @@ public static class LanePangoNative {
         $mpGone = ($null -ne $mpDaemon) -and $mpDaemon.HasExited
         MPGate 'h89_markup_cleanup' $mpGone ([ordered]@{
                 pid = $(if ($null -ne $mpDaemon) { $mpDaemon.Id } else { -1 }); exited = $mpGone
-                left_running = @(Get-Process -Name wiri -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+                left_running = @(Get-Process -Name panereel -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
             })
     } catch {
         $mpDetails['cleanup-gate-error'] = ($_ | Out-String)
     }
-    $env:WIRI_PIPE = $mpSavedPipe
+    $env:PANEREEL_PIPE = $mpSavedPipe
     $mpDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $mpRoot 'evidence.json')
 }

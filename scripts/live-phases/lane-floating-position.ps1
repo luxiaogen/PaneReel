@@ -20,8 +20,8 @@
     }
     $fpProcess = $null
     $fpForms = New-Object System.Collections.ArrayList
-    $fpSavedPipe = $env:WIRI_PIPE
-    $fpPipe = '\\.\pipe\wiri_live_h82_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $fpSavedPipe = $env:PANEREEL_PIPE
+    $fpPipe = '\\.\pipe\panereel_live_h82_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $fpSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
     $fpOldDpi = [IntPtr]::Zero
     $fpRuntime = @{ focus_serial = 0 }
@@ -36,7 +36,7 @@
         }
     }
     function FPCtl([string]$tag, [string[]]$words) {
-        if ($null -eq $fpProcess -or $fpProcess.HasExited -or $env:WIRI_PIPE -ne $fpPipe) {
+        if ($null -eq $fpProcess -or $fpProcess.HasExited -or $env:PANEREEL_PIPE -ne $fpPipe) {
             throw 'H82 retained daemon/pipe ownership is no longer valid'
         }
         $text = Ctl ('h82-'+$tag) $words
@@ -175,8 +175,8 @@
             (FPNear $a.W $b.W) -and (FPNear $a.H $b.H)
     }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H82 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H82 refuses an existing panereel instance'
         }
         if (-not ('LaneFloatingPositionNative' -as [type])) {
             Add-Type -TypeDefinition @'
@@ -201,14 +201,14 @@ public static class LaneFloatingPositionNative {
         }
         $fpOldDpi = [LaneFloatingPositionNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
         if ($fpOldDpi -eq [IntPtr]::Zero) { throw 'H82 cannot establish physical-pixel observation context' }
-        $env:WIRI_PIPE = $fpPipe
+        $env:PANEREEL_PIPE = $fpPipe
         $fpConfig = @'
 input { mod-key "ctrl-alt"; }
 animations { off; }
 layout { gaps 0; center-focused-column "never"; }
 window-rule { match title="^lane-h82-(float|focus)$"; open-floating true; }
 '@
-        $fpProcess = Start-WiriWithConfig $fpConfig (Join-Path $fpDir 'wiri.stderr.log') -NoDefaultBinds
+        $fpProcess = Start-PaneReelWithConfig $fpConfig (Join-Path $fpDir 'panereel.stderr.log') -NoDefaultBinds
         $null = $fpProcess.Handle
         if ($fpProcess.HasExited) { throw 'H82 daemon exited during startup' }
         $fpDetails['daemon_pid'] = $fpProcess.Id
@@ -313,7 +313,7 @@ window-rule { match title="^lane-h82-(float|focus)$"; open-floating true; }
         }
         try {
             if ($null -ne $fpProcess -and -not $fpProcess.HasExited) {
-                if ($env:WIRI_PIPE -eq $fpPipe) { Stop-WiriGracefully $fpProcess 'h82-owned' }
+                if ($env:PANEREEL_PIPE -eq $fpPipe) { Stop-PaneReelGracefully $fpProcess 'h82-owned' }
                 elseif (-not $fpProcess.HasExited) { $fpProcess.Kill(); $null = $fpProcess.WaitForExit(5000) }
             }
         } catch {
@@ -322,7 +322,7 @@ window-rule { match title="^lane-h82-(float|focus)$"; open-floating true; }
                 try { $fpProcess.Kill(); $null = $fpProcess.WaitForExit(5000) } catch { $fpDetails['daemon_kill_error'] = [string]$_ }
             }
         } finally {
-            $env:WIRI_PIPE = $fpSavedPipe
+            $env:PANEREEL_PIPE = $fpSavedPipe
             if ($null -ne $fpSavedConfig) { [IO.File]::WriteAllText($cfg, $fpSavedConfig, (New-Object Text.UTF8Encoding($false))) }
             if ($fpOldDpi -ne [IntPtr]::Zero) { [void][LaneFloatingPositionNative]::SetThreadDpiAwarenessContext($fpOldDpi) }
             $fpDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $fpRoot 'evidence.json')

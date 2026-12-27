@@ -522,7 +522,7 @@ mod win {
             *self.session.lock() = Some(session.clone());
             let worker = session.clone();
             if std::thread::Builder::new()
-                .name("wiri-overview-host".into())
+                .name("panereel-overview-host".into())
                 .spawn(move || unsafe {
                     run(worker.clone());
                     worker.close();
@@ -774,19 +774,19 @@ mod win {
             // registrations and focus geometry, rather than trusting screenshots.
             property(
                 hwnd,
-                "WiriOverviewThumbnailCount",
+                "PaneReelOverviewThumbnailCount",
                 self.thumbnails.len() as isize,
             );
-            property(hwnd, "WiriOverviewVisibleThumbnailCount", visible_count);
+            property(hwnd, "PaneReelOverviewVisibleThumbnailCount", visible_count);
             let focused = self.scene.context.as_ref().and_then(|c| c.focused);
             property(
                 hwnd,
-                "WiriOverviewFocusedWindow",
+                "PaneReelOverviewFocusedWindow",
                 focused.map(WindowId::as_isize).unwrap_or(0),
             );
             property(
                 hwnd,
-                "WiriOverviewWorkspaceCount",
+                "PaneReelOverviewWorkspaceCount",
                 self.scene
                     .context
                     .as_ref()
@@ -795,7 +795,7 @@ mod win {
             );
             if let Some(context) = &self.scene.context {
                 for (index, ws) in context.workspaces.iter().enumerate() {
-                    let prefix = format!("WiriOverviewWorkspace{index}");
+                    let prefix = format!("PaneReelOverviewWorkspace{index}");
                     for (suffix, value) in [
                         ("Id", ws.id),
                         ("X", ws.rect.loc.x),
@@ -805,19 +805,19 @@ mod win {
                     ] {
                         property(hwnd, &format!("{prefix}{suffix}"), value as isize);
                     }
-                    // The id `wiri-ctl windows` reports for the workspace (stable across
+                    // The id `panereel-ctl windows` reports for the workspace (stable across
                     // reordering, unlike the monitor-local key above).
                     property(hwnd, &format!("{prefix}IpcId"), ws.ipc_id as isize);
                 }
                 let active = context.workspaces.iter().find(|ws| ws.active);
                 property(
                     hwnd,
-                    "WiriOverviewActiveWorkspace",
+                    "PaneReelOverviewActiveWorkspace",
                     active.map_or(0, |ws| ws.id) as isize,
                 );
                 property(
                     hwnd,
-                    "WiriOverviewActiveWorkspaceIpcId",
+                    "PaneReelOverviewActiveWorkspaceIpcId",
                     active.map_or(0, |ws| ws.ipc_id) as isize,
                 );
             }
@@ -825,10 +825,10 @@ mod win {
                 .and_then(|id| self.scene.tiles.get(&id))
                 .and_then(|t| t.rect)
                 .unwrap_or_default();
-            property(hwnd, "WiriOverviewFocusX", rect.loc.x as isize);
-            property(hwnd, "WiriOverviewFocusY", rect.loc.y as isize);
-            property(hwnd, "WiriOverviewFocusW", rect.size.w as isize);
-            property(hwnd, "WiriOverviewFocusH", rect.size.h as isize);
+            property(hwnd, "PaneReelOverviewFocusX", rect.loc.x as isize);
+            property(hwnd, "PaneReelOverviewFocusY", rect.loc.y as isize);
+            property(hwnd, "PaneReelOverviewFocusW", rect.size.w as isize);
+            property(hwnd, "PaneReelOverviewFocusH", rect.size.h as isize);
             // Per-tile destination geometry in draw order (top to bottom, then left to
             // right), so the live harness can read where each column of each workspace row
             // actually sits instead of trusting a screenshot. Session-local like the rest.
@@ -839,9 +839,9 @@ mod win {
                 .filter_map(|(id, tile)| tile.rect.map(|rect| (*id, rect)))
                 .collect();
             tiles.sort_by_key(|(id, rect)| (rect.loc.y, rect.loc.x, id.as_isize()));
-            property(hwnd, "WiriOverviewTileCount", tiles.len() as isize);
+            property(hwnd, "PaneReelOverviewTileCount", tiles.len() as isize);
             for (index, (id, rect)) in tiles.iter().enumerate() {
-                let prefix = format!("WiriOverviewTile{index}");
+                let prefix = format!("PaneReelOverviewTile{index}");
                 property(hwnd, &format!("{prefix}Window"), id.as_isize());
                 property(hwnd, &format!("{prefix}X"), rect.loc.x as isize);
                 property(hwnd, &format!("{prefix}Y"), rect.loc.y as isize);
@@ -866,19 +866,19 @@ mod win {
                 );
                 property(
                     hwnd,
-                    "WiriOverviewWallpaperLoaded",
+                    "PaneReelOverviewWallpaperLoaded",
                     self.wallpaper.pixels().is_some() as isize,
                 );
             }
             property(
                 hwnd,
-                "WiriOverviewZoomMillionths",
+                "PaneReelOverviewZoomMillionths",
                 (self.scene.zoom * 1_000_000.0).round() as isize,
             );
             let [r, g, b, _] = self.scene.appearance.backdrop_color;
             property(
                 hwnd,
-                "WiriOverviewBackdropRgb",
+                "PaneReelOverviewBackdropRgb",
                 ((r as u32) << 16 | (g as u32) << 8 | b as u32) as isize,
             );
             let _ = InvalidateRect(hwnd, None, false);
@@ -1069,7 +1069,7 @@ mod win {
             let Ok(instance) = windows::Win32::System::LibraryLoader::GetModuleHandleW(None) else {
                 return;
             };
-            let name = wide("WiriThumbnailOverviewHost");
+            let name = wide("PaneReelThumbnailOverviewHost");
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(wnd_proc),
@@ -1218,7 +1218,7 @@ mod win {
         });
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-            PCWSTR(wide("WiriThumbnailOverviewHost").as_ptr()),
+            PCWSTR(wide("PaneReelThumbnailOverviewHost").as_ptr()),
             PCWSTR(wide("").as_ptr()),
             WS_POPUP | WS_CLIPCHILDREN,
             bounds.loc.x,

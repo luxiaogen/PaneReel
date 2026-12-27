@@ -1,7 +1,7 @@
-//! wiri-ctl — command-line client for the wiri window manager.
+//! panereel-ctl — command-line client for the PaneReel window manager.
 //!
 //! Sends IpcMessage requests over the named pipe of this user and this session
-//! (`\\.\pipe\wiri_control_<user>_<session>`; `WIRI_PIPE` overrides the name)
+//! (`\\.\pipe\panereel_control_<user>_<session>`; `PANEREEL_PIPE` overrides the name)
 //! and pretty-prints the response.  Pass `--json` to any subcommand for the
 //! raw JSON body (useful for scripting).
 
@@ -9,7 +9,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::io::{Read, Write};
 
-use wiri::ipc::{IpcClient, IpcMessage};
+use panereel::ipc::{IpcClient, IpcMessage};
 
 // ---------------------------------------------------------------------------
 // Console-safe output
@@ -19,7 +19,7 @@ use wiri::ipc::{IpcClient, IpcMessage};
 // or a file (PowerShell decodes native-command output with the console's *OEM*
 // code page, usually 437) the same UTF-8 bytes come out as `ΓöÇ`.  So output
 // that is not going to a console is folded to plain ASCII; set
-// `WIRI_UNICODE=1` to keep Unicode anyway, `WIRI_ASCII=1` to force ASCII.
+// `PANEREEL_UNICODE=1` to keep Unicode anyway, `PANEREEL_ASCII=1` to force ASCII.
 // `--json` output is untouched.
 // ---------------------------------------------------------------------------
 
@@ -76,9 +76,9 @@ fn ascii_only(to_stderr: bool) -> bool {
                 .map(|v| !v.is_empty() && v != "0")
                 .unwrap_or(false)
         };
-        if on("WIRI_UNICODE") {
+        if on("PANEREEL_UNICODE") {
             Some(false)
-        } else if on("WIRI_ASCII") {
+        } else if on("PANEREEL_ASCII") {
             Some(true)
         } else {
             None
@@ -126,10 +126,10 @@ macro_rules! errln {
 }
 
 /// Build version string. The optional build script (`build.rs`) sets
-/// `WIRI_GIT_HASH` to the short commit hash when available; otherwise we just
+/// `PANEREEL_GIT_HASH` to the short commit hash when available; otherwise we just
 /// render the crate version from Cargo.toml.
 const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
-const GIT_HASH: Option<&str> = option_env!("WIRI_GIT_HASH");
+const GIT_HASH: Option<&str> = option_env!("PANEREEL_GIT_HASH");
 
 /// Compute the displayed version string once at startup and intern it for the
 /// lifetime of the process (clap wants a `&'static str`).
@@ -145,10 +145,10 @@ fn version_static() -> &'static str {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "wiri-ctl",
+    name = "panereel-ctl",
     version = version_static(),
-    about = "Control wiri window manager via IPC",
-    long_about = "Send commands to a running wiri window manager over its named-pipe IPC.\n\
+    about = "Control PaneReel window manager via IPC",
+    long_about = "Send commands to a running PaneReel window manager over its named-pipe IPC.\n\
                   Output is human-formatted by default; pass --json for the raw JSON body."
 )]
 struct Cli {
@@ -173,7 +173,7 @@ enum Invocation {
     #[command(flatten)]
     Direct(Commands),
 
-    /// niri-compatible prefix: `wiri-ctl msg windows` is `wiri-ctl windows`.
+    /// niri-compatible prefix: `panereel-ctl msg windows` is `panereel-ctl windows`.
     Msg {
         #[command(subcommand)]
         command: Commands,
@@ -190,7 +190,7 @@ impl Invocation {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// List every niri action name wiri accepts in a bind, one per line.  With
+    /// List every niri action name panereel accepts in a bind, one per line.  With
     /// `--json` each entry also carries the arguments that action needs.  Local:
     /// the vocabulary is compiled in, so it never dials the daemon.
     ActionNames,
@@ -198,11 +198,11 @@ enum Commands {
     /// Get the current window manager state
     State,
 
-    /// List the windows wiri manages, in niri's shape: the id is the window
+    /// List the windows panereel manages, in niri's shape: the id is the window
     /// handle and the fields are the ones niri's `Windows` request answers.
     Windows,
 
-    /// List the managed windows in wiri's older shape: the handle, the class,
+    /// List the managed windows in panereel's older shape: the handle, the class,
     /// the program, the geometry and the place in the strip.
     WindowList,
 
@@ -257,8 +257,8 @@ enum Commands {
     /// answers "not available on Windows", exit status 1.
     Casts,
 
-    /// The version of the running wiri daemon (the daemon's, not this CLI's:
-    /// `wiri-ctl --version` is the CLI's).
+    /// The version of the running panereel daemon (the daemon's, not this CLI's:
+    /// `panereel-ctl --version` is the CLI's).
     Version,
 
     /// Switch to a workspace by ID (1-9)
@@ -300,7 +300,7 @@ enum Commands {
     /// Reload the configuration file
     ReloadConfig,
 
-    /// Request wiri to quit
+    /// Request panereel to quit
     Quit,
 
     /// Subscribe to events (stream mode).
@@ -366,14 +366,14 @@ enum Commands {
         #[arg(long)]
         id: Option<u64>,
         #[arg(short, long, default_value = "+0", allow_hyphen_values = true)]
-        x: wiri::ipc::PositionChange,
+        x: panereel::ipc::PositionChange,
         #[arg(short, long, default_value = "+0", allow_hyphen_values = true)]
-        y: wiri::ipc::PositionChange,
+        y: panereel::ipc::PositionChange,
     },
 
     /// Run any action by its niri name, as if its key were pressed:
-    /// `wiri-ctl action focus-column-left`, `wiri-ctl action set-column-width +10%`,
-    /// `wiri-ctl action focus-workspace 2`.
+    /// `panereel-ctl action focus-column-left`, `panereel-ctl action set-column-width +10%`,
+    /// `panereel-ctl action focus-workspace 2`.
     Action {
         /// Action name, e.g. close-window, consume-or-expel-window-left
         name: String,
@@ -382,9 +382,9 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// Spawn a program: `wiri-ctl spawn wt.exe -d "C:\My Projects"`. The
+    /// Spawn a program: `panereel-ctl spawn wt.exe -d "C:\My Projects"`. The
     /// arguments are passed through intact; with none, the program may also be
-    /// a whole quoted command line (`wiri-ctl spawn 'wt.exe -d "C:\x y"'`).
+    /// a whole quoted command line (`panereel-ctl spawn 'wt.exe -d "C:\x y"'`).
     Spawn {
         /// Program to run (searched on PATH when it has no directory part)
         command: String,
@@ -399,20 +399,20 @@ enum Commands {
     /// Toggle always-on-top for the focused window
     ToggleAlwaysOnTop,
 
-    /// Focus a named workspace from config (e.g. `wiri-ctl focus-workspace-named main`)
+    /// Focus a named workspace from config (e.g. `panereel-ctl focus-workspace-named main`)
     FocusWorkspaceNamed { name: String },
 
     /// Set auto-tile threshold (window count above which to auto-grid). 0 to disable.
     SetAutoTile { threshold: usize },
 
-    /// List every monitor the running wiri daemon has detected, with its
+    /// List every monitor the running panereel daemon has detected, with its
     /// bounds, work area, DPI scale, active workspace, and tiled-window count.
     /// Useful for diagnosing multi-monitor / HiDPI issues.
     ListMonitors,
 
     /// Validate a config file without sending it to the running daemon.
     ///
-    /// Reads the file at `path` (or wiri's default config search order when
+    /// Reads the file at `path` (or panereel's default config search order when
     /// omitted), runs the same lenient parser the daemon uses, then prints any
     /// structural errors or warnings (unknown sections, invalid colours,
     /// unbalanced braces, etc.) one per line.  Exits with status 1 when at
@@ -420,8 +420,8 @@ enum Commands {
     /// daemon — useful for editor-side checks before reload.
     ValidateConfig {
         /// Path to the config file. If omitted, uses the same search order as
-        /// the daemon: $WIRI_CONFIG, %APPDATA%\wiri\config.kdl, then
-        /// %USERPROFILE%\.config\wiri\config.kdl.
+        /// the daemon: PANEREEL_CONFIG, WIRI_CONFIG, NIRI_CONFIG, then
+        /// %APPDATA%\PaneReel\config.kdl or an existing Drift profile.
         path: Option<String>,
     },
 
@@ -457,7 +457,7 @@ enum Commands {
     /// the given direction. `direction` must be `left` or `right`.
     MoveColumnToMonitor { direction: String },
 
-    /// Diagnostic: print every hotkey binding that the running wiri daemon
+    /// Diagnostic: print every hotkey binding that the running panereel daemon
     /// successfully registered with Windows.  Useful when a chord you set
     /// in `config.kdl` isn't firing — bindings that `RegisterHotKey`
     /// rejected (typically because another tool already owns the chord)
@@ -469,7 +469,7 @@ enum Commands {
     /// `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` flag so UWP /
     /// DirectComposition windows are captured correctly.  When `--path`
     /// is omitted the file lands under
-    /// `%USERPROFILE%\Pictures\wiri-window-<hwnd>-<unix>.bmp` (falling
+    /// `%USERPROFILE%\Pictures\panereel-window-<hwnd>-<unix>.bmp` (falling
     /// back to the current directory if Pictures is unavailable).
     CaptureWindow {
         hwnd: isize,
@@ -479,14 +479,14 @@ enum Commands {
     },
 
     /// Save the current monitor/workspace/column/tile layout to a JSON
-    /// snapshot file under `%APPDATA%\wiri\snapshots\<name>.json`.
+    /// snapshot file under `%APPDATA%\panereel\snapshots\<name>.json`.
     SaveSnapshot { name: String },
 
     /// Restore a previously-saved snapshot.  Windows whose HWNDs no
     /// longer exist are skipped silently.
     LoadSnapshot { name: String },
 
-    /// List every saved snapshot under `%APPDATA%\wiri\snapshots\`.
+    /// List every saved snapshot under `%APPDATA%\panereel\snapshots\`.
     ListSnapshots,
 
     /// Delete a saved snapshot by name.
@@ -544,9 +544,9 @@ enum Commands {
 
     /// Reserve screen-edge pixels for external apps (e.g. status bars).
     ///
-    /// Instructs wiri to subtract the given pixel count from each monitor's
+    /// Instructs panereel to subtract the given pixel count from each monitor's
     /// tiling work area on the specified edge.  The reservation is in-memory
-    /// only — it is reset when wiri restarts.  External bars should re-issue
+    /// only — it is reset when panereel restarts.  External bars should re-issue
     /// this command after reconnecting.  Pass `--pixels 0` to release a
     /// previous reservation.
     ReserveArea {
@@ -642,7 +642,7 @@ fn real_main() -> Result<()> {
     let response = send_ipc_message(&message, cli.timeout)?;
     warn_schema(&response);
     if cli.json {
-        // Keep the existing wiri success/result wrapper, even for requests
+        // Keep the existing panereel success/result wrapper, even for requests
         // that also have an unwrapped niri representation.
         println!("{}", serde_json::to_string_pretty(&response)?);
         return Ok(());
@@ -727,10 +727,10 @@ fn request_for(command: Commands) -> Result<IpcMessage> {
         Commands::MoveFloatingWindow { id, x, y } => IpcMessage::MoveFloatingWindow { id, x, y },
         Commands::Spawn { command, args } => IpcMessage::SpawnCommand { command, args },
         Commands::Action { name, args } => {
-            let args = wiri::ipc::niri_cli_words(&name, args);
+            let args = panereel::ipc::niri_cli_words(&name, args);
             let (args, quoted) = split_quoted_words(args);
             if name == "move-floating-window" {
-                wiri::ipc::parse_move_floating_window(&args).map_err(anyhow::Error::msg)?
+                panereel::ipc::parse_move_floating_window(&args).map_err(anyhow::Error::msg)?
             } else {
                 IpcMessage::RunAction { name, args, quoted }
             }
@@ -797,7 +797,7 @@ fn request_for(command: Commands) -> Result<IpcMessage> {
     })
 }
 
-/// The niri requests wiri-ctl forwards only to be told that Windows has no such thing.
+/// The niri requests panereel-ctl forwards only to be told that Windows has no such thing.
 fn niri_only_request(command: &Commands) -> Option<&'static str> {
     match command {
         Commands::Layers => Some("Layers"),
@@ -879,15 +879,15 @@ fn output_action(words: &[String]) -> Result<serde_json::Value> {
 }
 
 fn schema_warning(response: &serde_json::Value) -> Option<String> {
-    let expected = wiri::ipc::wire::SCHEMA_VERSION;
+    let expected = panereel::ipc::wire::SCHEMA_VERSION;
     match response.get("schema_version") {
         Some(value) if value.as_str() == Some(expected) => None,
         Some(value) => Some(format!(
-            "IPC schema mismatch: daemon reports {}, this client expects {}. Update/restart wiri and wiri-ctl together.",
+            "IPC schema mismatch: daemon reports {}, this client expects {}. Update/restart panereel and panereel-ctl together.",
             value, expected
         )),
         None => Some(format!(
-            "Daemon has no schema_version (an old, pre-1.3 daemon); this client expects {}. Update/restart wiri.",
+            "Daemon has no schema_version (an old, pre-1.3 daemon); this client expects {}. Update/restart PaneReel.",
             expected
         )),
     }
@@ -908,25 +908,23 @@ fn warn_schema(response: &serde_json::Value) {
 /// Resolution order:
 ///   1. Caller-supplied `path` argument (verbatim — even if it doesn't exist;
 ///      we surface a clean error message instead of silently falling through).
-///   2. `WIRI_CONFIG` environment variable.
-///   3. `%APPDATA%\wiri\config.kdl`.
-///   4. `%USERPROFILE%\.config\wiri\config.kdl`.
+///   2. Environment overrides and profiles, via the shared daemon resolver.
 fn resolve_config_path(supplied: Option<&str>) -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     if let Some(p) = supplied {
         return Some(PathBuf::from(p));
     }
-    wiri::config::default_config_path()
+    panereel::config::default_config_path()
 }
 
-/// Implementation of `wiri-ctl action-names`: the vocabulary the config decoder
+/// Implementation of `panereel-ctl action-names`: the vocabulary the config decoder
 /// and the IPC `action` request share, with the arguments each name accepts.  A
 /// live phase enumerates exactly this list, so a new niri action cannot land
 /// without a gate binding and running it.
 fn action_names_subcommand(json: bool) -> Result<()> {
     let mut rows: Vec<(&'static str, Vec<String>)> = Vec::new();
-    for name in wiri::config::decode::bindable_niri_actions() {
-        let args = wiri::input::sample_action_args(name)
+    for name in panereel::config::decode::bindable_niri_actions() {
+        let args = panereel::input::sample_action_args(name)
             .ok_or_else(|| anyhow::anyhow!("{name} is bindable but no argument probe parses"))?;
         rows.push((name, args));
     }
@@ -944,13 +942,13 @@ fn action_names_subcommand(json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Implementation of `wiri-ctl validate-config [path]`.
+/// Implementation of `panereel-ctl validate-config [path]`.
 fn validate_config_subcommand(path: Option<&str>, json: bool) -> Result<()> {
     let resolved = match resolve_config_path(path) {
         Some(p) => p,
         None => {
             errln!(
-                "error: no config file found. Set WIRI_CONFIG or create %APPDATA%\\wiri\\config.kdl"
+                "error: no config file found. Set PANEREEL_CONFIG or create %APPDATA%\\panereel\\config.kdl"
             );
             std::process::exit(1);
         }
@@ -963,14 +961,14 @@ fn validate_config_subcommand(path: Option<&str>, json: bool) -> Result<()> {
 
     // The same parser the daemon loads the config with: syntax, unknown keys, values, binds,
     // window rules and the files it includes.
-    let issues = wiri::config::validate_config_file(&resolved);
+    let issues = panereel::config::validate_config_file(&resolved);
     let error_count = issues
         .iter()
-        .filter(|i| i.severity == wiri::config::ValidationSeverity::Error)
+        .filter(|i| i.severity == panereel::config::ValidationSeverity::Error)
         .count();
     let warning_count = issues
         .iter()
-        .filter(|i| i.severity == wiri::config::ValidationSeverity::Warning)
+        .filter(|i| i.severity == panereel::config::ValidationSeverity::Warning)
         .count();
 
     if json {
@@ -984,7 +982,7 @@ fn validate_config_subcommand(path: Option<&str>, json: bool) -> Result<()> {
                     "line": i.line,
                     "column": i.column,
                     "message": i.message,
-                    "diagnostic": wiri::config::diagnostics::render(i, &root),
+                    "diagnostic": panereel::config::diagnostics::render(i, &root),
                 })
             })
             .collect();
@@ -1003,7 +1001,10 @@ fn validate_config_subcommand(path: Option<&str>, json: bool) -> Result<()> {
             for issue in &issues {
                 // Format mirrors common compiler output: `path:line:col: sev: msg`; an issue
                 // in an included file names that file.
-                outln!("{}", wiri::config::diagnostics::render(issue, &path_str));
+                outln!(
+                    "{}",
+                    panereel::config::diagnostics::render(issue, &path_str)
+                );
             }
             outln!(
                 "{}: {} error(s), {} warning(s)",
@@ -1052,7 +1053,7 @@ fn print_human_response(req: &IpcMessage, resp: &serde_json::Value) {
         IpcMessage::OverviewState => print_overview_state(resp),
         IpcMessage::Version => print_version(resp),
         IpcMessage::ReloadConfig => outln!("Configuration reloaded."),
-        IpcMessage::Quit => outln!("Shutdown request sent to wiri."),
+        IpcMessage::Quit => outln!("Shutdown request sent to PaneReel."),
         IpcMessage::SwitchWorkspace { id } => {
             outln!("Switched to workspace {}.", id);
         }
@@ -1270,7 +1271,7 @@ fn print_state(resp: &serde_json::Value) {
     let total_windows = windows.len();
     let total_workspaces = workspaces.len();
 
-    outln!("wiri state");
+    outln!("PaneReel state");
     outln!("──────────");
     outln!("  monitors / workspaces : {}", total_workspaces);
     outln!("  managed windows       : {}", total_windows);
@@ -1538,7 +1539,7 @@ fn print_version(resp: &serde_json::Value) {
         .and_then(|r| r.get("version"))
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
-    outln!("wiri {}", version);
+    outln!("PaneReel {}", version);
 }
 
 /// Format `MonitorList` as a human-readable table — bounds, work area, DPI
@@ -1550,7 +1551,7 @@ fn print_monitor_list(resp: &serde_json::Value) {
         .cloned()
         .unwrap_or_default();
     if result.is_empty() {
-        outln!("No monitors registered with the running wiri.");
+        outln!("No monitors registered with the running PaneReel.");
         return;
     }
 
@@ -1624,7 +1625,7 @@ fn print_monitor_list(resp: &serde_json::Value) {
         result.len(),
         if result.len() == 1 { "" } else { "s" }
     );
-    // wiri extension: which outputs run the unified XY grid (`layout { unified-grid }`).
+    // panereel extension: which outputs run the unified XY grid (`layout { unified-grid }`).
     let unified: Vec<&str> = result
         .iter()
         .filter(|m| m.get("unified_grid").and_then(|v| v.as_bool()) == Some(true))
@@ -1696,7 +1697,7 @@ fn print_bindings(resp: &serde_json::Value) {
     outln!("  Windows hotkey conflicts that may swallow your chord.");
 }
 
-/// Format the response to `GetBindings` (`wiri-ctl bindings`) as a
+/// Format the response to `GetBindings` (`panereel-ctl bindings`) as a
 /// two-column chord+action table.  When the daemon returns an empty list
 /// (hotkey thread not yet started), print the hardcoded defaults instead.
 fn print_bindings_table(resp: &serde_json::Value) {
@@ -1747,11 +1748,12 @@ fn print_bindings_table(resp: &serde_json::Value) {
 }
 
 /// Print the built-in keymap as a fallback (no daemon needed): the same grouped,
-/// plain-word guide the on-screen shortcut guide and Wiri Settings show.
+/// plain-word guide the on-screen shortcut guide and PaneReel Settings show.
 fn print_default_bindings_table() {
-    let config = wiri::config::Config::default_config();
-    let bindings = wiri::backend::message_loop::config_bindings(&config);
-    let guide = wiri::overlay::shortcut_guide::build(&bindings, wiri::input::DEFAULT_MOD_KEY);
+    let config = panereel::config::Config::default_config();
+    let bindings = panereel::backend::message_loop::config_bindings(&config);
+    let guide =
+        panereel::overlay::shortcut_guide::build(&bindings, panereel::input::DEFAULT_MOD_KEY);
     for line in guide.text().lines() {
         outln!("  {}", line);
     }
@@ -1965,7 +1967,7 @@ mod tests {
         schema_warning, split_quoted_words, Cli, Commands,
     };
     use clap::Parser;
-    use wiri::ipc::IpcMessage;
+    use panereel::ipc::IpcMessage;
 
     /// The request a command line sends to the daemon.
     fn request_of(args: &[&str]) -> IpcMessage {
@@ -1976,7 +1978,7 @@ mod tests {
     #[test]
     fn parity_move_floating_window_cli_keeps_signed_axes_and_target() {
         let request = request_of(&[
-            "wiri-ctl",
+            "panereel-ctl",
             "msg",
             "action",
             "move-floating-window",
@@ -1999,9 +2001,15 @@ mod tests {
     #[test]
     fn parity_move_floating_window_direct_cli_defaults_and_validates_axes() {
         for args in [
-            vec!["wiri-ctl", "move-floating-window", "--x=50%"],
-            vec!["wiri-ctl", "msg", "move-floating-window", "-x", "50%"],
-            vec!["wiri-ctl", "action", "move-floating-window", "--x", "50%"],
+            vec!["panereel-ctl", "move-floating-window", "--x=50%"],
+            vec!["panereel-ctl", "msg", "move-floating-window", "-x", "50%"],
+            vec![
+                "panereel-ctl",
+                "action",
+                "move-floating-window",
+                "--x",
+                "50%",
+            ],
         ] {
             assert_eq!(
                 serde_json::to_value(request_of(&args)).unwrap(),
@@ -2012,15 +2020,15 @@ mod tests {
             );
         }
         for args in [
-            vec!["wiri-ctl", "move-floating-window", "--x", "NaN"],
-            vec!["wiri-ctl", "move-floating-window", "--y", "10%extra"],
-            vec!["wiri-ctl", "move-floating-window", "--id", "-1"],
+            vec!["panereel-ctl", "move-floating-window", "--x", "NaN"],
+            vec!["panereel-ctl", "move-floating-window", "--y", "10%extra"],
+            vec!["panereel-ctl", "move-floating-window", "--id", "-1"],
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
         for args in [vec!["--x"], vec!["--id", "abc"], vec!["--x", "NaN"]] {
             let cli = Cli::try_parse_from(
-                [vec!["wiri-ctl", "action", "move-floating-window"], args].concat(),
+                [vec!["panereel-ctl", "action", "move-floating-window"], args].concat(),
             )
             .unwrap();
             assert!(request_for(cli.command.into_command()).is_err());
@@ -2030,29 +2038,29 @@ mod tests {
     #[test]
     fn the_niri_subcommands_ask_for_the_niri_requests() {
         assert!(matches!(
-            request_of(&["wiri-ctl", "workspaces"]),
+            request_of(&["panereel-ctl", "workspaces"]),
             IpcMessage::Workspaces
         ));
         assert!(matches!(
-            request_of(&["wiri-ctl", "windows"]),
+            request_of(&["panereel-ctl", "windows"]),
             IpcMessage::Windows
         ));
         assert!(matches!(
-            request_of(&["wiri-ctl", "focused-window"]),
+            request_of(&["panereel-ctl", "focused-window"]),
             IpcMessage::FocusedWindow
         ));
         assert!(matches!(
-            request_of(&["wiri-ctl", "overview-state"]),
+            request_of(&["panereel-ctl", "overview-state"]),
             IpcMessage::OverviewState
         ));
         assert!(matches!(
-            request_of(&["wiri-ctl", "version"]),
+            request_of(&["panereel-ctl", "version"]),
             IpcMessage::Version
         ));
         // The older list of windows (with the class, the geometry and the place
         // in the strip) has a subcommand of its own now.
         assert!(matches!(
-            request_of(&["wiri-ctl", "window-list"]),
+            request_of(&["panereel-ctl", "window-list"]),
             IpcMessage::WindowList
         ));
     }
@@ -2073,9 +2081,13 @@ mod tests {
             "overview-state",
             "version",
         ] {
-            assert!(Cli::try_parse_from(["wiri-ctl", name]).is_ok(), "{}", name);
             assert!(
-                Cli::try_parse_from(["wiri-ctl", name, "something"]).is_err(),
+                Cli::try_parse_from(["panereel-ctl", name]).is_ok(),
+                "{}",
+                name
+            );
+            assert!(
+                Cli::try_parse_from(["panereel-ctl", name, "something"]).is_err(),
                 "{} takes no arguments",
                 name
             );
@@ -2085,13 +2097,13 @@ mod tests {
     #[test]
     fn the_json_flag_works_before_and_after_the_subcommand() {
         for args in [
-            ["wiri-ctl", "--json", "workspaces"],
-            ["wiri-ctl", "workspaces", "--json"],
+            ["panereel-ctl", "--json", "workspaces"],
+            ["panereel-ctl", "workspaces", "--json"],
         ] {
             let cli = Cli::try_parse_from(args).expect("the command line parses");
             assert!(cli.json, "{:?}", args);
         }
-        let cli = Cli::try_parse_from(["wiri-ctl", "workspaces"]).expect("parses");
+        let cli = Cli::try_parse_from(["panereel-ctl", "workspaces"]).expect("parses");
         assert!(!cli.json, "the readable output is the default");
     }
 
@@ -2099,9 +2111,9 @@ mod tests {
     fn niri_msg_short_json_flag_and_every_msg_subcommand_exist() {
         // niri:src/cli.rs:44-45: `#[arg(short, long)] json`, so `niri msg -j windows`.
         for args in [
-            vec!["wiri-ctl", "-j", "windows"],
-            vec!["wiri-ctl", "msg", "-j", "windows"],
-            vec!["wiri-ctl", "msg", "windows", "-j"],
+            vec!["panereel-ctl", "-j", "windows"],
+            vec!["panereel-ctl", "msg", "-j", "windows"],
+            vec!["panereel-ctl", "msg", "windows", "-j"],
         ] {
             let cli = Cli::try_parse_from(args.clone()).expect("the command line parses");
             assert!(cli.json, "{:?}", args);
@@ -2125,14 +2137,14 @@ mod tests {
             "casts",
         ] {
             assert!(
-                Cli::try_parse_from(["wiri-ctl", "msg", name]).is_ok(),
+                Cli::try_parse_from(["panereel-ctl", "msg", name]).is_ok(),
                 "msg {name}"
             );
         }
         for args in [
-            vec!["wiri-ctl", "msg", "action", "focus-column-left"],
-            vec!["wiri-ctl", "msg", "output", "DP-1", "off"],
-            vec!["wiri-ctl", "msg", "raw-request", "\"Version\""],
+            vec!["panereel-ctl", "msg", "action", "focus-column-left"],
+            vec!["panereel-ctl", "msg", "output", "DP-1", "off"],
+            vec!["panereel-ctl", "msg", "raw-request", "\"Version\""],
         ] {
             assert!(Cli::try_parse_from(args.clone()).is_ok(), "{:?}", args);
         }
@@ -2142,16 +2154,16 @@ mod tests {
     fn layers_and_casts_travel_as_niris_own_request_names() {
         // They have no IpcMessage: the daemon's wire layer says "not available on Windows".
         for (name, request) in [("layers", "Layers"), ("casts", "Casts")] {
-            let cli = Cli::try_parse_from(["wiri-ctl", "msg", name]).unwrap();
+            let cli = Cli::try_parse_from(["panereel-ctl", "msg", name]).unwrap();
             let command = cli.command.into_command();
             assert_eq!(super::niri_only_request(&command), Some(request));
-            let reply = wiri::ipc::wire::decode(serde_json::json!(request));
+            let reply = panereel::ipc::wire::decode(serde_json::json!(request));
             assert!(
                 reply.is_err_and(|error| error.contains("not available on Windows")),
                 "{request}"
             );
         }
-        let cli = Cli::try_parse_from(["wiri-ctl", "windows"]).unwrap();
+        let cli = Cli::try_parse_from(["panereel-ctl", "windows"]).unwrap();
         assert_eq!(super::niri_only_request(&cli.command.into_command()), None);
     }
 
@@ -2160,7 +2172,7 @@ mod tests {
         // niri:niri-ipc/src/lib.rs:207-218: `niri msg action spawn -- alacritty -e htop` and
         // `spawn-sh -- "echo hi"` (`#[arg(last = true)]`).  A `--id` after the command belongs
         // to the program.
-        let request = request_of(&["wiri-ctl", "action", "spawn", "--", "tool", "--id", "5"]);
+        let request = request_of(&["panereel-ctl", "action", "spawn", "--", "tool", "--id", "5"]);
         match request {
             IpcMessage::RunAction { name, args, .. } => {
                 assert_eq!(name, "spawn");
@@ -2168,7 +2180,7 @@ mod tests {
             }
             other => panic!("unexpected request {other:?}"),
         }
-        let request = request_of(&["wiri-ctl", "msg", "action", "spawn-sh", "--", "echo hi"]);
+        let request = request_of(&["panereel-ctl", "msg", "action", "spawn-sh", "--", "echo hi"]);
         match request {
             IpcMessage::RunAction { name, args, .. } => {
                 assert_eq!(name, "spawn-sh");
@@ -2181,7 +2193,7 @@ mod tests {
     #[test]
     fn unset_workspace_name_takes_its_reference_positionally() {
         // niri:niri-ipc/src/lib.rs:611-618: `unset-workspace-name [REFERENCE]`.
-        let request = request_of(&["wiri-ctl", "action", "unset-workspace-name", "web"]);
+        let request = request_of(&["panereel-ctl", "action", "unset-workspace-name", "web"]);
         match request {
             IpcMessage::RunAction { name, args, quoted } => {
                 assert_eq!(name, "unset-workspace-name");
@@ -2193,7 +2205,7 @@ mod tests {
             }
             other => panic!("unexpected request {other:?}"),
         }
-        let request = request_of(&["wiri-ctl", "action", "unset-workspace-name", "\"2\""]);
+        let request = request_of(&["panereel-ctl", "action", "unset-workspace-name", "\"2\""]);
         match request {
             IpcMessage::RunAction { args, quoted, .. } => {
                 assert_eq!(args, ["--workspace", "2"]);
@@ -2211,20 +2223,26 @@ mod tests {
                 "data": {"name": "set-column-display", "args": [display]}
             });
             for args in [
-                vec!["wiri-ctl", "set-column-display", display],
-                vec!["wiri-ctl", "msg", "set-column-display", display],
-                vec!["wiri-ctl", "action", "set-column-display", display],
-                vec!["wiri-ctl", "msg", "action", "set-column-display", display],
+                vec!["panereel-ctl", "set-column-display", display],
+                vec!["panereel-ctl", "msg", "set-column-display", display],
+                vec!["panereel-ctl", "action", "set-column-display", display],
+                vec![
+                    "panereel-ctl",
+                    "msg",
+                    "action",
+                    "set-column-display",
+                    display,
+                ],
             ] {
                 let request = request_of(&args);
                 assert_eq!(serde_json::to_value(request).unwrap(), expected);
             }
         }
         for args in [
-            vec!["wiri-ctl", "set-column-display"],
-            vec!["wiri-ctl", "set-column-display", "stacked"],
-            vec!["wiri-ctl", "set-column-display", "Normal"],
-            vec!["wiri-ctl", "set-column-display", "tabbed", "normal"],
+            vec!["panereel-ctl", "set-column-display"],
+            vec!["panereel-ctl", "set-column-display", "stacked"],
+            vec!["panereel-ctl", "set-column-display", "Normal"],
+            vec!["panereel-ctl", "set-column-display", "tabbed", "normal"],
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
@@ -2243,8 +2261,9 @@ mod tests {
             ("state", "get_state"),
             ("window-list", "window_list"),
         ] {
-            let direct = serde_json::to_value(request_of(&["wiri-ctl", command])).unwrap();
-            let prefixed = serde_json::to_value(request_of(&["wiri-ctl", "msg", command])).unwrap();
+            let direct = serde_json::to_value(request_of(&["panereel-ctl", command])).unwrap();
+            let prefixed =
+                serde_json::to_value(request_of(&["panereel-ctl", "msg", command])).unwrap();
             assert_eq!(direct, prefixed, "{}", command);
             assert_eq!(direct["type"], kind);
         }
@@ -2255,10 +2274,10 @@ mod tests {
             vec!["action", "focus-workspace", "\"2\""],
             vec!["spawn", "wt.exe", "-d", "C:\\My Projects"],
         ] {
-            let direct: Vec<&str> = std::iter::once("wiri-ctl")
+            let direct: Vec<&str> = std::iter::once("panereel-ctl")
                 .chain(tail.iter().copied())
                 .collect();
-            let prefixed: Vec<&str> = ["wiri-ctl", "msg"].into_iter().chain(tail).collect();
+            let prefixed: Vec<&str> = ["panereel-ctl", "msg"].into_iter().chain(tail).collect();
             assert_eq!(
                 serde_json::to_value(request_of(&direct)).unwrap(),
                 serde_json::to_value(request_of(&prefixed)).unwrap()
@@ -2269,11 +2288,11 @@ mod tests {
     #[test]
     fn print_request_and_json_flags_are_global_with_or_without_msg() {
         for args in [
-            vec!["wiri-ctl", "--print-request", "outputs"],
-            vec!["wiri-ctl", "outputs", "--print-request"],
-            vec!["wiri-ctl", "--print-request", "msg", "outputs"],
-            vec!["wiri-ctl", "msg", "--print-request", "outputs"],
-            vec!["wiri-ctl", "msg", "outputs", "--print-request"],
+            vec!["panereel-ctl", "--print-request", "outputs"],
+            vec!["panereel-ctl", "outputs", "--print-request"],
+            vec!["panereel-ctl", "--print-request", "msg", "outputs"],
+            vec!["panereel-ctl", "msg", "--print-request", "outputs"],
+            vec!["panereel-ctl", "msg", "outputs", "--print-request"],
         ] {
             let cli = Cli::try_parse_from(args).unwrap();
             assert!(cli.print_request);
@@ -2284,7 +2303,7 @@ mod tests {
             );
         }
         let cli = Cli::try_parse_from([
-            "wiri-ctl",
+            "panereel-ctl",
             "msg",
             "output",
             "DISPLAY1",
@@ -2301,9 +2320,9 @@ mod tests {
             IpcMessage::Output { .. }
         ));
         for args in [
-            ["wiri-ctl", "--json", "msg", "outputs"],
-            ["wiri-ctl", "msg", "--json", "outputs"],
-            ["wiri-ctl", "msg", "outputs", "--json"],
+            ["panereel-ctl", "--json", "msg", "outputs"],
+            ["panereel-ctl", "msg", "--json", "outputs"],
+            ["panereel-ctl", "msg", "outputs", "--json"],
         ] {
             assert!(Cli::try_parse_from(args).unwrap().json);
         }
@@ -2313,7 +2332,7 @@ mod tests {
     fn event_stream_alias_and_filters_have_printable_requests() {
         for command in ["event-stream", "events"] {
             let request = request_of(&[
-                "wiri-ctl",
+                "panereel-ctl",
                 "msg",
                 "--print-request",
                 command,
@@ -2328,7 +2347,7 @@ mod tests {
                     if event_types == vec!["window_opened", "window_closed"]
             ));
             assert!(matches!(
-                request_of(&["wiri-ctl", command]),
+                request_of(&["panereel-ctl", command]),
                 IpcMessage::SubscribeEvents { event_types } if event_types.is_empty()
             ));
         }
@@ -2363,9 +2382,14 @@ mod tests {
         assert!(raw_request_text(Some("\"Outputs\"\n\"Windows\""), &mut unread).is_err());
         assert!(raw_request_text(Some(""), &mut unread).is_err());
         for args in [
-            vec!["wiri-ctl", "raw-request"],
-            vec!["wiri-ctl", "msg", "raw-request", "-"],
-            vec!["wiri-ctl", "--print-request", "raw-request", "\"Outputs\""],
+            vec!["panereel-ctl", "raw-request"],
+            vec!["panereel-ctl", "msg", "raw-request", "-"],
+            vec![
+                "panereel-ctl",
+                "--print-request",
+                "raw-request",
+                "\"Outputs\"",
+            ],
         ] {
             assert!(matches!(
                 Cli::try_parse_from(args).unwrap().command.into_command(),
@@ -2387,7 +2411,7 @@ mod tests {
             r#"{"MaxBpc":{"max_bpc":10}}"#,
             r#"{"FutureAction":{"not_validated_here":true}}"#,
         ] {
-            let request = request_of(&["wiri-ctl", "msg", "output", "DISPLAY1", action]);
+            let request = request_of(&["panereel-ctl", "msg", "output", "DISPLAY1", action]);
             let IpcMessage::Output {
                 output,
                 action: value,
@@ -2430,7 +2454,7 @@ mod tests {
                 serde_json::json!({"MaxBpc":{"max_bpc":999}}),
             ),
         ] {
-            let args: Vec<&str> = ["wiri-ctl", "--print-request", "output", "DISPLAY1"]
+            let args: Vec<&str> = ["panereel-ctl", "--print-request", "output", "DISPLAY1"]
                 .into_iter()
                 .chain(words)
                 .collect();
@@ -2444,7 +2468,7 @@ mod tests {
     #[test]
     fn parity_canonical_action_cli_output_position_set_keeps_signed_coordinates() {
         // Pinned PositionToSet is a clap subcommand: position set X Y.
-        for prefix in [vec!["wiri-ctl"], vec!["wiri-ctl", "msg"]] {
+        for prefix in [vec!["panereel-ctl"], vec!["panereel-ctl", "msg"]] {
             let args: Vec<&str> = prefix
                 .into_iter()
                 .chain(["output", "DISPLAY1", "position", "set", "-100", "25"])
@@ -2472,7 +2496,7 @@ mod tests {
                 serde_json::json!({"Position":{"position":"Auto"}}),
             ),
         ] {
-            let args: Vec<&str> = ["wiri-ctl", "msg", "output", "DISPLAY1"]
+            let args: Vec<&str> = ["panereel-ctl", "msg", "output", "DISPLAY1"]
                 .into_iter()
                 .chain(words)
                 .collect();
@@ -2492,7 +2516,7 @@ mod tests {
             vec!["position", "set", "-100"],
             vec!["position", "set", "-100", "25", "extra"],
         ] {
-            let args: Vec<&str> = ["wiri-ctl", "msg", "output", "DISPLAY1"]
+            let args: Vec<&str> = ["panereel-ctl", "msg", "output", "DISPLAY1"]
                 .into_iter()
                 .chain(words)
                 .collect();
@@ -2509,7 +2533,7 @@ mod tests {
     #[test]
     fn schema_hints_distinguish_matching_mismatched_and_old_daemons() {
         assert!(schema_warning(
-            &serde_json::json!({"schema_version": wiri::ipc::wire::SCHEMA_VERSION})
+            &serde_json::json!({"schema_version": panereel::ipc::wire::SCHEMA_VERSION})
         )
         .is_none());
         let mismatch = schema_warning(&serde_json::json!({"schema_version": "0.9"})).unwrap();
@@ -2593,8 +2617,8 @@ mod tests {
     #[test]
     fn test_fold_to_ascii_replaces_table_decoration() {
         assert_eq!(
-            fold_to_ascii("wiri state\n──────────"),
-            "wiri state\n----------"
+            fold_to_ascii("PaneReel state\n──────────"),
+            "PaneReel state\n----------"
         );
         assert_eq!(fold_to_ascii("  ID  │ CHORD"), "  ID  | CHORD");
         assert_eq!(
@@ -2606,8 +2630,8 @@ mod tests {
             "Captured window 5 -> C:\\x.bmp"
         );
         assert_eq!(
-            fold_to_ascii("Could not find the pipe — is wiri running?"),
-            "Could not find the pipe - is wiri running?"
+            fold_to_ascii("Could not find the pipe — is PaneReel running?"),
+            "Could not find the pipe - is PaneReel running?"
         );
     }
 

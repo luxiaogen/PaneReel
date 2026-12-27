@@ -15,12 +15,12 @@ use crate::layout::TilingEngine;
 use crate::utils::{Rect, WindowId};
 
 /// How long a client waits for the answer to one request before it is told
-/// that wiri is busy.  `wiri-ctl` and scripts rely on a reply within about two
+/// that PaneReel is busy.  `panereel-ctl` and scripts rely on a reply within about two
 /// seconds, whatever the window manager is doing.
 const IPC_RESPONSE_BUDGET: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// `CreateNamedPipe` with `FILE_FLAG_FIRST_PIPE_INSTANCE` fails with this when
-/// the pipe name is already taken: another wiri of this user and session is
+/// the pipe name is already taken: another panereel of this user and session is
 /// serving it.
 const ERROR_ACCESS_DENIED: i32 = 5;
 
@@ -35,7 +35,7 @@ pub struct IpcServer {
     shutdown_tx: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
     /// Optional sender to request a config reload on the main loop.
     reload_tx: parking_lot::Mutex<Option<mpsc::UnboundedSender<()>>>,
-    /// The config file wiri loaded, so `reload_config` can answer with what is wrong in it.
+    /// The config file panereel loaded, so `reload_config` can answer with what is wrong in it.
     config_path: parking_lot::Mutex<Option<std::path::PathBuf>>,
     /// What event-stream clients were last told about the windows and workspaces: what the
     /// next change is compared with, and what a new subscriber is brought up to date with.
@@ -303,7 +303,7 @@ impl IpcServer {
     ///
     /// Security: the named pipe is created with a DACL that grants only
     /// `BUILTIN\Administrators` and the file owner full access — preventing
-    /// other local users from connecting via `\\.\pipe\wiri_control_<user>_<session>`
+    /// other local users from connecting via `\\.\pipe\panereel_control_<user>_<session>`
     /// even on a shared workstation.  Implemented via tokio's
     /// `ServerOptions::create_with_security_attributes_raw` so the ACL applies
     /// to every pipe instance, not just the first.
@@ -325,16 +325,16 @@ impl IpcServer {
         std::env::set_var(super::PIPE_ENV_VAR, &pipe);
         info!("IPC server starting on {} (ACL: Admins+Owner only)", pipe);
 
-        // Another wiri of this user and session may already be running.  The
+        // Another panereel of this user and session may already be running.  The
         // probe in `main.rs` looks at the machine-wide pipe name and cannot see
         // the per-user one, so the check is made here, against the pipe that is
         // actually served.
         if super::pipe_has_listener(&pipe) && !super::instance::replace_if_hung(&pipe) {
             error!(
-                "Another wiri instance is already running (pipe {} has an active listener).",
+                "Another PaneReel instance is already running (pipe {} has an active listener).",
                 pipe
             );
-            error!("Use `wiri-ctl quit` to stop it, or kill the process first.");
+            error!("Use `panereel-ctl quit` to stop it, or kill the process first.");
             std::process::exit(2);
         }
 
@@ -354,15 +354,15 @@ impl IpcServer {
                 }
                 Err(e) if first_instance => {
                     // The pipe of this user in this session is taken: another
-                    // wiri is serving it.  (A pipe name is released as soon as
+                    // panereel is serving it.  (A pipe name is released as soon as
                     // the last handle to it is closed, so this is not a stale
                     // one.)
                     if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) {
                         error!(
-                            "Another wiri instance is already running (pipe {} is taken).",
+                            "Another PaneReel instance is already running (pipe {} is taken).",
                             pipe
                         );
-                        error!("Use `wiri-ctl quit` to stop it, or kill the process first.");
+                        error!("Use `panereel-ctl quit` to stop it, or kill the process first.");
                         std::process::exit(2);
                     }
                     // First-instance attempt failed for another reason — fall
@@ -383,7 +383,7 @@ impl IpcServer {
                             if retry_count >= MAX_CREATE_RETRIES {
                                 error!(
                                     "IPC pipe creation failed {} times — giving up. \
-                                     Is another wiri instance already running?",
+                                     Is another panereel instance already running?",
                                     MAX_CREATE_RETRIES
                                 );
                                 return Err(anyhow::anyhow!(
@@ -470,7 +470,7 @@ impl IpcServer {
                 let dialect = frame
                     .as_ref()
                     .map(super::wire::dialect)
-                    .unwrap_or(super::wire::Dialect::Wiri);
+                    .unwrap_or(super::wire::Dialect::PaneReel);
                 let request = frame.and_then(super::wire::decode);
                 let request = match request {
                     Ok(request) => request,
@@ -614,7 +614,7 @@ impl IpcServer {
                 );
                 serde_json::json!({
                     "success": false,
-                    "error": "wiri is busy (the window layout is being updated); \
+                    "error": "PaneReel is busy (the window layout is being updated); \
                               the request is queued and will be handled shortly"
                 })
             }
@@ -906,7 +906,7 @@ impl IpcServer {
                 }
             }
             IpcMessage::Quit => {
-                // Preserve wiri's legacy management/shutdown command. Niri's
+                // Preserve panereel's legacy management/shutdown command. Niri's
                 // Action::Quit and key bindings use confirmation below.
                 if let Some(tx) = self.shutdown_tx.lock().take() {
                     let _ = tx.send(());
@@ -931,7 +931,7 @@ impl IpcServer {
                 {
                     if !engine.read().tiled_windows().contains_key(window) {
                         return serde_json::json!({"success":false,"error":format!(
-                            "no window with id {} (the handle that `wiri-ctl windows` shows)",
+                            "no window with id {} (the handle that `panereel-ctl windows` shows)",
                             window.as_isize()
                         )});
                     }
@@ -985,7 +985,7 @@ impl IpcServer {
                 if let Some(window) = window {
                     if !engine.read().tiled_windows().contains_key(&window) {
                         return serde_json::json!({"success":false,"error":format!(
-                            "no window with id {} (the handle that `wiri-ctl windows` shows)",
+                            "no window with id {} (the handle that `panereel-ctl windows` shows)",
                             window.as_isize()
                         )});
                     }
@@ -1012,7 +1012,7 @@ impl IpcServer {
                     }
                 }
                 if let Some(window) = window {
-                    // Preserve Wiri's legacy targeted SetColumnWidth extension.
+                    // Preserve PaneReel's legacy targeted SetColumnWidth extension.
                     if !focus_window_by_hwnd(engine, backend, window.as_isize()) {
                         return serde_json::json!({"success":false,"error":format!(
                             "no window with id {} to focus", window.as_isize()
@@ -1141,7 +1141,7 @@ impl IpcServer {
                     });
                 };
                 if let Some(hwnd) = target {
-                    // Only a window wiri manages can be named (a handle is not a licence to
+                    // Only a window panereel manages can be named (a handle is not a licence to
                     // close or move whatever window of the desktop).
                     if !engine
                         .read()
@@ -1151,7 +1151,7 @@ impl IpcServer {
                         return serde_json::json!({
                             "success": false,
                             "error": format!(
-                                "no window with id {} (the handle that `wiri-ctl windows` shows)",
+                                "no window with id {} (the handle that `panereel-ctl windows` shows)",
                                 hwnd
                             )
                         });
@@ -1173,7 +1173,7 @@ impl IpcServer {
                 } else if name == "focus-window" {
                     return serde_json::json!({
                         "success": false,
-                        "error": "focus-window needs --id <window id> (the handle that `wiri-ctl windows` shows)"
+                        "error": "focus-window needs --id <window id> (the handle that `panereel-ctl windows` shows)"
                     });
                 }
                 let Some(mut action) = crate::input::parse_action_flagged(&name, &args, &quoted)
@@ -2310,7 +2310,7 @@ impl IpcServer {
                 if !is_tracked {
                     return serde_json::json!({
                         "success": false,
-                        "error": format!("window {} is not tracked by wiri", window_hwnd),
+                        "error": format!("window {} is not tracked by panereel", window_hwnd),
                     });
                 }
                 // Lane D: the same PNG/clipboard/template pipeline as screenshot-window.
@@ -2456,7 +2456,7 @@ fn build_window_infos(eng: &crate::layout::TilingEngine) -> Vec<serde_json::Valu
             "maximized": eng.is_maximized_to_edges(*wid),
         }));
     }
-    // Stable order: hwnd ascending so `wiri-ctl windows` is deterministic.
+    // Stable order: hwnd ascending so `panereel-ctl windows` is deterministic.
     out.sort_by(|a, b| {
         a.get("hwnd")
             .and_then(|v| v.as_i64())
@@ -2576,7 +2576,7 @@ pub(crate) fn split_window_target(
                 }
                 let id: isize = value.trim().parse().map_err(|_| {
                     format!(
-                        "`{}` is not a window id (the number that `wiri-ctl windows` shows as hwnd)",
+                        "`{}` is not a window id (the number that `panereel-ctl windows` shows as hwnd)",
                         value
                     )
                 })?;
@@ -2790,7 +2790,7 @@ fn create_pipe_with_sa(
 }
 
 /// Format a Win32 modifier bitmask + VK code as a "Ctrl+Alt+Space" style
-/// chord string for human display in `wiri-ctl test-bindings`.
+/// chord string for human display in `panereel-ctl test-bindings`.
 ///
 /// Modifier bits map to (1=Alt, 2=Ctrl, 4=Shift, 8=Win); see
 /// `MOD_ALT/MOD_CONTROL/MOD_SHIFT/MOD_WIN` in
@@ -3691,7 +3691,7 @@ mod tests {
     }
 
     #[test]
-    fn an_action_can_only_name_a_window_wiri_manages() {
+    fn an_action_can_only_name_a_window_panereel_manages() {
         let (mut server, engine) = server_with_windows(&[100]);
         server.set_backend(BackendHandle::default_for_test());
         for name in ["fullscreen-window", "close-window", "focus-window"] {

@@ -84,6 +84,10 @@ jobs:
           ./scripts/ci/test-live-summary.ps1
           ./scripts/ci/test-session-probe.ps1
 
+      - name: Test both release package layouts
+        shell: pwsh
+        run: ./scripts/ci/test-package-release.ps1
+
       - name: Native tests
         run: cargo test --release -j 2 --locked
 
@@ -96,8 +100,9 @@ jobs:
         with:
           name: live-binaries-${{ matrix.target }}
           path: |
-            target/release/wiri.exe
-            target/release/wiri-ctl.exe
+            target/release/panereel.exe
+            target/release/panereel-ctl.exe
+            target/release/panereel-settings.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -123,7 +128,7 @@ jobs:
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
     env:
-      WIRI_LIVE_CI: '1'
+      PANEREEL_LIVE_CI: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

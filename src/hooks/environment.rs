@@ -1,4 +1,4 @@
-//! Child-only environment overrides. Never modify wiri's process environment:
+//! Child-only environment overrides. Never modify panereel's process environment:
 //! that would race other threads and would change config/include resolution.
 //!
 //! All launchers take one snapshot per launch, including executable/shell lookup.

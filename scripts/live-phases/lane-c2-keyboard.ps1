@@ -1,6 +1,6 @@
 # H68: keyboard startup/reload evidence only, never native keyboard verification.
 # Dot-source under live-test.ps1's desktop lock, after LaneHConnection is loaded.
-# Every owned daemon, including restoration/Drop, uses WIRI_KEYBOARD_DRY_RUN=1.
+# Every owned daemon, including restoration/Drop, uses PANEREEL_KEYBOARD_DRY_RUN=1.
 & {
     $kRoot = Join-Path $D 'lane-c2-keyboard'
     $kDir = [IO.Path]::GetFullPath((Join-Path $kRoot ([Guid]::NewGuid().ToString('N'))))
@@ -20,7 +20,7 @@
     $kBase = "animations { off; }`ninput { focus-follows-mouse false; }`nbinds {}`nconfig-notification { disable-failed; }`n"
     $kExplicit = "animations { off; }`ninput { focus-follows-mouse false; keyboard { repeat-delay 500; repeat-rate 10; numlock; xkb { layout `"us`"; } } }`nbinds {}`nconfig-notification { disable-failed; }`n"
     $kNative = 'Keyboard option changed \(non-persistent, best-effort restoration\)'
-    $kActivity = 'Keyboard repeat-delay approximation|Keyboard repeat-rate approximation|WIRI_KEYBOARD_DRY_RUN|Keyboard option skipped|Configured keyboard layout|Keyboard restore deferred|Keyboard option changed'
+    $kActivity = 'Keyboard repeat-delay approximation|Keyboard repeat-rate approximation|PANEREEL_KEYBOARD_DRY_RUN|Keyboard option skipped|Configured keyboard layout|Keyboard restore deferred|Keyboard option changed'
     function H68Gate([string]$name, [bool]$pass, $observed) {
         $summary[$name] = $pass
         $kDetails[$name] = [ordered]@{ pass=$pass; observed=$observed }
@@ -61,8 +61,8 @@
         # Read the private rotating log while the writer is alive. No shared
         # desktop log and no native keyboard getters/setters are used here.
         $text = ''
-        foreach ($name in @('wiri.log.1','wiri.log')) {
-            $path = Join-Path $kState.local ('wiri\' + $name)
+        foreach ($name in @('panereel.log.1','panereel.log')) {
+            $path = Join-Path $kState.local ('panereel\' + $name)
             if (-not [IO.File]::Exists($path)) { continue }
             $stream = $null; $reader = $null
             try {
@@ -92,31 +92,31 @@
         $dryRate = @($rate | Where-Object { $_ -match 'dry_run[= :]+true' })
         return [ordered]@{ pass=($dryDelay.Count -gt 0 -and $dryRate.Count -gt 0 -and $text -notmatch $kNative);
             repeat_delay=$delay; repeat_rate=$rate;
-            planned_operations=@($text -split "`n" | Where-Object { $_ -match 'WIRI_KEYBOARD_DRY_RUN' });
+            planned_operations=@($text -split "`n" | Where-Object { $_ -match 'PANEREEL_KEYBOARD_DRY_RUN' });
             warnings=@($text -split "`n" | Where-Object { $_ -match 'Keyboard option skipped|Configured keyboard layout skipped|Keyboard restore deferred|Keyboard layout restore deferred' });
             note='NumLock/layout and restore logs can be silent when no change is needed; native keyboard state was not tested.' }
     }
     function H68Start([string]$text, [string]$label) {
         if ($null -ne $kState.owned -or -not $kState.terminated) { throw 'H68 previous owned daemon termination is unconfirmed' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H68 refused an existing unowned wiri process' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H68 refused an existing unowned panereel process' }
         $session = Join-Path $kDir $label
         $local = Join-Path $session 'local'; $roaming = Join-Path $session 'roaming'; $profile = Join-Path $session 'profile'
         $null = New-Item -ItemType Directory -Force -ErrorAction Stop $local,$roaming,$profile
         [IO.File]::WriteAllText($kCfg, $text, $kUtf8)
         $kState.label = $label; $kState.local = $local
-        $kState.pipe = '\\.\pipe\wiri_live_h68_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $kState.pipe = '\\.\pipe\panereel_live_h68_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
         $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = $wiri; $psi.Arguments = '-v --no-tray --no-autostart -c ' + (Q $kCfg)
+        $psi.FileName = $panereel; $psi.Arguments = '-v --no-tray --no-autostart -c ' + (Q $kCfg)
         $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
         $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
         $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
         $psi.WorkingDirectory = $session
         $psi.EnvironmentVariables['APPDATA'] = $roaming; $psi.EnvironmentVariables['LOCALAPPDATA'] = $local
         $psi.EnvironmentVariables['USERPROFILE'] = $profile
-        $psi.EnvironmentVariables['WIRI_CONFIG'] = $kCfg; $psi.EnvironmentVariables['NIRI_CONFIG'] = $kCfg
-        $psi.EnvironmentVariables['WIRI_PIPE'] = $kState.pipe
-        $psi.EnvironmentVariables['WIRI_KEYBOARD_DRY_RUN'] = '1'
-        $psi.EnvironmentVariables['WIRI_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $session 'system-actions.ndjson'
+        $psi.EnvironmentVariables['PANEREEL_CONFIG'] = $kCfg; $psi.EnvironmentVariables['NIRI_CONFIG'] = $kCfg
+        $psi.EnvironmentVariables['PANEREEL_PIPE'] = $kState.pipe
+        $psi.EnvironmentVariables['PANEREEL_KEYBOARD_DRY_RUN'] = '1'
+        $psi.EnvironmentVariables['PANEREEL_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $session 'system-actions.ndjson'
         $p = New-Object Diagnostics.Process; $p.StartInfo = $psi
         if (-not $p.Start()) { $p.Dispose(); throw 'H68 private daemon failed to start' }
         $kState.owned = $p; $kState.terminated = $false; $kState.stopRequested = $false

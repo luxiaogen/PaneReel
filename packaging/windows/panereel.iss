@@ -8,22 +8,22 @@
   #define LegacyCtlHash "ecbf41414156cae094a79c76f02dc7da4804ff90d31c5b55247132c6f94e36c1"
 #endif
 #ifdef Fixture
-  #define ProductId "Wiri.Setup.Test." + FixtureId
-  #define MenuGroup "Wiri Setup Test " + FixtureId
+  #define ProductId "PaneReel.Setup.Test." + FixtureId
+  #define MenuGroup "PaneReel Setup Test " + FixtureId
 #else
-  #define ProductId "Wiri.Native"
-  #define MenuGroup "Wiri"
+  #define ProductId "PaneReel.Native"
+  #define MenuGroup "PaneReel"
 #endif
 
 [Setup]
 AppId={#ProductId}
-AppName=Wiri
+AppName=PaneReel
 AppVersion={#ProductVersion}
-AppVerName=Wiri {#ProductVersion}
-AppPublisher=Wiri contributors
-AppPublisherURL=https://github.com/jolionlands/wiri
-AppSupportURL=https://github.com/jolionlands/wiri/issues
-AppUpdatesURL=https://github.com/jolionlands/wiri/releases
+AppVerName=PaneReel {#ProductVersion}
+AppPublisher=PaneReel contributors
+AppPublisherURL=https://github.com/luxiaogen/PaneReel
+AppSupportURL=https://github.com/luxiaogen/PaneReel/issues
+AppUpdatesURL=https://github.com/luxiaogen/PaneReel/releases
 VersionInfoVersion={#ProductVersion}
 PrivilegesRequired=lowest
 #if PackageArch == "arm64"
@@ -34,9 +34,9 @@ ArchitecturesAllowed=x64compatible and not arm64
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 #ifdef Fixture
-DefaultDirName={#FixtureRoot}\Programs\Wiri
+DefaultDirName={#FixtureRoot}\Programs\PaneReel
 #else
-DefaultDirName={localappdata}\Programs\Wiri
+DefaultDirName={localappdata}\Programs\PaneReel
 #endif
 DefaultGroupName={#MenuGroup}
 DisableProgramGroupPage=yes
@@ -45,8 +45,8 @@ AllowNoIcons=no
 UsePreviousAppDir=yes
 UsePreviousGroup=no
 UninstallFilesDir={app}\.setup
-UninstallDisplayName=Wiri
-UninstallDisplayIcon={app}\wiri-settings.exe
+UninstallDisplayName=PaneReel
+UninstallDisplayIcon={app}\panereel-settings.exe
 Uninstallable=yes
 CreateUninstallRegKey=yes
 CloseApplications=no
@@ -61,19 +61,20 @@ SolidCompression=yes
 
 [Files]
 ; Payload removal is hash-checked by CurUninstallStepChanged. Modified files survive.
-Source: "{#Stage}\payload\wiri.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
-Source: "{#Stage}\payload\wiri-ctl.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
-Source: "{#Stage}\payload\wiri-settings.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#Stage}\payload\panereel.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#Stage}\payload\panereel-ctl.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#Stage}\payload\panereel-settings.exe"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
+Source: "{#Stage}\payload\LICENSE"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#Stage}\payload\README.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
 Source: "{#Stage}\payload\WINDOWS-SETUP.md"; DestDir: "{app}"; Flags: ignoreversion uninsneveruninstall
-Source: "{#Stage}\payload\examples\default_config.kdl"; DestDir: "{app}\examples"; Flags: ignoreversion uninsneveruninstall
+Source: "{#Stage}\payload\examples\panereel.kdl"; DestDir: "{app}\examples"; Flags: ignoreversion uninsneveruninstall
 Source: "{#Stage}\package.ini"; DestDir: "{app}\.setup"; DestName: "installed.ini"; Flags: ignoreversion
 Source: "{#Stage}\package.json"; DestDir: "{app}\.setup"; Flags: ignoreversion
 Source: "{#Stage}\package.ini"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\Wiri"; Filename: "{app}\wiri.exe"; WorkingDir: "{app}"; Comment: "Start the Wiri window manager"; Flags: uninsneveruninstall
-Name: "{group}\Wiri Settings"; Filename: "{app}\wiri-settings.exe"; WorkingDir: "{app}"; Comment: "Configure Wiri without starting window management"; Flags: uninsneveruninstall
+Name: "{group}\PaneReel"; Filename: "{app}\panereel.exe"; WorkingDir: "{app}"; Comment: "Start the PaneReel window manager"; Flags: uninsneveruninstall
+Name: "{group}\PaneReel Settings"; Filename: "{app}\panereel-settings.exe"; WorkingDir: "{app}"; Comment: "Configure PaneReel without starting window management"; Flags: uninsneveruninstall
 
 [Code]
 type
@@ -113,7 +114,7 @@ end;
 function EnvironmentKey: String;
 begin
 #ifdef Fixture
-  Result := 'Software\Wiri\InstallerFixtures\{#FixtureId}\Environment';
+  Result := 'Software\PaneReel\InstallerFixtures\{#FixtureId}\Environment';
 #else
   Result := 'Environment';
 #endif
@@ -122,7 +123,7 @@ end;
 function RunKey: String;
 begin
 #ifdef Fixture
-  Result := 'Software\Wiri\InstallerFixtures\{#FixtureId}\Run';
+  Result := 'Software\PaneReel\InstallerFixtures\{#FixtureId}\Run';
 #else
   Result := 'Software\Microsoft\Windows\CurrentVersion\Run';
 #endif
@@ -142,7 +143,7 @@ begin
 #ifdef Fixture
   Result := '{#FixtureRoot}\recovery';
 #else
-  Result := ExpandConstant('{localappdata}\wiri\setup-recovery');
+  Result := ExpandConstant('{localappdata}\panereel\setup-recovery');
 #endif
 end;
 
@@ -262,18 +263,19 @@ end;
 function PayloadName(I: Integer): String;
 begin
   case I of
-    0: Result := 'wiri.exe';
-    1: Result := 'wiri-ctl.exe';
-    2: Result := 'wiri-settings.exe';
+    0: Result := 'panereel.exe';
+    1: Result := 'panereel-ctl.exe';
+    2: Result := 'panereel-settings.exe';
     3: Result := 'README.md';
     4: Result := 'WINDOWS-SETUP.md';
-    5: Result := 'examples\default_config.kdl';
+    5: Result := 'examples\panereel.kdl';
+    6: Result := 'LICENSE';
   end;
 end;
 
 function ShortcutName(I: Integer): String;
 begin
-  if I = 0 then Result := 'Wiri.lnk' else Result := 'Wiri Settings.lnk';
+  if I = 0 then Result := 'PaneReel.lnk' else Result := 'PaneReel Settings.lnk';
 end;
 
 function MatchesHash(const FileName, Hash: String): Boolean;
@@ -284,7 +286,7 @@ end;
 
 function ExistingReceipt: Boolean;
 begin
-  Result := (GetIniString('package', 'name', '', Receipt) = 'Wiri') and
+  Result := (GetIniString('package', 'name', '', Receipt) = 'PaneReel') and
     (GetIniInt('package', 'schema', 0, 0, 1, Receipt) = 1) and
     SamePath(UnhexText(GetIniString('install', 'directory.utf16hex', '', Receipt)), ExpandConstant('{app}'));
 end;
@@ -340,15 +342,15 @@ function InitializeSetup: Boolean;
 begin
   Result := True;
 #ifdef Fixture
-  if not FileExists('{#FixtureRoot}\.wiri-setup-fixture') then Result := False;
+  if not FileExists('{#FixtureRoot}\.panereel-setup-fixture') then Result := False;
 #endif
 end;
 
 procedure InitializeWizard;
 begin
   WizardForm.WelcomeLabel2.Caption :=
-    'Install or repair Wiri for this Windows account.' + #13#10#13#10 +
-    'Setup adds Wiri and Wiri Settings to Start. It preserves existing configuration and backups.' + #13#10#13#10 +
+    'Install or repair PaneReel for this Windows account.' + #13#10#13#10 +
+    'Setup adds PaneReel and PaneReel Settings to Start. It preserves existing configuration and backups.' + #13#10#13#10 +
     'Setup does not start window management. Start with Windows keeps its current setting.';
 end;
 
@@ -357,9 +359,9 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := MemoDirInfo + NewLine + MemoGroupInfo + NewLine +
     'CLI: one canonical application directory on the current user PATH.' + NewLine +
-    'Migration: only SHA-256-verified older Wiri images are backed up and removed.' + NewLine +
+    'Migration: only SHA-256-verified older PaneReel images are backed up and removed.' + NewLine +
     'Existing configuration, logs and user files remain in place.' + NewLine +
-    'Setup does not launch Wiri or enable startup.';
+    'Setup does not launch PaneReel or enable startup.';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -372,16 +374,16 @@ begin
     if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#ProductId}_is1',
       'InstallLocation', RegisteredDir) then
       if (RegisteredDir <> '') and not SamePath(RegisteredDir, ExpandConstant('{app}')) then
-        RaiseException('Wiri is already registered at ' + RegisteredDir + '. Repair that installation or uninstall it before choosing another directory.');
+        RaiseException('PaneReel is already registered at ' + RegisteredDir + '. Repair that installation or uninstall it before choosing another directory.');
 #ifdef Fixture
     if Pos(Lowercase('{#FixtureRoot}\'), Lowercase(ExpandConstant('{app}') + '\')) <> 1 then
       RaiseException('Fixture application directory must be inside its owned root.');
 #endif
     if SamePath(ExpandConstant('{app}'), LegacyDir) or
       SamePath(ExpandConstant('{app}'), ExpandConstant('{%USERPROFILE}')) or
-      SamePath(ExpandConstant('{app}'), ExpandConstant('{userappdata}\wiri')) or
-      SamePath(ExpandConstant('{app}'), ExpandConstant('{localappdata}\wiri')) then
-      RaiseException('Choose a dedicated Wiri application directory, separate from user data and legacy binaries.');
+      SamePath(ExpandConstant('{app}'), ExpandConstant('{userappdata}\panereel')) or
+      SamePath(ExpandConstant('{app}'), ExpandConstant('{localappdata}\panereel')) then
+      RaiseException('Choose a dedicated PaneReel application directory, separate from user data and legacy binaries.');
     ExtractTemporaryFile('package.ini');
     PackageIni := ExpandConstant('{tmp}\package.ini');
     IsRepair := ExistingReceipt;
@@ -397,7 +399,7 @@ begin
         end;
       end;
     end;
-    for I := 0 to 5 do begin
+    for I := 0 to 6 do begin
       Name := PayloadName(I); FileName := ExpandConstant('{app}\') + Name;
       if DirExists(FileName) then RaiseException('A directory occupies a package file: ' + FileName);
       if FileExists(FileName) then begin
@@ -417,12 +419,12 @@ begin
           RaiseException('The Start Menu shortcut was modified; preserve or move it before repair: ' + FileName);
       end;
     end;
-    if FileExists(LegacyDir + '\wiri.exe') and not MatchesHash(LegacyDir + '\wiri.exe', '{#LegacyDaemonHash}') then
-      RaiseException('Unknown legacy wiri.exe. Setup will not replace or remove it.');
-    if FileExists(LegacyDir + '\wiri-ctl.exe') and not MatchesHash(LegacyDir + '\wiri-ctl.exe', '{#LegacyCtlHash}') then
-      RaiseException('Unknown legacy wiri-ctl.exe. Setup will not replace or remove it.');
+    if FileExists(LegacyDir + '\panereel.exe') and not MatchesHash(LegacyDir + '\panereel.exe', '{#LegacyDaemonHash}') then
+      RaiseException('Unknown legacy panereel.exe. Setup will not replace or remove it.');
+    if FileExists(LegacyDir + '\panereel-ctl.exe') and not MatchesHash(LegacyDir + '\panereel-ctl.exe', '{#LegacyCtlHash}') then
+      RaiseException('Unknown legacy panereel-ctl.exe. Setup will not replace or remove it.');
     ReadRegistration(EnvironmentKey, 'Path', PathBefore);
-    ReadRegistration(RunKey, 'wiri', RunBefore);
+    ReadRegistration(RunKey, 'panereel', RunBefore);
     PathAfter := PathBefore;
     PathOwned := False;
     WasPathOwned := False;
@@ -447,10 +449,10 @@ begin
     RunAfter := RunBefore;
     if RunBefore.Exists then begin
       Target := StartupTarget(RunBefore.Value, Args);
-      if SamePath(Target, LegacyDir + '\wiri.exe') and MatchesHash(Target, '{#LegacyDaemonHash}') then
-        RunAfter.Value := '"' + ExpandConstant('{app}\wiri.exe') + '"' + Args
-      else if not (IsRepair and SamePath(Target, ExpandConstant('{app}\wiri.exe'))) then
-        RaiseException('The existing Wiri startup entry is not verified as owned. Preserve or resolve it before setup.');
+      if SamePath(Target, LegacyDir + '\panereel.exe') and MatchesHash(Target, '{#LegacyDaemonHash}') then
+        RunAfter.Value := '"' + ExpandConstant('{app}\panereel.exe') + '"' + Args
+      else if not (IsRepair and SamePath(Target, ExpandConstant('{app}\panereel.exe'))) then
+        RaiseException('The existing PaneReel startup entry is not verified as owned. Preserve or resolve it before setup.');
     end;
     Folder := RecoveryRoot + '\setup-' + GetDateTimeString('yyyymmdd-hhnnss', '-', ':');
     N := 0;
@@ -464,7 +466,7 @@ begin
     SaveRegistration('run.after', RunAfter, RecoveryDir + '\recovery.ini');
     WriteIni('install', 'directory.utf16hex', HexText(ExpandConstant('{app}')), RecoveryDir + '\recovery.ini');
     WriteIni('install', 'legacy.utf16hex', HexText(LegacyDir), RecoveryDir + '\recovery.ini');
-    for I := 0 to 5 do begin
+    for I := 0 to 6 do begin
       Name := PayloadName(I); FileName := ExpandConstant('{app}\') + Name;
       if FileExists(FileName) then BackupFile(FileName, RecoveryDir + '\previous\' + Name);
     end;
@@ -473,8 +475,8 @@ begin
       Name := ShortcutName(I); FileName := ExpandConstant('{group}\') + Name;
       if FileExists(FileName) then BackupFile(FileName, RecoveryDir + '\shortcuts\' + Name);
     end;
-    if FileExists(LegacyDir + '\wiri.exe') then BackupFile(LegacyDir + '\wiri.exe', RecoveryDir + '\legacy\wiri.exe');
-    if FileExists(LegacyDir + '\wiri-ctl.exe') then BackupFile(LegacyDir + '\wiri-ctl.exe', RecoveryDir + '\legacy\wiri-ctl.exe');
+    if FileExists(LegacyDir + '\panereel.exe') then BackupFile(LegacyDir + '\panereel.exe', RecoveryDir + '\legacy\panereel.exe');
+    if FileExists(LegacyDir + '\panereel-ctl.exe') then BackupFile(LegacyDir + '\panereel-ctl.exe', RecoveryDir + '\legacy\panereel-ctl.exe');
     Prepared := True;
   except
     Result := GetExceptionMessage;
@@ -487,7 +489,7 @@ begin
   FileName := LegacyDir + '\' + Name;
   if not FileExists(FileName) then Exit;
   if not MatchesHash(FileName, Expected) then RaiseException('Legacy image changed during setup; migration stopped.');
-  if not DeleteFile(FileName) then RaiseException('Cannot remove legacy Wiri image. Stop Wiri using Settings and retry.');
+  if not DeleteFile(FileName) then RaiseException('Cannot remove legacy PaneReel image. Stop PaneReel using Settings and retry.');
   Removed := True;
 end;
 
@@ -495,12 +497,12 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var Current: TRegistration; RepairCommand, UninstallKey, Name: String; I: Integer;
 begin
   ; { Inno explicitly protects its source executable before ssInstall. }
-  if CurStep = ssInstall then BackupFile(ExpandConstant('{srcexe}'), RecoveryDir + '\WiriSetup.exe');
+  if CurStep = ssInstall then BackupFile(ExpandConstant('{srcexe}'), RecoveryDir + '\PaneReelSetup.exe');
   if CurStep = ssPostInstall then begin
     ReadRegistration(EnvironmentKey, 'Path', Current);
     if not SameRegistration(Current, PathBefore) then RaiseException('User PATH changed during setup; retry to preserve the new value.');
-    ReadRegistration(RunKey, 'wiri', Current);
-    if not SameRegistration(Current, RunBefore) then RaiseException('Wiri startup changed during setup; retry to preserve the new value.');
+    ReadRegistration(RunKey, 'panereel', Current);
+    if not SameRegistration(Current, RunBefore) then RaiseException('PaneReel startup changed during setup; retry to preserve the new value.');
     ; { The durable receipt must succeed before moving the old executable or registrations. }
     WriteIni('install', 'directory.utf16hex', HexText(ExpandConstant('{app}')), Receipt);
     WriteIni('install', 'recovery.utf16hex', HexText(RecoveryDir), Receipt);
@@ -511,18 +513,18 @@ begin
       Name := ShortcutName(I);
       WriteIni('icons', Name, GetSHA256OfFile(ExpandConstant('{group}\') + Name), Receipt);
     end;
-    RepairCommand := '"' + RecoveryDir + '\WiriSetup.exe" /CURRENTUSER /REPAIR /DIR="' + ExpandConstant('{app}') + '"';
+    RepairCommand := '"' + RecoveryDir + '\PaneReelSetup.exe" /CURRENTUSER /REPAIR /DIR="' + ExpandConstant('{app}') + '"';
     UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#ProductId}_is1';
     if not RegWriteStringValue(HKCU, UninstallKey, 'ModifyPath', RepairCommand) then RaiseException('Cannot register Repair.');
     if not RegWriteDWordValue(HKCU, UninstallKey, 'NoModify', 0) then RaiseException('Cannot register Repair availability.');
     if not RegWriteStringValue(HKCU, UninstallKey, 'InstallReceipt', Receipt) then RaiseException('Cannot register the installation receipt.');
     if not RegWriteStringValue(HKCU, UninstallKey, 'RecoveryDirectory', RecoveryDir) then RaiseException('Cannot register the recovery directory.');
-    RemoveLegacy('wiri.exe', '{#LegacyDaemonHash}', RemovedDaemon);
-    RemoveLegacy('wiri-ctl.exe', '{#LegacyCtlHash}', RemovedCtl);
+    RemoveLegacy('panereel.exe', '{#LegacyDaemonHash}', RemovedDaemon);
+    RemoveLegacy('panereel-ctl.exe', '{#LegacyCtlHash}', RemovedCtl);
     PathChanged := not SameRegistration(PathBefore, PathAfter);
     if PathChanged then WriteRegistration(EnvironmentKey, 'Path', PathAfter);
     RunChanged := not SameRegistration(RunBefore, RunAfter);
-    if RunChanged then WriteRegistration(RunKey, 'wiri', RunAfter);
+    if RunChanged then WriteRegistration(RunKey, 'panereel', RunAfter);
     Log('Recovery inventory: ' + RecoveryDir);
   end;
   if CurStep = ssDone then Completed := True;
@@ -539,13 +541,13 @@ begin
       if SameRegistration(Current, PathAfter) then WriteRegistration(EnvironmentKey, 'Path', PathBefore);
     end;
     if RunChanged then begin
-      ReadRegistration(RunKey, 'wiri', Current);
-      if SameRegistration(Current, RunAfter) then WriteRegistration(RunKey, 'wiri', RunBefore);
+      ReadRegistration(RunKey, 'panereel', Current);
+      if SameRegistration(Current, RunAfter) then WriteRegistration(RunKey, 'panereel', RunBefore);
     end;
-    if RemovedDaemon and not FileExists(LegacyDir + '\wiri.exe') then
-      CopyFile(RecoveryDir + '\legacy\wiri.exe', LegacyDir + '\wiri.exe', True);
-    if RemovedCtl and not FileExists(LegacyDir + '\wiri-ctl.exe') then
-      CopyFile(RecoveryDir + '\legacy\wiri-ctl.exe', LegacyDir + '\wiri-ctl.exe', True);
+    if RemovedDaemon and not FileExists(LegacyDir + '\panereel.exe') then
+      CopyFile(RecoveryDir + '\legacy\panereel.exe', LegacyDir + '\panereel.exe', True);
+    if RemovedCtl and not FileExists(LegacyDir + '\panereel-ctl.exe') then
+      CopyFile(RecoveryDir + '\legacy\panereel-ctl.exe', LegacyDir + '\panereel-ctl.exe', True);
   except
     Log('Registration rollback needs manual recovery: ' + RecoveryDir + ': ' + GetExceptionMessage);
   end;
@@ -580,7 +582,7 @@ begin
     LastError := DLLGetLastError;
     Sleep(100);
   end;
-  RaiseException('Cannot remove ' + FileName + ': ' + SysErrorMessage(LastError) + '. Stop Wiri using Settings, then retry.');
+  RaiseException('Cannot remove ' + FileName + ': ' + SysErrorMessage(LastError) + '. Stop PaneReel using Settings, then retry.');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -600,15 +602,15 @@ begin
         WriteRegistration(EnvironmentKey, 'Path', Current);
       end;
     end;
-    ReadRegistration(RunKey, 'wiri', Current);
+    ReadRegistration(RunKey, 'panereel', Current);
     if Current.Exists then begin
       Target := StartupTarget(Current.Value, Args);
-      if SamePath(Target, ExpandConstant('{app}\wiri.exe')) then begin
+      if SamePath(Target, ExpandConstant('{app}\panereel.exe')) then begin
         Current.Exists := False;
-        WriteRegistration(RunKey, 'wiri', Current);
+        WriteRegistration(RunKey, 'panereel', Current);
       end;
     end;
-    for I := 0 to 5 do begin
+    for I := 0 to 6 do begin
       Name := PayloadName(I); FileName := ExpandConstant('{app}\') + Name;
       RemoveOwnedFile(FileName, GetIniString('files', Name, '', Receipt));
     end;

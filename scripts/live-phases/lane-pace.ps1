@@ -29,9 +29,9 @@ layout {
 window-rule { match title="^h90-"; default-column-width { fixed 350; }; }
 '@
 $h90Daemon = $null; $h90Forms = @(); $h90Evidence = [ordered]@{}
-$h90Log = Join-Path $D 'wiri.stderr90.log'
+$h90Log = Join-Path $D 'panereel.stderr90.log'
 try {
-    $h90Daemon = Start-WiriWithConfig $h90Config $h90Log
+    $h90Daemon = Start-PaneReelWithConfig $h90Config $h90Log
     foreach ($i in 1..1) { $h90Forms += [TestForms]::Open("h90-$i", 120, 120, 160); Start-Sleep -Milliseconds 1800 }
     $h90Form = $h90Forms[-1]
     FocusForm $h90Form
@@ -104,6 +104,6 @@ try {
 } catch { $_ | Out-String | Set-Content (Join-Path $D 'h90-pace-error.txt') }
 finally {
     foreach ($h in $h90Forms) { if ([LT]::IsWindow($h)) { [TestForms]::CloseForm($h) } }
-    if ($null -ne $h90Daemon) { Stop-WiriGracefully $h90Daemon 'h90' }
+    if ($null -ne $h90Daemon) { Stop-PaneReelGracefully $h90Daemon 'h90' }
     $h90Evidence | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $D 'h90-pace.json')
 }

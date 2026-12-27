@@ -10,17 +10,17 @@ $fixture = Join-Path $root 'witness.exe'
 Add-Type -TypeDefinition ([IO.File]::ReadAllText("$PSScriptRoot/private-desktop.cs")) -ReferencedAssemblies 'System.Drawing','System.Core'
 Add-Type -TypeDefinition ([IO.File]::ReadAllText("$PSScriptRoot/private-desktop-witness.cs")) -OutputAssembly $fixture -OutputType WindowsApplication
 $id = [Guid]::NewGuid().ToString('N')
-$pipe = '\\.\pipe\wiri_source_placement_' + $id
+$pipe = '\\.\pipe\panereel_source_placement_' + $id
 $config = Join-Path $root 'config.kdl'
 $environment = @{
-    WIRI_PIPE = $pipe
-    WIRI_CONFIG = $config
+    PANEREEL_PIPE = $pipe
+    PANEREEL_CONFIG = $config
     NIRI_CONFIG = $null
     APPDATA = (New-Item -ItemType Directory "$root/roaming").FullName
     LOCALAPPDATA = (New-Item -ItemType Directory "$root/local").FullName
-    WIRI_SNAPSHOT_DIR = "$root/snapshots"
+    PANEREEL_SNAPSHOT_DIR = "$root/snapshots"
 }
-$session = [WiriNativeDesktop]::new($id, @($image, $fixture))
+$session = [PaneReelNativeDesktop]::new($id, @($image, $fixture))
 $windows = @()
 $daemon = $null
 $report = [ordered]@{ daemon_sha256 = (Get-FileHash -LiteralPath $image).Hash }
@@ -44,7 +44,7 @@ function New-Witness([string]$Class, [string[]]$Arguments) {
 function Request([string]$Type, [hashtable]$Fields = @{}) {
     $request = @{type = $Type}
     if ($Fields.Count) { $request.data = $Fields }
-    $reply = [WiriNativeDesktop]::Request($pipe, $daemon.Id, ($request | ConvertTo-Json -Compress)) | ConvertFrom-Json
+    $reply = [PaneReelNativeDesktop]::Request($pipe, $daemon.Id, ($request | ConvertTo-Json -Compress)) | ConvertFrom-Json
     if (!$reply.success) { throw "The private daemon rejected $Type ($($reply.error))." }
     $reply.result
 }
@@ -52,7 +52,7 @@ function Find-Tile($Witness) {
     (Request 'windows').windows | Where-Object { $_.id -eq $Witness.window.ToInt64() }
 }
 function Bounds($Witness) { $session.Edges($Witness.window) -join ',' }
-function Visible($Witness) { $session.FindWindow($Witness.process, 'WiriLifecycleWitness') -eq $Witness.window }
+function Visible($Witness) { $session.FindWindow($Witness.process, 'PaneReelLifecycleWitness') -eq $Witness.window }
 function Hide-ForProbe($Witness) {
     $session.HideWindow($Witness.window)
     Wait-Until { !(Visible $Witness) } 'The owned HWND did not become hidden.'
@@ -67,10 +67,10 @@ function Arrange([int]$Gap) {
 
 try {
     Write-Config 8
-    $source = New-Witness 'WiriLifecycleWitness' @()
+    $source = New-Witness 'PaneReelLifecycleWitness' @()
     $windows += $source
     $session.ParkSource($source.window)
-    $peer = New-Witness 'WiriLifecycleWitness' @()
+    $peer = New-Witness 'PaneReelLifecycleWitness' @()
     $windows += $peer
     $shell = New-Witness 'Progman' @('--wallpaper-host')
     $windows += $shell
@@ -120,7 +120,7 @@ try {
     $report.native_slot_after = Slot (Find-Tile $source)
 
     # Keep the source parked while Windows hides the ordinary selected tile behind
-    # Wiri's cache. Both recovery paths must show the peer on this same workspace.
+    # PaneReel's cache. Both recovery paths must show the peer on this same workspace.
     $null = Request 'focus_window' @{ window_hwnd = $peer.window.ToInt64() }
     $null = Request 'save_snapshot' @{ name = 'active' }
     $session.ParkSource($source.window)
@@ -181,7 +181,7 @@ try {
 
     foreach ($policy in 'active','named') {
         $null = Request 'switch_workspace' @{ id = 2 }
-        $kept = New-Witness 'WiriLifecycleWitness' @()
+        $kept = New-Witness 'PaneReelLifecycleWitness' @()
         $windows += $kept
         Wait-Until { (Find-Tile $kept).workspace_id -and (Find-Tile $kept).workspace_id -ne $destination } 'The witness did not join the empty workspace.'
         $keptWorkspace = (Find-Tile $kept).workspace_id

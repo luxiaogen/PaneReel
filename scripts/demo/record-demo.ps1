@@ -1,4 +1,4 @@
-# Record the wiri README demo: a 45-50 s desktop capture with burned-in captions,
+# Record the panereel README demo: a 45-50 s desktop capture with burned-in captions,
 # plus the files GitHub needs (an MP4, a looping WebP and a poster frame).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo\record-demo.ps1
@@ -7,14 +7,14 @@
 #   powershell ... -File scripts\demo\record-demo.ps1 -NoClips         # skip the per-segment WebPs
 #
 # What it does, in order
-#   1. takes the machine-wide desktop mutex Global\wiri-live-test (an official live cycle
-#      may hold it for up to two hours) and refuses to run next to another wiri,
-#   2. drives wiri from THIS worktree's target\release with a throwaway profile and the
+#   1. takes the machine-wide desktop mutex Global\panereel-live-test (an official live cycle
+#      may hold it for up to two hours) and refuses to run next to another panereel,
+#   2. drives panereel from THIS worktree's target\release with a throwaway profile and the
 #      showcase config written below, in the script's own WinForms windows only,
 #   3. records the desktop with ffmpeg gdigrab at 30 fps while it plays seven short
 #      segments (columns, move/resize, tabs, workspaces, overview, float/fullscreen,
 #      unified grid), pausing about a second after every action,
-#   4. quits wiri, closes every window it opened, restores any window it had to park,
+#   4. quits panereel, closes every window it opened, restores any window it had to park,
 #      releases the mutex, and only then encodes (encoding needs no desktop),
 #   5. writes docs/assets/demo.mp4 (H.264, faststart), demo.webp (looping, 960 px),
 #      demo-poster.png and, when the budget allows, one small clip-<segment>.webp each.
@@ -55,12 +55,12 @@ $timelinePath = Join-Path $StageDir 'timeline.json'
 # Wall-clock seconds between the capture device coming up and the timeline's zero: the
 # script waits this long after ffmpeg reports 'Capturing' before it starts its stopwatch.
 $captureOffset = 0.4
-$wiri = Join-Path $repo 'target\release\wiri.exe'
-$ctl = Join-Path $repo 'target\release\wiri-ctl.exe'
+$panereel = Join-Path $repo 'target\release\panereel.exe'
+$ctl = Join-Path $repo 'target\release\panereel-ctl.exe'
 
 New-Item -ItemType Directory -Force $StageDir, $session, $captionsDir, $fontsDir, $framesDir, $OutDir | Out-Null
 $runLog = Join-Path $StageDir 'run.log'
-Set-Content -Path $runLog -Value ("# wiri demo run " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+Set-Content -Path $runLog -Value ("# panereel demo run " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
 $clock = [Diagnostics.Stopwatch]::StartNew()
 
 function Log([string]$message) {
@@ -81,10 +81,10 @@ Log "ffmpeg: $ffmpeg"
 
 # --- the showcase config --------------------------------------------------------
 # #GRID# is empty for the first six segments and becomes the opt-in unified grid for
-# the last one: the script writes the file again and wiri hot-reloads it, which is
+# the last one: the script writes the file again and panereel hot-reloads it, which is
 # exactly what the README tells a user to do.
 $configTemplate = @'
-// wiri demo config: the look and the keys the README video uses.
+// panereel demo config: the look and the keys the README video uses.
 // scripts/demo/record-demo.ps1 writes this into a throwaway profile and reloads it
 // with `layout { unified-grid }` for the last segment.
 version "1.0"
@@ -94,7 +94,7 @@ input {
 }
 
 binds {
-    // Keep wiri's built-in keymap and add only what the video needs.
+    // Keep panereel's built-in keymap and add only what the video needs.
     extend-defaults
 
     // niri's own up/down workspace keys, so the vertical slide has a key of its own.
@@ -108,7 +108,7 @@ binds {
     // through this machine's keyboard hook, and the video needs the resize to be visible.
     Mod+W { switch-preset-column-width; }
 
-    // wiri's opt-in diagonal actions (README, "Unified XY grid").  A bind on the same
+    // panereel's opt-in diagonal actions (README, "Unified XY grid").  A bind on the same
     // keys as a built-in wins, so Mod+Alt+J and Mod+Alt+L replace the built-in
     // Mod+J (move-window-down) and Mod+L (scroll-right) in this demo config.
     Mod+Alt+U { focus-up-left; }
@@ -193,7 +193,7 @@ foreach ($segment in $segments) {
     Set-Content -Path (Join-Path $captionsDir ($segment.key + '.txt')) -Value $segment.caption -Encoding ASCII
 }
 
-# --- wiri-ctl -------------------------------------------------------------------
+# --- panereel-ctl -------------------------------------------------------------------
 function Invoke-Ctl([string[]]$CtlArgs, [int]$TimeoutSeconds = 10) {
     $psi = New-Object Diagnostics.ProcessStartInfo $ctl
     $psi.Arguments = ($CtlArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
@@ -331,7 +331,7 @@ function Focus-DemoWindow([string]$caption) {
     [void][DemoApps]::Repaint($handle)
 }
 
-# With a second display extended, wiri numbers workspaces globally: the ids of the primary
+# With a second display extended, panereel numbers workspaces globally: the ids of the primary
 # monitor's two rows are not 1 and 2 any more, so they are read back from the windows that sit
 # on them.  The move commands take an index (a monitor-relative workspace number), which is
 # why the moves can keep using 1 and 2.
@@ -418,7 +418,7 @@ function Get-FocusLine([string]$label) {
     return $title
 }
 
-# With a second display extended to the right, a window wiri opens on the other output would
+# With a second display extended to the right, a window panereel opens on the other output would
 # be missing from the 1366x768 capture of the primary monitor.  Every window the demo uses has
 # to be inside the primary rect; one that opened on DISPLAY2 is dragged back with the daemon's
 # own move-window-to-monitor left.
@@ -514,18 +514,18 @@ $script:apps = @{}
 $script:takeFailed = $false
 $script:captureInfo = $null
 $script:preflightShellHwnds = @()
-$wiriProcess = $null
+$panereelProcess = $null
 $record = $null
 $minimized = @()
 $savedRoaming = $env:APPDATA
 $savedLocal = $env:LOCALAPPDATA
-$savedPipe = $env:WIRI_PIPE
-$savedCfg = $env:WIRI_CONFIG
+$savedPipe = $env:PANEREEL_PIPE
+$savedCfg = $env:PANEREEL_CONFIG
 
 function Test-DesktopBusy {
-    $processes = @(Get-Process wiri -ErrorAction SilentlyContinue)
+    $processes = @(Get-Process panereel -ErrorAction SilentlyContinue)
     if ($processes.Count -gt 0) {
-        return ('a wiri is already running (pid ' + (($processes | ForEach-Object { $_.Id }) -join ', ') + ')')
+        return ('a panereel is already running (pid ' + (($processes | ForEach-Object { $_.Id }) -join ', ') + ')')
     }
     return $null
 }
@@ -541,7 +541,7 @@ function Test-DesktopBusy {
 # instead of encoded.
 $script:shellClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW',
                          'TrayNotifyWnd', 'SysPager', 'Button', 'tooltips_class32',
-                         'Windows.UI.Core.CoreWindow', 'WiriThumbnailOverviewHost', 'WiriDecor',
+                         'Windows.UI.Core.CoreWindow', 'PaneReelThumbnailOverviewHost', 'PaneReelDecor',
                          'IME', 'Default IME', 'MSCTFIME UI',
                          # Windows 11 shell infrastructure that is not a popup
                          'XamlExplorerHostIslandWindow', 'ApplicationManager_DesktopShellWindow',
@@ -618,7 +618,7 @@ function Get-NewShellPopups($windows) {
 
 # Every mock window that is on screen must lie inside the primary monitor: the capture is cut
 # to that monitor's rect, so a window outside it would simply be missing from the video.
-# Windows on an inactive workspace are hidden by wiri and are reported, not checked.
+# Windows on an inactive workspace are hidden by panereel and are reported, not checked.
 function Test-MockWindowsOnPrimary([string]$name) {
     $primary = $script:primaryRect
     if (-not $primary -or $primary.Width -le 0) { return $true }
@@ -758,19 +758,19 @@ if ($EncodeOnly -or $VerifyOnly) {
         Log ("selftest " + $line)
         if ($line -match 'FAILED') { throw "the demo windows do not paint: $line" }
     }
-    if (-not (Test-Path $wiri)) { throw "missing $wiri - build it with: cargo build --release -j 2" }
+    if (-not (Test-Path $panereel)) { throw "missing $panereel - build it with: cargo build --release -j 2" }
 
-    $mutex = New-Object System.Threading.Mutex($false, 'Global\wiri-live-test')
+    $mutex = New-Object System.Threading.Mutex($false, 'Global\panereel-live-test')
     if ($MutexAlreadyHeld) {
         # A wrapper run holds the mutex across a rehearsal and the recording, so a two-hour
         # multi-monitor lane cannot slip in between them.
         $ownsMutex = $true
-        Log 'desktop mutex Global\wiri-live-test already held by this run'
+        Log 'desktop mutex Global\panereel-live-test already held by this run'
     } else {
         try { $ownsMutex = $mutex.WaitOne([TimeSpan]::FromMinutes($LockWaitMinutes)) }
         catch [System.Threading.AbandonedMutexException] { $ownsMutex = $true }
-        if (-not $ownsMutex) { throw "the desktop is held by another wiri run (waited $LockWaitMinutes min)" }
-        Log 'desktop mutex Global\wiri-live-test acquired'
+        if (-not $ownsMutex) { throw "the desktop is held by another panereel run (waited $LockWaitMinutes min)" }
+        Log 'desktop mutex Global\panereel-live-test acquired'
     }
 
     try {
@@ -794,11 +794,11 @@ if ($EncodeOnly -or $VerifyOnly) {
         [void](Test-StrayPopups 'preflight-dismiss' -Dismiss)
         Wait-Seconds 0.4
 
-        # A throwaway profile: wiri's config, state and recovery journal stay in .demo\.
+        # A throwaway profile: panereel's config, state and recovery journal stay in .demo\.
         $roaming = Join-Path $StageDir 'profile\roaming'
         $local = Join-Path $StageDir 'profile\local'
-        New-Item -ItemType Directory -Force (Join-Path $roaming 'wiri'), $local | Out-Null
-        $cfgPath = Join-Path $roaming 'wiri\config.kdl'
+        New-Item -ItemType Directory -Force (Join-Path $roaming 'panereel'), $local | Out-Null
+        $cfgPath = Join-Path $roaming 'panereel\config.kdl'
         [IO.File]::WriteAllText($cfgPath, $configShowcase, (New-Object Text.UTF8Encoding($false)))
         [IO.File]::WriteAllText((Join-Path $StageDir 'showcase-grid.kdl'), $configGrid, (New-Object Text.UTF8Encoding($false)))
         $valid = Invoke-Ctl @('validate-config', $cfgPath)
@@ -825,31 +825,31 @@ if ($EncodeOnly -or $VerifyOnly) {
         [void](Test-StrayPopups 'preflight-final' -Dismiss)
         [DemoNative]::ParkCursor()
 
-        # Start wiri from this worktree with the demo profile and its own pipe.
-        $env:WIRI_PIPE = '\\.\pipe\wiri_demo_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $env:WIRI_CONFIG = $cfgPath
+        # Start panereel from this worktree with the demo profile and its own pipe.
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_demo_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $env:PANEREEL_CONFIG = $cfgPath
         $env:APPDATA = $roaming
         $env:LOCALAPPDATA = $local
         try {
-            $wiriProcess = Start-Process -FilePath $wiri -ArgumentList '-v', '--no-startup-overlay' `
+            $panereelProcess = Start-Process -FilePath $panereel -ArgumentList '-v', '--no-startup-overlay' `
                 -WorkingDirectory $repo -PassThru `
-                -RedirectStandardError (Join-Path $session 'wiri.stderr.log') `
-                -RedirectStandardOutput (Join-Path $session 'wiri.stdout.log')
+                -RedirectStandardError (Join-Path $session 'panereel.stderr.log') `
+                -RedirectStandardOutput (Join-Path $session 'panereel.stdout.log')
         } finally {
             $env:APPDATA = $savedRoaming
             $env:LOCALAPPDATA = $savedLocal
         }
-        $pipePath = $env:WIRI_PIPE
+        $pipePath = $env:PANEREEL_PIPE
         $started = $false
         for ($i = 0; $i -lt 200 -and -not $started; $i++) {
-            if ($wiriProcess.HasExited) { break }
+            if ($panereelProcess.HasExited) { break }
             try { if ([IO.Directory]::GetFiles('\\.\pipe\') -contains $pipePath) { $started = $true; break } } catch { }
             Start-Sleep -Milliseconds 100
         }
-        if (-not $started) { throw 'wiri did not open its pipe' }
+        if (-not $started) { throw 'panereel did not open its pipe' }
         Wait-Seconds 1.2
         $state = Invoke-Ctl @('state')
-        Log ("wiri pid {0}: {1}" -f $wiriProcess.Id, (($state.text -split "`n")[0]))
+        Log ("panereel pid {0}: {1}" -f $panereelProcess.Id, (($state.text -split "`n")[0]))
 
         # The binds the choreography needs must have survived RegisterHotKey; a chord some
         # other program owns would silently do nothing and spoil a whole take.  Windows'
@@ -911,14 +911,14 @@ if ($EncodeOnly -or $VerifyOnly) {
         if (-not (Ensure-OnPrimary 'Editor - notes.md')) {
             throw 'the first demo window did not land on the primary monitor; the capture would miss it'
         }
-        Open-Demo 'chat' 'Chat - #wiri' 1.4
+        Open-Demo 'chat' 'Chat - #panereel' 1.4
         Open-Demo 'music' 'Music - focus' 1.4
-        Move-DemoWindowToWorkspace 'Chat - #wiri' 2
+        Move-DemoWindowToWorkspace 'Chat - #panereel' 2
         Move-DemoWindowToWorkspace 'Music - focus' 2
         Send-Chord 'ctrl+alt+1' 1.2
         # The two rows of the demo, as the daemon numbers them today.
         $script:wsRowOne = Get-WindowWorkspaceId 'Editor - notes.md'
-        $script:wsRowTwo = Get-WindowWorkspaceId 'Chat - #wiri'
+        $script:wsRowTwo = Get-WindowWorkspaceId 'Chat - #panereel'
         if (-not $script:wsRowOne) { $script:wsRowOne = 1 }
         if (-not $script:wsRowTwo) { $script:wsRowTwo = 2 }
         Log ('  rows are workspace {0} (top) and workspace {1} (bottom)' -f $script:wsRowOne, $script:wsRowTwo)
@@ -961,8 +961,8 @@ if ($EncodeOnly -or $VerifyOnly) {
         Wait-Seconds 0.2
         Open-Demo 'terminal' 'Terminal - pwsh' 1.35
         Open-Demo 'notes' 'Notes - checklist.md' 1.35
-        Open-Demo 'browser' 'Browser - wiri.local/docs' 1.35
-        Open-Demo 'files' 'Files - C:\wiri' 1.35
+        Open-Demo 'browser' 'Browser - panereel.local/docs' 1.35
+        Open-Demo 'files' 'Files - C:\panereel' 1.35
         Send-Chord 'ctrl+alt+home' 1.45 'focus-column-first: ride the strip back'
         Stop-Segment
         if (-not $Rehearse) { Save-Snapshot '01-columns' }
@@ -1010,8 +1010,8 @@ if ($EncodeOnly -or $VerifyOnly) {
             Move-DemoWindowToWorkspace $caption 2
             Move-DemoWindowToWorkspace $caption 1
         }
-        Move-DemoWindowToWorkspace 'Browser - wiri.local/docs' 2
-        Move-DemoWindowToWorkspace 'Files - C:\wiri' 2
+        Move-DemoWindowToWorkspace 'Browser - panereel.local/docs' 2
+        Move-DemoWindowToWorkspace 'Files - C:\panereel' 2
         Log ('  workspace 1: ' + (Format-Row $script:wsRowOne))
         Log ('  workspace 2: ' + (Format-Row $script:wsRowTwo))
         foreach ($handle in $script:apps.Values) { [void][DemoApps]::Repaint($handle) }
@@ -1036,7 +1036,7 @@ if ($EncodeOnly -or $VerifyOnly) {
             # Prefer the workspace-1 windows: the jump then always lands where the two
             # segments after this one expect to start.
             $primaryCaptions = @('Editor - notes.md', 'Terminal - pwsh', 'Notes - checklist.md',
-                                 'Browser - wiri.local/docs', 'Files - C:\wiri')
+                                 'Browser - panereel.local/docs', 'Files - C:\panereel')
             $mine = @()
             foreach ($caption in $primaryCaptions) {
                 if ($script:apps.ContainsKey($caption)) { $mine += [Int64]$script:apps[$caption] }
@@ -1190,10 +1190,10 @@ if ($EncodeOnly -or $VerifyOnly) {
         throw
     } finally {
         if ($record -and -not $record.HasExited) { Stop-Process -Id $record.Id -Force -ErrorAction SilentlyContinue }
-        if ($wiriProcess -and -not $wiriProcess.HasExited) {
+        if ($panereelProcess -and -not $panereelProcess.HasExited) {
             $null = Invoke-Ctl @('quit')
-            if (-not $wiriProcess.WaitForExit(8000)) { Stop-Process -Id $wiriProcess.Id -Force -ErrorAction SilentlyContinue }
-            Log 'wiri quit'
+            if (-not $panereelProcess.WaitForExit(8000)) { Stop-Process -Id $panereelProcess.Id -Force -ErrorAction SilentlyContinue }
+            Log 'panereel quit'
         }
         if ($script:apps.Count -gt 0 -and ('DemoApps' -as [type])) {
             $closed = [DemoApps]::CloseAll()
@@ -1212,8 +1212,8 @@ if ($EncodeOnly -or $VerifyOnly) {
             Remove-Item $rawPath -Force -ErrorAction SilentlyContinue
             Log 'contaminated take deleted; nothing from it will be encoded'
         }
-        $env:WIRI_PIPE = $savedPipe
-        $env:WIRI_CONFIG = $savedCfg
+        $env:PANEREEL_PIPE = $savedPipe
+        $env:PANEREEL_CONFIG = $savedCfg
         $env:APPDATA = $savedRoaming
         $env:LOCALAPPDATA = $savedLocal
         if ($ownsMutex -and $MutexAlreadyHeld) {
@@ -1304,7 +1304,7 @@ function Build-CaptionChain([int]$fontSize, [int]$bandHeight, [int]$textY, [int]
         if ($start -lt 0) { $start = 0 }
         $window = "between(t,$($start.ToString([Globalization.CultureInfo]::InvariantCulture)),$($end.ToString([Globalization.CultureInfo]::InvariantCulture)))"
         $parts.Add("drawbox=x=0:y=ih-${bandHeight}:w=iw:h=${bandHeight}:color=0x0A0E15@0.68:t=fill:enable='$window'")
-        $parts.Add("drawtext=fontfile=fonts/segoeuib.ttf:text='wiri':fontcolor=0x7AA2F7:fontsize=${markSize}:x=${markOffset}:y=h-${markY}:enable='$window'")
+        $parts.Add("drawtext=fontfile=fonts/segoeuib.ttf:text='panereel':fontcolor=0x7AA2F7:fontsize=${markSize}:x=${markOffset}:y=h-${markY}:enable='$window'")
         $parts.Add("drawtext=fontfile=fonts/segoeuib.ttf:textfile=captions/$($segment.key).txt:fontcolor=white:fontsize=${fontSize}:x=(w-text_w)/2:y=h-${textY}:enable='$window'")
     }
     return ($parts -join ',')
@@ -1594,7 +1594,7 @@ foreach ($segment in $timeline.segments) {
     if ($glyphs -lt 0.15 -or $glyphs -gt 14) { $verifyLog.Add('  FAIL: the caption text is not legible'); $failures++ }
     # The word mark is small and blue; H.264's 4:2:0 chroma dulls it, so the check asks
     # for its presence, not for its exact colour.
-    if ($mark -lt 8) { $verifyLog.Add('  FAIL: the wiri word mark is missing from the band'); $failures++ }
+    if ($mark -lt 8) { $verifyLog.Add('  FAIL: the panereel word mark is missing from the band'); $failures++ }
 }
 foreach ($key in 'columns', 'tabs', 'overview') {
     $framePath = Join-Path $framesDir ($key + '.png')
@@ -1615,7 +1615,7 @@ $clipTotal = 0.0
 if ($clipFiles.Count -gt 0) { $clipTotal = ($clipFiles | Measure-Object -Property mb -Sum).Sum }
 $assetTotal = (Get-SizeMB $mp4) + (Get-SizeMB $webp) + (Get-SizeMB $poster) + $clipTotal
 $report = New-Object System.Collections.Generic.List[string]
-$report.Add('wiri README demo assets')
+$report.Add('panereel README demo assets')
 $report.Add('recorded   ' + $timeline.recorded)
 $report.Add(('video      {0:F2} s at 1366x768, 30 fps' -f $duration))
 foreach ($segment in $timeline.segments) {

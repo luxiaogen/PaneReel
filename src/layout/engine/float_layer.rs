@@ -16,13 +16,13 @@
 //! - `layout/workspace.rs:655-662`: a window that opens does not take the focus from a fullscreen
 //!   window (`is_active_pending_fullscreen`), so a new float under one stays hidden.
 //!
-//! wiri hides the floats with the mechanism it already has for the floats of other workspaces
+//! panereel hides the floats with the mechanism it already has for the floats of other workspaces
 //! (`show_window(false)`, which `layout { hide-method }` turns into SW_HIDE or a cloak) and shows
 //! them again, at the same place, as soon as niri would draw them. "The floating layer is
 //! active" is `Workspace::active_float` (set by every focus of a float, cleared by every focus
 //! of a tile, native foreground reports included).
 //!
-//! Not modelled: `NoButRaised`. wiri's focus-follows-mouse activation is a normal native
+//! Not modelled: `NoButRaised`. panereel's focus-follows-mouse activation is a normal native
 //! activation, so hovering the fullscreen tile hides the floats as an explicit focus does.
 
 use super::*;
@@ -142,7 +142,7 @@ impl TilingEngine {
         }
     }
 
-    /// A native foreground report for a float that wiri hid under a fullscreen tile. With
+    /// A native foreground report for a float that panereel hid under a fullscreen tile. With
     /// `hide-method "cloak"` the window is still in Alt+Tab, and a report that comes after
     /// the hide grace is the user asking for it, not Windows picking a replacement for a
     /// window hidden a moment ago: the floating layer comes back.

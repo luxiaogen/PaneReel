@@ -141,7 +141,7 @@ impl RecentPreviewSink for DwmRecentWindows {
         }
         *current = Some(mailbox.clone());
         if std::thread::Builder::new()
-            .name("wiri-recent-preview".into())
+            .name("panereel-recent-preview".into())
             .spawn(move || unsafe {
                 run_host(mailbox, delay);
             })
@@ -197,7 +197,7 @@ unsafe fn ensure_class() -> windows::core::Result<()> {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(wnd_proc),
         hInstance: module.into(),
-        lpszClassName: w!("WiriRecentWindowsHost"),
+        lpszClassName: w!("PaneReelRecentWindowsHost"),
         ..Default::default()
     };
     if RegisterClassExW(&wc) == 0 {
@@ -240,8 +240,8 @@ unsafe fn run_host(mailbox: Arc<Mailbox>, delay: u32) {
     let ptr = &mut *host as *mut Host;
     let hwnd = match CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED,
-        w!("WiriRecentWindowsHost"),
-        w!("Wiri Recent Windows"),
+        w!("PaneReelRecentWindowsHost"),
+        w!("PaneReel Recent Windows"),
         WS_POPUP,
         0,
         0,
@@ -394,29 +394,29 @@ unsafe fn refresh(hwnd: HWND, ptr: *mut Host) -> bool {
     // reflect successful real DWM registrations, never merely requested tiles.
     let _ = SetPropW(
         hwnd,
-        w!("WiriRecentThumbnailCount"),
+        w!("PaneReelRecentThumbnailCount"),
         HANDLE(thumbnails.len() as *mut _),
     );
     let selected = frame.previews.iter().find(|p| p.selected);
     let _ = SetPropW(
         hwnd,
-        w!("WiriRecentSelectedWindow"),
+        w!("PaneReelRecentSelectedWindow"),
         HANDLE(selected.map_or(0, |p| p.id.as_isize()) as *mut _),
     );
     let _ = SetPropW(
         hwnd,
-        w!("WiriRecentScope"),
+        w!("PaneReelRecentScope"),
         HANDLE(frame.scope as isize as *mut _),
     );
     let rect = selected.map(|p| p.rect).unwrap_or_default();
     let _ = SetPropW(
         hwnd,
-        w!("WiriRecentPreviewWidth"),
+        w!("PaneReelRecentPreviewWidth"),
         HANDLE(rect.size.w as usize as *mut _),
     );
     let _ = SetPropW(
         hwnd,
-        w!("WiriRecentPreviewHeight"),
+        w!("PaneReelRecentPreviewHeight"),
         HANDLE(rect.size.h as usize as *mut _),
     );
     tracing::debug!(previews = thumbnails.len(), scope = ?frame.scope, "recent-windows previews updated");

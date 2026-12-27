@@ -27,7 +27,7 @@ function Invoke-LaneEPerf {
     $owned = $null
     $sentinels = @()
     $perfDir = Join-Path $D 'perf'
-    $log = Join-Path $perfDir 'local\wiri\wiri.log'
+    $log = Join-Path $perfDir 'local\panereel\panereel.log'
     $evidence = [ordered]@{
         schema = 1; kind = 'info only; no performance thresholds'; unavailable = -1
         machine = $env:COMPUTERNAME; os = @(); observer_reported_os = [Environment]::OSVersion.VersionString
@@ -95,16 +95,16 @@ function Invoke-LaneEPerf {
     }
     try {
         New-Item -ItemType Directory -Force $perfDir | Out-Null
-        PValue 'exe_bytes' (Get-Item $wiri).Length
+        PValue 'exe_bytes' (Get-Item $panereel).Length
         PValue 'ctl_exe_bytes' (Get-Item $ctl).Length
         $evidence.source_commit = (& git rev-parse HEAD | Out-String).Trim()
         $evidence.binary_version = (& $ctl --version | Out-String).Trim()
-        $evidence.exe_sha256 = (Get-FileHash $wiri -Algorithm SHA256).Hash
+        $evidence.exe_sha256 = (Get-FileHash $panereel -Algorithm SHA256).Hash
         $evidence.ctl_sha256 = (Get-FileHash $ctl -Algorithm SHA256).Hash
         $evidence.cpu = @(Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors)
         $evidence.os = @(Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber)
         # The harness has finished and quit all its children. Refuse rather than stop any unrelated process.
-        if (@(Get-Process wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'A wiri process is still running; perf phase will not stop or measure it' }
+        if (@(Get-Process panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'A panereel process is still running; perf phase will not stop or measure it' }
         if (-not ('LaneE.Native' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot '..\perf\Native.cs') }
         # JIT and validate the native counter layout before measuring the child.
         $null = [LaneE.Native]::ReadThreads($PID)
@@ -121,7 +121,7 @@ function Invoke-LaneEPerf {
         $evidence.sentinel_hwnds = @($sentinels | ForEach-Object { [int64]$_ })
         $evidence.before_start = @(FormInfo $sentinels)
         $info = New-Object Diagnostics.ProcessStartInfo
-        $info.FileName = [IO.Path]::GetFullPath($wiri)
+        $info.FileName = [IO.Path]::GetFullPath($panereel)
         $info.Arguments = '-v --no-autostart --config "' + $config + '"'
         $info.UseShellExecute = $false; $info.CreateNoWindow = $true
         $info.RedirectStandardError = $true; $info.RedirectStandardOutput = $true
@@ -129,11 +129,11 @@ function Invoke-LaneEPerf {
         # Only the child's environment changes; all new persistence/log/config files stay in the worktree.
         $info.EnvironmentVariables['LOCALAPPDATA'] = Join-Path $perfDir 'local'
         $info.EnvironmentVariables['APPDATA'] = Join-Path $perfDir 'roaming'
-        $info.EnvironmentVariables['WIRI_CONFIG'] = $config
+        $info.EnvironmentVariables['PANEREEL_CONFIG'] = $config
         # The collector and child must share an explicit endpoint, not the old global prefix.
-        [LaneE.Native]::PipeName = 'wiri_perf_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $info.EnvironmentVariables['WIRI_PIPE'] = '\\.\pipe\' + [LaneE.Native]::PipeName
-        $evidence.pipe = $info.EnvironmentVariables['WIRI_PIPE']
+        [LaneE.Native]::PipeName = 'panereel_perf_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $info.EnvironmentVariables['PANEREEL_PIPE'] = '\\.\pipe\' + [LaneE.Native]::PipeName
+        $evidence.pipe = $info.EnvironmentVariables['PANEREEL_PIPE']
         $height = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height - 64
         $cold = [LaneE.Native]::Start($info, [IntPtr[]]$sentinels, $height, 15000)
         $owned = $cold.Process

@@ -1,4 +1,4 @@
-# Lane T / H58-H61. Parent owns Global\wiri-live-test and the isolated child profile.
+# Lane T / H58-H61. Parent owns Global\panereel-live-test and the isolated child profile.
 # Mouse checks are real SendInput on our forms. Raw PTP is registration-only;
 # DnD capture/kinetics and promoted touch/pen are unit-tested, NOT hardware/OLE evidence.
 & {
@@ -62,7 +62,7 @@
     }
     function TStop($p) {
         if ($null -eq $p -or -not $tOwned.Contains($p) -or $p.HasExited) { return }
-        try { $tDetails['quit-'+$p.Id] = [LaneTNative]::QuitOwned($p.Id,(WiriPipeName)) }
+        try { $tDetails['quit-'+$p.Id] = [LaneTNative]::QuitOwned($p.Id,(PaneReelPipeName)) }
         finally { if (-not $p.WaitForExit(3500)) { $p.Kill(); $null = $p.WaitForExit(5000) } }
     }
     function TConfig([bool]$raw=$false, [bool]$dnd=$false) {
@@ -223,16 +223,16 @@ public static class LaneTNative {
 }
 '@
         $tCursor = [LaneTNative]::Cursor()
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane T refuses an existing daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane T refuses an existing daemon' }
         TWrite (TConfig)
         $tLog = Join-Path $tDir 'stderr.log'
-        $tProcess = Start-Wiri $tLog ($tLog+'.out')
+        $tProcess = Start-PaneReel $tLog ($tLog+'.out')
         $tOwned.Add($tProcess); $null = $tProcess.Handle
         Start-Sleep -Seconds 4
         if ($tProcess.HasExited) { throw 'Lane T daemon exited' }
         TAction 't-workspace' @('focus-workspace','2')
-        TGate 'h60_dnd_host_absent_without_gestures' ([LaneTNative]::MessageWindow('WiriDragGestures',$tProcess.Id) -eq [IntPtr]::Zero) 'no gestures block'
-        TGate 'h61_raw_host_absent_without_touchpad' ([LaneTNative]::MessageWindow('WiriTouchpadRawInput',$tProcess.Id) -eq [IntPtr]::Zero) 'touchpad off'
+        TGate 'h60_dnd_host_absent_without_gestures' ([LaneTNative]::MessageWindow('PaneReelDragGestures',$tProcess.Id) -eq [IntPtr]::Zero) 'no gestures block'
+        TGate 'h61_raw_host_absent_without_touchpad' ([LaneTNative]::MessageWindow('PaneReelTouchpadRawInput',$tProcess.Id) -eq [IntPtr]::Zero) 'touchpad off'
         # Variable names: the harness helpers (Ctl, Shot, CloseFocused) read the caller's $D by
         # dynamic scope, and PowerShell variables are case-insensitive, so a form handle called
         # $d would turn every later Ctl output path into "<hwnd>\<step>.txt" (the first live run
@@ -326,15 +326,15 @@ public static class LaneTNative {
         try { TClose } catch { $tDetails['error-close'] = [string]$_ }
 
         # H60: real drag-and-drop edge evidence. A held left button pressed on one of our own
-        # forms and moved with SendInput (no Mod, so wiri sees a foreign capture drag like an
+        # forms and moved with SendInput (no Mod, so panereel sees a foreign capture drag like an
         # application's) drives the configured edges: the strip scrolls the way niri's does, a
         # dwell at the top/bottom edge steps the workspace once, and the one-shot frame timer
         # stops the moment the pointer leaves the zone and stays stopped. Direction and
         # once-only-ness are asserted; frame cadence never is, because the dwell timing is the
-        # flaky part. Still no OLE claim: the capture heuristic is wiri's own.
+        # flaky part. Still no OLE claim: the capture heuristic is panereel's own.
         try {
             TReload (TConfig $false $true)
-            $tDragOn = [LaneTNative]::MessageWindow('WiriDragGestures',$tProcess.Id)
+            $tDragOn = [LaneTNative]::MessageWindow('PaneReelDragGestures',$tProcess.Id)
             $tScreen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $tEdgeX = $tScreen.Right - 4
             $tEdgeY = $tScreen.Bottom - 4
@@ -428,17 +428,17 @@ public static class LaneTNative {
         # OLE claims.
         try {
             TReload (TConfig $true $true)
-            $tRaw = [LaneTNative]::MessageWindow('WiriTouchpadRawInput',$tProcess.Id)
-            $tDragHost = [LaneTNative]::MessageWindow('WiriDragGestures',$tProcess.Id)
+            $tRaw = [LaneTNative]::MessageWindow('PaneReelTouchpadRawInput',$tProcess.Id)
+            $tDragHost = [LaneTNative]::MessageWindow('PaneReelDragGestures',$tProcess.Id)
             $tRegistered = (LogLines $tLog 'Precision touchpad Raw Input registered').Count
             TGate 'h61_raw_inputsink_registered_on_opt_in' (($tRaw -ne [IntPtr]::Zero) -and $tRegistered -gt 0) @([int64]$tRaw,$tRegistered)
             TReload (TConfig $false $false)
-            $tRawOff = [LaneTNative]::MessageWindow('WiriTouchpadRawInput',$tProcess.Id)
-            $tDragOff = [LaneTNative]::MessageWindow('WiriDragGestures',$tProcess.Id)
+            $tRawOff = [LaneTNative]::MessageWindow('PaneReelTouchpadRawInput',$tProcess.Id)
+            $tDragOff = [LaneTNative]::MessageWindow('PaneReelDragGestures',$tProcess.Id)
             TGate 'h60_dnd_host_configured_only' (($tDragHost -ne [IntPtr]::Zero) -and $tDragOff -eq [IntPtr]::Zero) @([int64]$tDragHost,[int64]$tDragOff)
             TGate 'h61_raw_removed_on_off_reload' (($tRawOff -eq [IntPtr]::Zero) -and (-not [LT]::IsWindow($tRaw)) -and (LogLines $tLog 'Precision touchpad Raw Input removed').Count -gt 0) @([int64]$tRawOff,(LogLines $tLog 'Precision touchpad Raw Input removed').Count)
             TReload (TConfig $true $false)
-            $tRawQuit = [LaneTNative]::MessageWindow('WiriTouchpadRawInput',$tProcess.Id)
+            $tRawQuit = [LaneTNative]::MessageWindow('PaneReelTouchpadRawInput',$tProcess.Id)
             TStop $tProcess
             TGate 'h61_raw_removed_on_quit' (($tRawQuit -ne [IntPtr]::Zero) -and (-not [LT]::IsWindow($tRawQuit)) -and $tProcess.HasExited) @([int64]$tRawQuit,$tProcess.HasExited)
         } catch {

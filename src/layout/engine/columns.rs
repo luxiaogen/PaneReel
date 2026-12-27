@@ -396,7 +396,7 @@ impl TilingEngine {
         true
     }
 
-    /// Set the focused column's width to a fraction of the view (the older wiri
+    /// Set the focused column's width to a fraction of the view (the older panereel
     /// presets), or switch to the next preset width.
     pub fn set_column_width_preset(&mut self, preset: ColumnWidthPreset, backend: &BackendHandle) {
         let milli_percent = match preset {

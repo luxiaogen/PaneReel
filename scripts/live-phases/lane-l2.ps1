@@ -6,7 +6,7 @@
 #   focus-floating / focus-tiling / switch-focus-between-floating-and-tiling,
 #   empty-workspace-above-first, fullscreen-backdrop-color and the
 #   recent-windows-close fade.
-# Every action goes through the same parser as a bind: `wiri-ctl action <name>`.
+# Every action goes through the same parser as a bind: `panereel-ctl action <name>`.
 # The lane starts its own daemon with its own config and never touches another
 # tenant's windows.  Gates are h76_* (the h70_ prefix belongs to another lane).
 & {
@@ -37,7 +37,7 @@
     }
     $l2Process = $null
     $l2Forms = New-Object System.Collections.ArrayList
-    $l2Log = Join-Path $l2Dir 'wiri.stderr.log'
+    $l2Log = Join-Path $l2Dir 'panereel.stderr.log'
     $l2Config = @'
 input { mod-key "ctrl-alt"; }
 animations {
@@ -63,12 +63,12 @@ window-rule {
 }
 '@
     # The actions are the same parser binds use; a rejected name or argument list
-    # makes wiri-ctl fail, which L2Action turns into an exception.
+    # makes panereel-ctl fail, which L2Action turns into an exception.
     function L2Action([string]$tag, [string[]]$words) {
         $raw = Ctl ('h76-'+$tag) (@('action') + $words)
         $n = $steps.Count
-        if ($n -eq 0) { throw "wiri-ctl action $($words -join ' ') produced no step" }
-        if ([string]$steps[$n-1].rc -ne '0') { throw "wiri-ctl action $($words -join ' ') failed: $raw" }
+        if ($n -eq 0) { throw "panereel-ctl action $($words -join ' ') produced no step" }
+        if ([string]$steps[$n-1].rc -ne '0') { throw "panereel-ctl action $($words -join ' ') failed: $raw" }
         Start-Sleep -Milliseconds 800
         return $raw
     }
@@ -105,11 +105,11 @@ window-rule {
     # [LT]::Visible rectangle only has L/T/R/B: reading `.W` or `.H` from it gave $null, so every
     # width or height gate of this lane compared nothing with nothing.
     function L2Rect([IntPtr]$h) { return (Rc $h) }
-    # The recent-windows overlay host of THIS daemon (wiri's own switcher class).
+    # The recent-windows overlay host of THIS daemon (panereel's own switcher class).
     function L2RecentHosts {
         if ($null -eq $l2Process) { return @() }
         foreach ($h in [LT]::TopLevel()) {
-            if ([LT]::Class($h) -eq 'WiriRecentWindowsHost' -and [LT]::Pid($h) -eq $l2Process.Id) { $h }
+            if ([LT]::Class($h) -eq 'PaneReelRecentWindowsHost' -and [LT]::Pid($h) -eq $l2Process.Id) { $h }
         }
     }
     function L2RecentHost {
@@ -188,10 +188,10 @@ public static class LaneL2Native {
     }
 }
 '@
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'Lane L2 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'Lane L2 refuses an existing panereel instance'
         }
-        $l2Process = Start-WiriWithConfig $l2Config $l2Log
+        $l2Process = Start-PaneReelWithConfig $l2Config $l2Log
         $null = $l2Process.Handle
         if ($l2Process.HasExited) { throw 'Lane L2 daemon exited at startup' }
         L2Checkpoint 'started'

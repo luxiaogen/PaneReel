@@ -85,14 +85,14 @@ window-rule {
 "@
     }
     function GStart([string]$mode='never', [bool]$single=$false) {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane G refuses an existing wiri instance' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane G refuses an existing panereel instance' }
         [IO.File]::WriteAllText($cfg,(GConfig $mode $single),(New-Object Text.UTF8Encoding($false)))
         $log = Join-Path $gDir ($mode+'-'+$single+'.stderr.log')
-        $p = Start-Wiri $log ($log+'.out')
+        $p = Start-PaneReel $log ($log+'.out')
         $gOwned.Add($p)
         $null = $p.Handle
         Start-Sleep -Seconds 4
-        if ($p.HasExited) { throw 'Lane G wiri exited at startup' }
+        if ($p.HasExited) { throw 'Lane G panereel exited at startup' }
         GAction 'g-workspace-start' @('focus-workspace','2')
         return $p
     }
@@ -191,8 +191,8 @@ public static class LaneGNative {
         lock(forms) { foreach(var f in forms.Values) { if (!f.IsDisposed) f.BeginInvoke((MethodInvoker)delegate { f.Close(); }); } }
     }
     public static string QuitOwned(int pid) {
-        string name=Environment.GetEnvironmentVariable("WIRI_PIPE");
-        if (String.IsNullOrWhiteSpace(name)) name="wiri_control_"+
+        string name=Environment.GetEnvironmentVariable("PANEREEL_PIPE");
+        if (String.IsNullOrWhiteSpace(name)) name="panereel_control_"+
             System.Text.RegularExpressions.Regex.Replace(Environment.UserName,"[^a-zA-Z0-9_.-]","_")+"_"+
             System.Diagnostics.Process.GetCurrentProcess().SessionId;
         if (name.StartsWith(@"\\.\pipe\")) name=name.Substring(9);

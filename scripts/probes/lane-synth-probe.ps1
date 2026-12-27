@@ -1,10 +1,10 @@
 # Standalone probe runner for scripts/live-phases/lane-synth.ps1 (H93).
 #
 # The lead's official cycle dot-sources that lane into scripts/live-test.ps1 and gets the
-# harness helpers ($D, $cfg, $steps, $summary, Ctl, Rc, FocusForm, Start-Wiri, ...) from it.
+# harness helpers ($D, $cfg, $steps, $summary, Ctl, Rc, FocusForm, Start-PaneReel, ...) from it.
 # This runner supplies the same small surface so the *same gate file* can be exercised on the
-# shared desktop in a short, owned probe: it takes Global\wiri-live-test, starts its own wiri
-# from this worktree with its own config, runs only lane-synth's own fixtures, quits that wiri
+# shared desktop in a short, owned probe: it takes Global\panereel-live-test, starts its own panereel
+# from this worktree with its own config, runs only lane-synth's own fixtures, quits that panereel
 # and releases the mutex in a finally block.
 param(
     [string]$Out = '',
@@ -15,27 +15,27 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')) }
 $bin = Join-Path $Root 'target\release'
-$wiri = Join-Path $bin 'wiri.exe'
-$ctl = Join-Path $bin 'wiri-ctl.exe'
-if (-not (Test-Path $wiri)) { throw "No release binary: $wiri" }
+$panereel = Join-Path $bin 'panereel.exe'
+$ctl = Join-Path $bin 'panereel-ctl.exe'
+if (-not (Test-Path $panereel)) { throw "No release binary: $panereel" }
 if (-not $Out) { $Out = Join-Path $Root ('.live\synth-probe-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $D = [System.IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force $D | Out-Null
 $testRoaming = Join-Path $D 'profile\roaming'
 $testLocal = Join-Path $D 'profile\local'
 New-Item -ItemType Directory -Force $testRoaming, $testLocal | Out-Null
-$cfg = Join-Path $testRoaming 'wiri\config.kdl'
+$cfg = Join-Path $testRoaming 'panereel\config.kdl'
 New-Item -ItemType Directory -Force (Split-Path $cfg) | Out-Null
-$liveLock = New-Object System.Threading.Mutex($false, 'Global\wiri-live-test')
+$liveLock = New-Object System.Threading.Mutex($false, 'Global\panereel-live-test')
 $ownsLiveLock = $false
 try { $ownsLiveLock = $liveLock.WaitOne([TimeSpan]::FromMinutes($LockMinutes)) }
 catch [System.Threading.AbandonedMutexException] { $ownsLiveLock = $true }
 if (-not $ownsLiveLock) { throw 'The live desktop is busy; this probe refuses to run beside another run.' }
 # Never touch this machine's own keyboard/pointer settings or profile.
-$env:WIRI_KEYBOARD_DRY_RUN = '1'
-$env:WIRI_CONFIG = ''
+$env:PANEREEL_KEYBOARD_DRY_RUN = '1'
+$env:PANEREEL_CONFIG = ''
 $env:NIRI_CONFIG = ''
-$env:WIRI_PIPE = '\\.\pipe\wiri_synth_probe_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+$env:PANEREEL_PIPE = '\\.\pipe\panereel_synth_probe_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
 $steps = New-Object System.Collections.Generic.List[object]
 $summary = [ordered]@{}
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -89,15 +89,15 @@ function FocusForm($h) {
         $null = WaitForeground $h 800 4000
     }
 }
-function Start-Wiri([string]$stderrLog, [string]$stdoutLog) {
+function Start-PaneReel([string]$stderrLog, [string]$stdoutLog) {
     $savedRoaming = $env:APPDATA; $savedLocal = $env:LOCALAPPDATA
     try {
         $env:APPDATA = $testRoaming; $env:LOCALAPPDATA = $testLocal
-        $p = Start-Process -FilePath $wiri -ArgumentList '-v', '--no-startup-overlay' -RedirectStandardError $stderrLog -RedirectStandardOutput $stdoutLog -PassThru
+        $p = Start-Process -FilePath $panereel -ArgumentList '-v', '--no-startup-overlay' -RedirectStandardError $stderrLog -RedirectStandardOutput $stdoutLog -PassThru
     } finally {
         $env:APPDATA = $savedRoaming; $env:LOCALAPPDATA = $savedLocal
     }
-    $pipe = '\\.\pipe\' + ($env:WIRI_PIPE -replace '^\\\\\.\\pipe\\', '')
+    $pipe = '\\.\pipe\' + ($env:PANEREEL_PIPE -replace '^\\\\\.\\pipe\\', '')
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.ElapsedMilliseconds -lt 20000 -and -not $p.HasExited) {
         try { if ([IO.Directory]::GetFiles('\\.\pipe\') -contains $pipe) { break } } catch { break }
@@ -105,7 +105,7 @@ function Start-Wiri([string]$stderrLog, [string]$stdoutLog) {
     }
     return $p
 }
-function Stop-WiriGracefully($proc, [string]$tag) {
+function Stop-PaneReelGracefully($proc, [string]$tag) {
     Ctl "$tag-quit" @('quit') | Out-Null
     $null = $proc.WaitForExit(10000)
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
@@ -115,14 +115,14 @@ function Stop-WiriGracefully($proc, [string]$tag) {
 $failures = New-Object 'System.Collections.Generic.List[string]'
 $started = Get-Date
 try {
-    if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'An existing wiri daemon is running; refusing to stop an unowned process.' }
+    if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'An existing panereel daemon is running; refusing to stop an unowned process.' }
     . (Join-Path $Root 'scripts\live-phases\lane-synth.ps1')
 } catch {
     $failures.Add("runner: $($_.Exception.Message)")
 } finally {
-    if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
+    if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
         # Only a daemon this probe started can still be alive after the lane's own quit.
-        $failures.Add('a wiri process is still running after the lane')
+        $failures.Add('a panereel process is still running after the lane')
     }
     $summary['probe_seconds'] = [int]((Get-Date) - $started).TotalSeconds
     $summary['steps'] = @($steps | ForEach-Object { [pscustomobject]@{ step = $_.step; rc = $_.rc; ms = $_.ms } })

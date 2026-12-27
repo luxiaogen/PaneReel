@@ -74,27 +74,27 @@ if (-not $EvidenceRoot) { $EvidenceRoot = Join-Path $repo ('.scratch\windows-set
 $root = [IO.Path]::GetFullPath($EvidenceRoot)
 Assert (-not (Test-Path -LiteralPath $root)) 'EvidenceRoot must be a new, owned directory.'
 New-Item -ItemType Directory -Path $root | Out-Null
-[IO.File]::WriteAllText((Join-Path $root '.wiri-setup-fixture'), $id)
-$regPath = 'Software\Wiri\InstallerFixtures\' + $id
+[IO.File]::WriteAllText((Join-Path $root '.panereel-setup-fixture'), $id)
+$regPath = 'Software\PaneReel\InstallerFixtures\' + $id
 $realEnvironment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
 $realRun = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
 $realPathBefore = Snapshot-Value $realEnvironment 'Path'
-$realStartupBefore = Snapshot-Value $realRun 'wiri'
+$realStartupBefore = Snapshot-Value $realRun 'panereel'
 $realEnvironment.Close(); if ($realRun) { $realRun.Close() }
-$menu = Join-Path ([Environment]::GetFolderPath('Programs')) ('Wiri Setup Test ' + $id)
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) ('PaneReel Setup Test ' + $id)
 $key = $null
 try {
     $bin = Join-Path $root 'binaries'
     $legacy = Join-Path $root 'legacy bin'
     $out = Join-Path $root 'packages'
     $unicode = [string][char]0x65e5 + [char]0x672c
-    $app = Join-Path $root ('Programs\Wiri caf' + [char]0xe9 + ' ' + $unicode)
-    $data = Join-Path $root 'Roaming\wiri'
+    $app = Join-Path $root ('Programs\PaneReel caf' + [char]0xe9 + ' ' + $unicode)
+    $data = Join-Path $root 'Roaming\panereel'
     foreach ($dir in @($bin, $legacy, $data)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { New-PeFixture (Join-Path $bin $name) 0xAA64 2 }
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe')) { New-PeFixture (Join-Path $legacy $name) 0xAA64 1 }
-    $legacyDaemonHash = Hash (Join-Path $legacy 'wiri.exe')
-    $legacyCtlHash = Hash (Join-Path $legacy 'wiri-ctl.exe')
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) { New-PeFixture (Join-Path $bin $name) 0xAA64 2 }
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe')) { New-PeFixture (Join-Path $legacy $name) 0xAA64 1 }
+    $legacyDaemonHash = Hash (Join-Path $legacy 'panereel.exe')
+    $legacyCtlHash = Hash (Join-Path $legacy 'panereel-ctl.exe')
     $config = Join-Path $data 'config.kdl'
     $include = Join-Path $data 'custom.kdl'
     [IO.File]::WriteAllText($config, "// Keep comments and Unicode $unicode`r`ninclude `"custom.kdl`"`r`n")
@@ -118,31 +118,31 @@ try {
     Assert ($manifest.target -ceq 'aarch64-pc-windows-msvc') 'Wrong target identity.'
     Assert (@($manifest.files | Where-Object { $_.name -like '*.exe' }).Count -eq 3) 'Setup must contain daemon, CLI and settings.'
     Assert ((Get-Content -LiteralPath $package.Sha256 -Raw).StartsWith((Hash $package.Setup))) 'Setup checksum mismatch.'
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) {
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) {
         Assert (@($manifest.files | Where-Object { $_.name -ceq $name -and $_.sha256 -ceq (Hash (Join-Path $bin $name)) }).Count -eq 1) "Missing payload hash: $name"
     }
     $upgradeBin = Join-Path $root 'upgrade binaries'
     New-Item -ItemType Directory -Path $upgradeBin | Out-Null
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { New-PeFixture (Join-Path $upgradeBin $name) 0xAA64 4 }
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) { New-PeFixture (Join-Path $upgradeBin $name) 0xAA64 4 }
     $upgradeArgs = $packageArgs.Clone(); $upgradeArgs.Bin = $upgradeBin; $upgradeArgs.Version = '0.2.1'; $upgradeArgs.BuildCommit = 'fedcba0987654321'
     $upgrade = & $packager @upgradeArgs
     $sameVersionBin = Join-Path $root 'same version new commit binaries'
     New-Item -ItemType Directory -Path $sameVersionBin | Out-Null
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { New-PeFixture (Join-Path $sameVersionBin $name) 0xAA64 3 }
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) { New-PeFixture (Join-Path $sameVersionBin $name) 0xAA64 3 }
     $sameVersionArgs = $packageArgs.Clone(); $sameVersionArgs.Bin = $sameVersionBin; $sameVersionArgs.BuildCommit = 'abcdef1234567890'
     $sameVersion = & $packager @sameVersionArgs
 
     $setupArgs = @(('/DIR="' + $app + '"'))
     $uninstaller = Join-Path $app '.setup\unins000.exe'
-    $appsKeyPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Wiri.Setup.Test.' + $id + '_is1'
+    $appsKeyPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\PaneReel.Setup.Test.' + $id + '_is1'
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($appsKeyPath)
     $key.SetValue('InstallLocation', (Join-Path $root 'previous install'), [Microsoft.Win32.RegistryValueKind]::String)
     $key.Close(); $key = $null
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'different-install-location.log') $false
-    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'wiri.exe'))) 'Setup created a competing installation at a second directory.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'panereel.exe'))) 'Setup created a competing installation at a second directory.'
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($appsKeyPath, $false)
     New-Item -ItemType Directory -Path $menu -Force | Out-Null
-    $foreignShortcut = Join-Path $menu 'Wiri.lnk'
+    $foreignShortcut = Join-Path $menu 'PaneReel.lnk'
     [IO.File]::WriteAllText($foreignShortcut, 'unrelated pre-existing shortcut')
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'unknown-shortcut.log') $false
     Assert ([IO.File]::ReadAllText($foreignShortcut) -ceq 'unrelated pre-existing shortcut') 'Setup replaced an unrelated Start Menu shortcut.'
@@ -156,34 +156,34 @@ try {
     Remove-Item -LiteralPath $foreignMetadata
     [IO.Directory]::Delete((Join-Path $app '.setup'), $false)
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'install.log')
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) {
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) {
         Assert ((Hash (Join-Path $app $name)) -ceq (Hash (Join-Path $bin $name))) "Wrong installed bytes: $name"
     }
-    Assert (-not (Test-Path -LiteralPath (Join-Path $legacy 'wiri.exe'))) 'Competing legacy daemon remains.'
-    Assert (-not (Test-Path -LiteralPath (Join-Path $legacy 'wiri-ctl.exe'))) 'Competing legacy CLI remains.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $legacy 'panereel.exe'))) 'Competing legacy daemon remains.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $legacy 'panereel-ctl.exe'))) 'Competing legacy CLI remains.'
     $recoveryDirs = @(Get-ChildItem -LiteralPath (Join-Path $root 'recovery') -Directory)
     Assert ($recoveryDirs.Count -eq 1) 'Expected a recovery directory.'
     $recovery = $recoveryDirs[0].FullName
-    Assert ((Hash (Join-Path $recovery 'legacy\wiri.exe')) -ceq $legacyDaemonHash) 'Missing original daemon backup.'
-    Assert ((Hash (Join-Path $recovery 'legacy\wiri-ctl.exe')) -ceq $legacyCtlHash) 'Missing original CLI backup.'
-    Assert ((Hash (Join-Path $recovery 'WiriSetup.exe')) -ceq (Hash $package.Setup)) 'Recoverable setup copy differs.'
+    Assert ((Hash (Join-Path $recovery 'legacy\panereel.exe')) -ceq $legacyDaemonHash) 'Missing original daemon backup.'
+    Assert ((Hash (Join-Path $recovery 'legacy\panereel-ctl.exe')) -ceq $legacyCtlHash) 'Missing original CLI backup.'
+    Assert ((Hash (Join-Path $recovery 'PaneReelSetup.exe')) -ceq (Hash $package.Setup)) 'Recoverable setup copy differs.'
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Environment')
     Assert ($key.GetValueKind('Path') -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) 'PATH type was changed.'
     Assert ($key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq ($pathBefore + $app)) 'Unrelated PATH entries or delimiters changed.'
     $key.Close()
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Run')
-    Assert ($null -eq $key.GetValue('wiri')) 'Disabled startup was enabled.'
+    Assert ($null -eq $key.GetValue('panereel')) 'Disabled startup was enabled.'
     Assert ($key.GetValue('OtherApp') -ceq '"C:\Keep\other.exe" --unchanged') 'Unrelated startup changed.'
     $key.Close(); $key = $null
-    Assert (Test-Path -LiteralPath (Join-Path $menu 'Wiri.lnk')) 'Daemon Start Menu entry missing.'
-    Assert (Test-Path -LiteralPath (Join-Path $menu 'Wiri Settings.lnk')) 'Settings Start Menu entry missing.'
+    Assert (Test-Path -LiteralPath (Join-Path $menu 'PaneReel.lnk')) 'Daemon Start Menu entry missing.'
+    Assert (Test-Path -LiteralPath (Join-Path $menu 'PaneReel Settings.lnk')) 'Settings Start Menu entry missing.'
     Assert ((Hash $config) -ceq $configHash -and (Hash $include) -ceq $includeHash) 'Setup changed configuration.'
     $uninstaller = Join-Path $app '.setup\unins000.exe'
     Assert (Test-Path -LiteralPath $uninstaller) 'Uninstaller missing.'
-    $installedKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\Wiri.Setup.Test.' + $id + '_is1')
+    $installedKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\PaneReel.Setup.Test.' + $id + '_is1')
     Assert ($null -ne $installedKey) 'Installed Apps entry missing.'
     Assert ($installedKey.GetValue('DisplayVersion') -ceq '0.2.0') 'Installed Apps version mismatch.'
-    Assert ($installedKey.GetValue('ModifyPath').Contains('WiriSetup.exe')) 'Installed Apps Repair entry missing.'
+    Assert ($installedKey.GetValue('ModifyPath').Contains('PaneReelSetup.exe')) 'Installed Apps Repair entry missing.'
     $installedKey.Close()
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($appsKeyPath)
     $key.SetValue('FixturePreimage', [byte[]]@(0, 1, 255), [Microsoft.Win32.RegistryValueKind]::Binary)
@@ -196,9 +196,9 @@ try {
 
     # Repair a missing file using the retained package, preserving unknown app-local data.
     [IO.File]::WriteAllText((Join-Path $app 'keep-user-file.txt'), 'keep exact bytes')
-    Remove-Item -LiteralPath (Join-Path $app 'wiri-settings.exe')
-    Run-Setup (Join-Path $recovery 'WiriSetup.exe') ($setupArgs + '/REPAIR') (Join-Path $root 'repair.log')
-    Assert ((Hash (Join-Path $app 'wiri-settings.exe')) -ceq (Hash (Join-Path $bin 'wiri-settings.exe'))) 'Repair failed to restore settings.'
+    Remove-Item -LiteralPath (Join-Path $app 'panereel-settings.exe')
+    Run-Setup (Join-Path $recovery 'PaneReelSetup.exe') ($setupArgs + '/REPAIR') (Join-Path $root 'repair.log')
+    Assert ((Hash (Join-Path $app 'panereel-settings.exe')) -ceq (Hash (Join-Path $bin 'panereel-settings.exe'))) 'Repair failed to restore settings.'
     Assert ([IO.File]::ReadAllText((Join-Path $app 'keep-user-file.txt')) -ceq 'keep exact bytes') 'Repair deleted unknown files.'
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Environment')
     Assert ($key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq $pathAfterPreRepair) 'Repair duplicated the canonical PATH entry or lost a prior unrelated PATH edit.'
@@ -214,7 +214,7 @@ try {
     Assert ($stringBackup.Count -eq 1 -and $stringBackup[0]['kind'] -ceq '2' -and $stringBackup[0]['bytes.hex'] -ceq $expectedStringBytes) 'Registration backup did not preserve exact Unicode value bytes/type.'
 
     Run-Setup $sameVersion.Setup $setupArgs (Join-Path $root 'same-version-new-commit-upgrade.log')
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) {
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) {
         Assert ((Hash (Join-Path $app $name)) -ceq (Hash (Join-Path $sameVersionBin $name))) "Same-version upgrade failed to replace owned bytes: $name"
     }
     $sameVersionInstalled = Get-Content -LiteralPath (Join-Path $app '.setup\package.json') -Raw | ConvertFrom-Json
@@ -228,64 +228,64 @@ try {
     Assert ($key.GetValueKind('Path') -eq [Microsoft.Win32.RegistryValueKind]::ExpandString -and $key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq $pathAfterPreRepair) 'Same-version upgrade changed PATH bytes/type or duplicated the application entry.'
     $key.Close(); $key = $null
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Run')
-    Assert ($null -eq $key.GetValue('wiri') -and $key.GetValue('OtherApp') -ceq '"C:\Keep\other.exe" --unchanged') 'Same-version upgrade changed startup registrations.'
+    Assert ($null -eq $key.GetValue('panereel') -and $key.GetValue('OtherApp') -ceq '"C:\Keep\other.exe" --unchanged') 'Same-version upgrade changed startup registrations.'
     $key.Close(); $key = $null
     Assert ((Hash $config) -ceq $configHash -and (Hash $include) -ceq $includeHash) 'Same-version upgrade changed configuration.'
 
-    [IO.File]::WriteAllText((Join-Path $app 'wiri-settings.exe'), 'user-modified packaged image')
+    [IO.File]::WriteAllText((Join-Path $app 'panereel-settings.exe'), 'user-modified packaged image')
     Run-Setup $upgrade.Setup $setupArgs (Join-Path $root 'modified-payload.log') $false
-    Assert ([IO.File]::ReadAllText((Join-Path $app 'wiri-settings.exe')) -ceq 'user-modified packaged image') 'Upgrade overwrote a modified package file.'
-    Copy-Item -LiteralPath (Join-Path $sameVersionBin 'wiri-settings.exe') -Destination (Join-Path $app 'wiri-settings.exe') -Force
+    Assert ([IO.File]::ReadAllText((Join-Path $app 'panereel-settings.exe')) -ceq 'user-modified packaged image') 'Upgrade overwrote a modified package file.'
+    Copy-Item -LiteralPath (Join-Path $sameVersionBin 'panereel-settings.exe') -Destination (Join-Path $app 'panereel-settings.exe') -Force
     Run-Setup $upgrade.Setup $setupArgs (Join-Path $root 'upgrade.log')
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) {
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) {
         Assert ((Hash (Join-Path $app $name)) -ceq (Hash (Join-Path $upgradeBin $name))) "Upgrade failed to replace owned bytes: $name"
     }
     Assert ((Hash $config) -ceq $configHash -and (Hash $include) -ceq $includeHash) 'Upgrade changed configuration.'
     [IO.File]::WriteAllText((Join-Path $app 'WINDOWS-SETUP.md'), 'user-edited package documentation')
 
     Run-Setup $uninstaller @() (Join-Path $root 'uninstall.log')
-    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'wiri.exe'))) 'Uninstall left the packaged daemon.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'panereel.exe'))) 'Uninstall left the packaged daemon.'
     Assert ([IO.File]::ReadAllText((Join-Path $app 'keep-user-file.txt')) -ceq 'keep exact bytes') 'Uninstall deleted user files.'
     Assert ([IO.File]::ReadAllText((Join-Path $app 'WINDOWS-SETUP.md')) -ceq 'user-edited package documentation') 'Uninstall deleted a modified package file.'
     Remove-Item -LiteralPath (Join-Path $app 'WINDOWS-SETUP.md')
     Assert ((Hash $config) -ceq $configHash -and (Hash $include) -ceq $includeHash) 'Uninstall changed configuration.'
-    Assert (Test-Path -LiteralPath (Join-Path $recovery 'legacy\wiri.exe')) 'Uninstall removed recovery backups.'
+    Assert (Test-Path -LiteralPath (Join-Path $recovery 'legacy\panereel.exe')) 'Uninstall removed recovery backups.'
     Assert ([IO.File]::ReadAllText((Join-Path $menu 'keep-menu-item.txt')) -ceq 'unrelated menu item') 'Uninstall removed unrelated menu content.'
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Environment')
     Assert ($key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq ($pathBefore + 'C:\Before Repair')) 'Uninstall lost an unrelated PATH edit made before repair or upgrade.'
     $key.Close(); $key = $null
 
     # Refuse an unknown legacy image before making app or registration changes.
-    [IO.File]::WriteAllText((Join-Path $legacy 'wiri.exe'), 'unknown executable -- preserve')
+    [IO.File]::WriteAllText((Join-Path $legacy 'panereel.exe'), 'unknown executable -- preserve')
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'unknown-legacy.log') $false
-    Assert ([IO.File]::ReadAllText((Join-Path $legacy 'wiri.exe')) -ceq 'unknown executable -- preserve') 'Unknown legacy image changed.'
-    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'wiri.exe'))) 'Unknown legacy rejection wrote payload files.'
-    Remove-Item -LiteralPath (Join-Path $legacy 'wiri.exe')
+    Assert ([IO.File]::ReadAllText((Join-Path $legacy 'panereel.exe')) -ceq 'unknown executable -- preserve') 'Unknown legacy image changed.'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $app 'panereel.exe'))) 'Unknown legacy rejection wrote payload files.'
+    Remove-Item -LiteralPath (Join-Path $legacy 'panereel.exe')
 
     # An enabled owned startup preserves arguments and registry kind while targeting the canonical daemon.
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe')) { Copy-Item -LiteralPath (Join-Path $recovery ('legacy\' + $name)) -Destination (Join-Path $legacy $name) }
-    [IO.File]::WriteAllText((Join-Path $app 'wiri.exe'), 'unknown destination image')
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe')) { Copy-Item -LiteralPath (Join-Path $recovery ('legacy\' + $name)) -Destination (Join-Path $legacy $name) }
+    [IO.File]::WriteAllText((Join-Path $app 'panereel.exe'), 'unknown destination image')
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'unknown-destination.log') $false
-    Assert ([IO.File]::ReadAllText((Join-Path $app 'wiri.exe')) -ceq 'unknown destination image') 'Unknown destination file changed.'
-    Assert ((Hash (Join-Path $legacy 'wiri.exe')) -ceq $legacyDaemonHash) 'Rejected destination migrated legacy bytes.'
-    Remove-Item -LiteralPath (Join-Path $app 'wiri.exe')
+    Assert ([IO.File]::ReadAllText((Join-Path $app 'panereel.exe')) -ceq 'unknown destination image') 'Unknown destination file changed.'
+    Assert ((Hash (Join-Path $legacy 'panereel.exe')) -ceq $legacyDaemonHash) 'Rejected destination migrated legacy bytes.'
+    Remove-Item -LiteralPath (Join-Path $app 'panereel.exe')
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($regPath + '\Run')
-    $key.SetValue('wiri', '"C:\Unknown\other.exe" --keep', [Microsoft.Win32.RegistryValueKind]::String)
+    $key.SetValue('panereel', '"C:\Unknown\other.exe" --keep', [Microsoft.Win32.RegistryValueKind]::String)
     $key.Close(); $key = $null
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'unknown-startup.log') $false
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Run')
-    Assert ($key.GetValue('wiri') -ceq '"C:\Unknown\other.exe" --keep') 'Unknown startup target changed.'
+    Assert ($key.GetValue('panereel') -ceq '"C:\Unknown\other.exe" --keep') 'Unknown startup target changed.'
     $key.Close(); $key = $null
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($regPath + '\Environment')
     $key.SetValue('Path', $pathBefore, [Microsoft.Win32.RegistryValueKind]::String)
     $key.Close(); $key = $null
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($regPath + '\Run')
-    $key.SetValue('wiri', ('"' + (Join-Path $legacy 'wiri.exe') + '" --config "' + $config + '"'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $key.SetValue('panereel', ('"' + (Join-Path $legacy 'panereel.exe') + '" --config "' + $config + '"'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
     $key.Close(); $key = $null
     Run-Setup $package.Setup $setupArgs (Join-Path $root 'enabled-startup.log')
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Run')
-    Assert ($key.GetValue('wiri', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq ('"' + (Join-Path $app 'wiri.exe') + '" --config "' + $config + '"')) 'Startup target or arguments were not migrated.'
-    Assert ($key.GetValueKind('wiri') -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) 'Startup registry kind changed.'
+    Assert ($key.GetValue('panereel', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ceq ('"' + (Join-Path $app 'panereel.exe') + '" --config "' + $config + '"')) 'Startup target or arguments were not migrated.'
+    Assert ($key.GetValueKind('panereel') -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) 'Startup registry kind changed.'
     $key.Close(); $key = $null
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($regPath + '\Environment')
     Assert ($key.GetValueKind('Path') -eq [Microsoft.Win32.RegistryValueKind]::String) 'REG_SZ PATH kind was changed.'
@@ -293,7 +293,7 @@ try {
     $key.Close(); $key = $null
     Run-Setup $uninstaller @() (Join-Path $root 'enabled-uninstall.log')
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Run')
-    Assert ($null -eq $key.GetValue('wiri')) 'Uninstall left an owned broken startup target.'
+    Assert ($null -eq $key.GetValue('panereel')) 'Uninstall left an owned broken startup target.'
     Assert ($key.GetValue('OtherApp') -ceq '"C:\Keep\other.exe" --unchanged') 'Uninstall changed unrelated startup.'
     $key.Close(); $key = $null
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($regPath + '\Environment')
@@ -302,12 +302,12 @@ try {
     $key.Close(); $key = $null
 
     # The same source builds an x64 package and rejects mixed component architectures.
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe')) { Copy-Item -LiteralPath (Join-Path $recovery ('legacy\' + $name)) -Destination (Join-Path $legacy $name) }
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { New-PeFixture (Join-Path $bin $name) 0x8664 3 }
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe')) { Copy-Item -LiteralPath (Join-Path $recovery ('legacy\' + $name)) -Destination (Join-Path $legacy $name) }
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) { New-PeFixture (Join-Path $bin $name) 0x8664 3 }
     $x64Args = $packageArgs.Clone(); $x64Args.Target = 'x86_64-pc-windows-msvc'
     $x64 = & $packager @x64Args
     Assert (Test-Path -LiteralPath $x64.Setup) 'x64 package build failed.'
-    New-PeFixture (Join-Path $bin 'wiri-settings.exe') 0xAA64 3
+    New-PeFixture (Join-Path $bin 'panereel-settings.exe') 0xAA64 3
     Assert-Throws { & $packager @x64Args } 'PE machine'
     $summary = [ordered]@{ fixture_id = $id; root = $root; passed = $true; scenarios = @('ARM64 package', 'x64 package', 'mixed-PE rejection', 'spaces/Unicode install', 'exact manifest hashes', 'legacy migration/backups', 'PATH REG_SZ/REG_EXPAND_SZ preservation', 'later PATH edit preserved on removal', 'disabled startup preservation', 'enabled startup migration', 'repair from retained installer', 'same-version/new-commit upgrade', '0.2.0 to 0.2.1 upgrade', 'raw Installed Apps byte/type backups', 'unknown legacy/destination/startup/shortcut/metadata refusal', 'second installation directory refused', 'modified payload refusal/preservation', 'uninstall preserves configuration/user files/backups'); production_registration_mutations = $false }
 } finally {
@@ -318,10 +318,10 @@ try {
     $currentEnvironment = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
     $currentRun = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
     $realPathAfter = Snapshot-Value $currentEnvironment 'Path'
-    $realStartupAfter = Snapshot-Value $currentRun 'wiri'
+    $realStartupAfter = Snapshot-Value $currentRun 'panereel'
     $currentEnvironment.Close(); if ($currentRun) { $currentRun.Close() }
     Assert ($realPathBefore -ceq $realPathAfter) 'PRODUCTION USER PATH WAS CHANGED.'
-    Assert ($realStartupBefore -ceq $realStartupAfter) 'PRODUCTION WIRI STARTUP WAS CHANGED.'
+    Assert ($realStartupBefore -ceq $realStartupAfter) 'PRODUCTION PANEREEL STARTUP WAS CHANGED.'
     # Preserve logs, recovery bytes and fixture evidence. The test owns exactly this registry branch.
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($regPath, $false)
     $menuKeepFile = Join-Path $menu 'keep-menu-item.txt'

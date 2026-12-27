@@ -210,7 +210,7 @@ impl TilingEngine {
             self.edge_states.insert(id, EdgeState::Moving);
             self.apply_all(backend);
         } else {
-            // END without a Drift restore request is a taskbar selection.
+            // END without a PaneReel restore request is a taskbar selection.
             self.edge_states.insert(id, EdgeState::Manual);
             // If the tile already fits this frame, reveal won't retarget an
             // old scroll. Don't let its next frame undo the user's selection.
@@ -454,7 +454,7 @@ impl TilingEngine {
         for wid in to_hide {
             // Treat inactive-workspace visibility as authoritative rather than
             // trusting applied_state. The shell/taskbar can re-show hidden HWNDs
-            // behind wiri's back, especially app-hosted terminal windows.
+            // behind panereel's back, especially app-hosted terminal windows.
             let _ = backend.show_window(wid.as_isize(), false);
             #[cfg(test)]
             {
@@ -1248,7 +1248,7 @@ impl TilingEngine {
                 if new_border_color == SMART_BORDERS_SENTINEL {
                     // smart-borders → push the "no colour" sentinel so DWM
                     // reverts to the system default border (effectively no
-                    // wiri-painted outline on the lone tile).
+                    // panereel-painted outline on the lone tile).
                     self.set_dwm_border_color_none(window_id.as_isize());
                 } else {
                     let color_str: &str = if is_focused {

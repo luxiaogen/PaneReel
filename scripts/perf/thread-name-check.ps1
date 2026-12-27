@@ -40,6 +40,6 @@ namespace ThreadNameProbe {
 Write-Output ([ThreadNameProbe.Native]::Export($true))
 Write-Output ([ThreadNameProbe.Native]::Export($false))
 Write-Output ("OS " + [System.Environment]::OSVersion.VersionString)
-$hr = [ThreadNameProbe.Native]::Set('wiri-self-check')
+$hr = [ThreadNameProbe.Native]::Set('panereel-self-check')
 Write-Output ("SetThreadDescription hr=0x" + $hr.ToString('x8'))
 Write-Output ("GetThreadDescription -> " + [ThreadNameProbe.Native]::Get())

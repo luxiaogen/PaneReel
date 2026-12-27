@@ -57,7 +57,7 @@ pub fn copy(image: &Image, png: &[u8]) -> Result<()> {
         let owner = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             w!("STATIC"),
-            w!("wiri screenshot clipboard"),
+            w!("PaneReel screenshot clipboard"),
             WS_POPUP,
             0,
             0,

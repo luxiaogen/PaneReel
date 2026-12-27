@@ -1,12 +1,12 @@
-# Lane PERF probe: measures wiri's thread/memory profile on the live desktop.
+# Lane PERF probe: measures panereel's thread/memory profile on the live desktop.
 #
-# It takes the machine-wide live mutex (`Global\wiri-live-test`), starts ONE wiri
+# It takes the machine-wide live mutex (`Global\panereel-live-test`), starts ONE panereel
 # from the caller's build, creates only its own ordinary WinForms windows, measures,
 # and cleans up in a `finally` block.  It never stops a foreign process and never
 # writes outside the worktree.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf\lane-perf-probe.ps1 `
-#       -Exe target\release\wiri.exe -Windows 2 -Out .perfprobe\run2.json
+#       -Exe target\release\panereel.exe -Windows 2 -Out .perfprobe\run2.json
 #
 # Measurements per window count:
 #   * threads (count, and the per-thread description) at rest and after actions
@@ -23,9 +23,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-if (-not $Exe) { $Exe = Join-Path $repoRoot 'target\release\wiri.exe' }
+if (-not $Exe) { $Exe = Join-Path $repoRoot 'target\release\panereel.exe' }
 $Exe = [IO.Path]::GetFullPath($Exe)
-if (-not (Test-Path $Exe)) { throw "wiri executable not found: $Exe" }
+if (-not (Test-Path $Exe)) { throw "panereel executable not found: $Exe" }
 if (-not $Out) { $Out = Join-Path $repoRoot ('.perfprobe\probe-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json') }
 $Out = [IO.Path]::GetFullPath($Out)
 
@@ -64,7 +64,7 @@ namespace PerfProbe {
 '@
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'Global\wiri-live-test')
+$mutex = New-Object System.Threading.Mutex($false, 'Global\panereel-live-test')
 $held = $false
 $child = $null
 $forms = @()
@@ -81,12 +81,12 @@ try {
     Copy-Item (Join-Path $repoRoot 'resources\default_config.kdl') $config
 
     # Only the child's environment changes; every file it writes stays in the worktree.
-    [LaneE.Native]::PipeName = 'wiri_probe_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    [LaneE.Native]::PipeName = 'panereel_probe_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $envVars = @{
         LOCALAPPDATA = (Join-Path $work 'local')
         APPDATA = (Join-Path $work 'roaming')
-        WIRI_CONFIG = $config
-        WIRI_PIPE = '\\.\pipe\' + [LaneE.Native]::PipeName
+        PANEREEL_CONFIG = $config
+        PANEREEL_PIPE = '\\.\pipe\' + [LaneE.Native]::PipeName
     }
 
     # Ordinary windows, exactly like the live harness's own fixtures: two for the idle budget,
@@ -102,7 +102,7 @@ try {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     # Do not redirect: a pipe nobody drains fills up and blocks the daemon. The child has no
-    # console, so its stderr layer is disabled and everything it keeps is in wiri.log.
+    # console, so its stderr layer is disabled and everything it keeps is in panereel.log.
     $info.RedirectStandardError = $false
     $info.RedirectStandardOutput = $false
     $info.WorkingDirectory = $work
@@ -119,7 +119,7 @@ try {
             if ($reply.success -eq $true) { $ready = $true; break }
         } catch { }
     }
-    if (-not $ready) { throw 'wiri did not answer a get_state request' }
+    if (-not $ready) { throw 'panereel did not answer a get_state request' }
     Start-Sleep -Seconds 5 # let the startup indicator and the first location events settle
 
     function Snapshot([string]$when) {

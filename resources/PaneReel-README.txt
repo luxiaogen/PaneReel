@@ -1,15 +1,15 @@
-Drift  ·  Windows x64  ·  v0.5 试用
+PaneReel  ·  Windows  ·  v0.5 试用
 
-先保存工作，退出其他平铺窗口管理器（包括 Wiri）。解压整个文件夹，
-用普通用户双击 Try Drift.cmd。它先校验随包配置，再启动 Drift 并重排窗口。
+先保存工作，退出其他平铺窗口管理器（包括旧版 Drift 和 Wiri）。解压整个文件夹，
+用普通用户双击 Try PaneReel.cmd。它先校验随包配置，再启动 PaneReel 并重排窗口。
 默认不开机启动。第一次试用建议只打开记事本和浏览器等几个普通窗口。
 
 退出和恢复
-  按 Ctrl + Alt + Shift + Q，或在托盘右键 Drift，选择 Quit Drift。
-  也可以双击 Exit Drift.cmd，通过同目录的 wiri-ctl.exe 请求正常退出。
+  按 Ctrl + Alt + Shift + Q，或在托盘右键 PaneReel，选择 Quit PaneReel。
+  也可以双击 Exit PaneReel.cmd，通过同目录的 panereel-ctl.exe 请求正常退出。
   正常退出时会尝试恢复窗口的位置和样式。避免在任务管理器中强制结束。
-  如果异常结束后有窗口不可见，请重新启动 Drift.exe，再正常退出。
-  恢复记录在 %LOCALAPPDATA%\wiri\hidden.json，恢复前请保留它。
+  如果异常结束后有窗口不可见，请重新启动 panereel.exe，再正常退出。
+  恢复记录在 %LOCALAPPDATA%\panereel\hidden.json，恢复前请保留它。
 
 先试这几个操作
   Win + Alt + 左 / 右     在各列之间切换，也可以用 H / L
@@ -36,7 +36,7 @@ Drift  ·  Windows x64  ·  v0.5 试用
   Win + Alt + S           显示暂存组，同屏切换工作区时跟随，聚焦后再按收起
   取消固定会放回当前可见列的相应一侧，优先选完整可见列。
   拔屏后目标屏的空闲侧继承固定列，已占用时移来的列随工作区改为平铺。
-  退出时会尝试显示隐藏窗口。重启 Drift 会恢复仍开着的暂存窗口及其显隐状态。
+  退出时会尝试显示隐藏窗口。重启 PaneReel 会恢复仍开着的暂存窗口及其显隐状态。
   关闭再开应用、重启电脑或系统拒绝写入窗口属性后，需要重新加入。
   总览中输入标题或程序名，Tab 切换，Enter 激活，Esc 清空后再按一次退出。
   系统拒绝聚焦时自动退出总览。Ctrl+W 请求关闭所选窗口，注意保存工作。
@@ -54,20 +54,22 @@ Drift  ·  Windows x64  ·  v0.5 试用
   精确式触控板四指上推进入，下拉退出。松手前可反向拖回。若与系统手势冲突，可将 touchpad { } 改为 touchpad { off; }。
 
 配置和日志
-  内置配置会在首次启动时写入 %APPDATA%\Drift\config.kdl。
-  已有配置会保留。要试用本版全部默认操作，请双击 Try Drift.cmd。
-  试用脚本加载同目录的 drift.kdl。直接双击 Drift.exe 使用用户配置。
-  试用夜航主题时，在 drift.kdl 末尾另起一行加入 include "night.kdl"。
+  新安装首次运行会创建 %APPDATA%\PaneReel\config.kdl。
+  如果新配置尚不存在，会原地使用已有的 %APPDATA%\Drift\config.kdl。
+  已有配置会保留。要试用本版全部默认操作，请双击 Try PaneReel.cmd。
+  试用脚本加载同目录的 panereel.kdl。直接双击 panereel.exe 使用用户配置。
+  试用夜航主题时，在 panereel.kdl 末尾另起一行加入 include "night.kdl"。
   换成 include "sky.kdl" 可试晴空主题。只保留一行，保存后用托盘 Reload config 重载。
   默认 Win + Alt，升级保留旧配置。单击托盘图标，在 Input & shortcuts → Keyboard
   → Mod shortcut prefix 选 Windows + Alt 或旧版 Alt + Shift，点 Save changes。也可以在当前配置的
   input 段把 mod-key 改为 "win-alt"，保存后用托盘 Reload config 重载。
   默认按 Win + Alt + O 打开总览，长按 Win + Alt 显示提示。退出键不变。
   若使用 "ctrl-alt"，请把 Ctrl+Mod+ 同步改为 Shift+Mod+，避免绑定冲突。
-  默认让文件资源管理器、微信和系统设置浮动。日志在 %LOCALAPPDATA%\wiri\wiri.log。
-  如需单独检查配置，可在解压目录的命令提示符运行 Drift.exe --config drift.kdl validate。
+  默认让文件资源管理器、微信和系统设置浮动。日志在 %LOCALAPPDATA%\panereel\panereel.log。
+  如需单独检查配置，可在解压目录的命令提示符运行 panereel.exe --config panereel.kdl validate。
 
-本版基于 Wiri 0.3.0 的 Rust 代码开发，设置、命令行和部分提示保留 Wiri 名称。
-请让三个 exe 保持在同一文件夹。此试用版未签名，在 Apple Silicon Mac 上交叉编译，
-尚未在 Windows 交互桌面实测。许可声明随包附带。
+PaneReel 基于 jolionlands 的 Wiri 0.3.0（f6c44cc）开发，操作方式参考 macOS 的 Defi。
+三份 exe 请放在同一目录。本预览版未签名。旧版有隐藏窗口时，请先用旧版恢复并正常退出。
+许可和原作者版权声明见随包的 LICENSE。
+https://github.com/luxiaogen/PaneReel
 https://github.com/jolionlands/wiri

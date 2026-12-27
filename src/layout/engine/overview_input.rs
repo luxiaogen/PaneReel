@@ -54,7 +54,7 @@ impl TilingEngine {
             return true;
         };
         if self.unified_grid_for(output) {
-            // wiri `unified-grid`: a row change inside the zoomed-out view is the same
+            // panereel `unified-grid`: a row change inside the zoomed-out view is the same
             // vertical move as in the normal view, so it carries the monitor's one camera
             // across and lands on the column under it (rule 3). Without the carry the
             // whole overview would jump in x to the row's own remembered offset.
@@ -422,7 +422,8 @@ mod tests {
     fn browsing_engine() -> (TilingEngine, OutputId) {
         let (mut e, o) = engine();
         let config =
-            crate::config::parse_kdl_config(include_str!("../../../resources/drift.kdl")).unwrap();
+            crate::config::parse_kdl_config(include_str!("../../../resources/panereel.kdl"))
+                .unwrap();
         e.set_full_config(config);
         let m = e.monitors.get_mut(&o).unwrap();
         m.workspace_mut().unwrap().columns[0].set_width(Some(1100));

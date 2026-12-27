@@ -29,7 +29,7 @@ Reset-Fixture
 $null = C2LaunchProbe $probe $false
 if ($script:requests -ne 1 -or $script:reads -ne 1) { throw 'Synchronous spawn was not observed once' }
 Reset-Fixture
-$script:reply = [pscustomobject]@{ success=$false; error='wiri is busy (the window layout is being updated); the request is queued and will be handled shortly' }
+$script:reply = [pscustomobject]@{ success=$false; error='panereel is busy (the window layout is being updated); the request is queued and will be handled shortly' }
 $result = C2LaunchProbe $probe $false
 if ($script:requests -ne 1 -or $script:reads -ne 1 -or -not $result.queued -or $c2Isolation.Count -ne 1) { throw 'Queued spawn must be observed once without a resend' }
 Reset-Fixture
@@ -43,7 +43,7 @@ Reset-Fixture
 $script:observed.snapshot.pid = 201
 Assert-Rejected 'a mismatched synchronous PID'
 Reset-Fixture
-$script:reply = [pscustomobject]@{ success=$false; error='wiri is busy (the window layout is being updated); the request is queued and will be handled shortly' }
+$script:reply = [pscustomobject]@{ success=$false; error='panereel is busy (the window layout is being updated); the request is queued and will be handled shortly' }
 $script:observed.snapshot.parent_pid = 101
 Assert-Rejected 'a queued probe with a foreign parent'
 Reset-Fixture

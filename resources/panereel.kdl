@@ -1,4 +1,4 @@
-// Drift for Windows. Mod is Win+Alt, Ctrl+Mod moves instead of focusing.
+// PaneReel for Windows. Mod is Win+Alt, Ctrl+Mod moves instead of focusing.
 // Ctrl+Alt+Shift+Q quits even after changing mod-key.
 version "1.0"
 

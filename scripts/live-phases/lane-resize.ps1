@@ -51,7 +51,7 @@ public static class H94SelfResize {
             if (Ready != null) Ready();
         }
         protected override void WndProc(ref Message m) {
-            // Every external placement, wiri's included, arrives as WM_WINDOWPOSCHANGED.
+            // Every external placement, panereel's included, arrives as WM_WINDOWPOSCHANGED.
             if (m.Msg == 0x0047) { lock (Sync) { Writes = Writes + 1; } }
             base.WndProc(ref m);
             if (m.Msg == 0x0024 && m.LParam != IntPtr.Zero) {
@@ -242,7 +242,7 @@ public static class H94SelfResize {
         return $true
     }
     # Wait until the fixture has stopped receiving placements, so the window's next resize of
-    # itself cannot fall inside wiri's 250 ms "this was my own write" guard (which correctly
+    # itself cannot fall inside panereel's 250 ms "this was my own write" guard (which correctly
     # refuses to read a placement it just made as the window's choice).
     function H94Quiet([IntPtr]$h, [int]$quietMs = 500) {
         $previous = @(-1)
@@ -282,7 +282,7 @@ public static class H94SelfResize {
         }
         if ([LT]::Pid($h) -ne $PID) { throw 'H94 fixture is not owned' }
         # Let the admission placement and its 250 ms self-apply guard pass before the window
-        # takes its own size, so the report that follows cannot be one of wiri's writes:
+        # takes its own size, so the report that follows cannot be one of panereel's writes:
         # wait until two consecutive samples show no native placement at all.
         $quiet = @(-1)
         $null = H94Wait {
@@ -306,8 +306,8 @@ layout {
 }
 '@
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count) { throw 'H94 refuses an existing daemon' }
-        $h94Proc = Start-WiriWithConfig $h94Base (Join-Path $h94Dir 'wiri.stderr.log')
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count) { throw 'H94 refuses an existing daemon' }
+        $h94Proc = Start-PaneReelWithConfig $h94Base (Join-Path $h94Dir 'panereel.stderr.log')
         if ($null -eq $h94Proc -or $h94Proc.HasExited) { throw 'H94 daemon did not start' }
         # A workspace of its own: the shared desktop already holds other applications'
         # windows, and the two fixtures must be the columns their strip positions describe.
@@ -409,7 +409,7 @@ layout {
 
         try {
             if ($null -eq $first) { throw 'H94 the first fixture is missing' }
-            # Once the window has its size, wiri must not write the geometry again: no
+            # Once the window has its size, panereel must not write the geometry again: no
             # SetWindowPos means no WM_WINDOWPOSCHANGED, and no oscillation over the period.
             $settledWidth = [Math]::Max(320, $shrinkWidth - 60)
             $null = H94Quiet $first
@@ -452,7 +452,7 @@ layout {
     } finally {
         try { [H94SelfResize]::CloseAll() } catch { }
         $null = H94Wait { [H94SelfResize]::AllClosed } 12000
-        if ($null -ne $h94Proc -and -not $h94Proc.HasExited) { Stop-WiriGracefully $h94Proc 'h94' }
+        if ($null -ne $h94Proc -and -not $h94Proc.HasExited) { Stop-PaneReelGracefully $h94Proc 'h94' }
         Save-H94Evidence
     }
 }

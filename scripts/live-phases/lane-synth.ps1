@@ -3,19 +3,19 @@
 #
 # * Touch and pen are a real Windows pointer device: CreateSyntheticPointerDevice(PT_TOUCH /
 #   PT_PEN) + InjectSyntheticPointerInput.  No digitizer hardware is involved; the claim is
-#   only that the promoted `MI_WP_SIGNATURE` mouse events reach wiri's low-level hook and are
+#   only that the promoted `MI_WP_SIGNATURE` mouse events reach panereel's low-level hook and are
 #   handled exactly like a physical digitizer's promoted events (niri
 #   docs/wiki/Gestures.md#touchscreen, #tablet; niri src/input/mod.rs:4356-4560 touch and
 #   :3651-4018 tablet per the layout matrix).
 # * Drag-and-drop is a genuine OLE drag: a WinForms drag source calls DoDragDrop on a real
-#   SendInput left button press, so the capture wiri's heuristic keys on belongs to OLE, not
+#   SendInput left button press, so the capture panereel's heuristic keys on belongs to OLE, not
 #   to a bare held button (niri cfg/gestures.rs:33,67; niri src/layout/monitor.rs:1868-2037;
 #   niri docs/wiki/Configuration:-Gestures.md defaults).
 #
 # Every gate group has its own try/catch; nothing outside this lane's own forms and its own
-# wiri process is touched, and no display/pointer/input setting of the machine is changed.
+# panereel process is touched, and no display/pointer/input setting of the machine is changed.
 & {
-    # Owned native helper: the synthetic pointer device, a WH_MOUSE_LL recorder (what wiri's own
+    # Owned native helper: the synthetic pointer device, a WH_MOUSE_LL recorder (what panereel's own
     # hook sees), SendInput, the OLE drag source and a few window queries.  Guarded so a second
     # dot-source in one session does not redefine the type.
     if (-not ([System.Management.Automation.PSTypeName]'LaneSynth').Type) {
@@ -83,7 +83,7 @@ public static class LaneSynth {
         return found;
     }
 
-    // ---- WH_MOUSE_LL recorder: the promoted events exactly as wiri's own hook receives them.
+    // ---- WH_MOUSE_LL recorder: the promoted events exactly as panereel's own hook receives them.
     static readonly List<string> hookLog = new List<string>();
     static HookProc hookProc;
     static IntPtr hookHandle = IntPtr.Zero;
@@ -295,7 +295,7 @@ public static class LaneSynth {
     }
     public static void ReleaseAll() { Button("L", true); Button("R", true); Button("M", true); Key(0x12, true); Key(0x11, true); }
 
-    // ---- the capture wiri's drag heuristic keys on, read the same way it reads it
+    // ---- the capture panereel's drag heuristic keys on, read the same way it reads it
     [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
         public int cbSize; public int flags; public IntPtr hwndActive; public IntPtr hwndFocus; public IntPtr hwndCapture;
         public IntPtr hwndMenuOwner; public IntPtr hwndMoveSize; public IntPtr hwndCaret; public RECT rcCaret;
@@ -357,7 +357,7 @@ public static class LaneSynth {
                 SetDrag("armed");
                 f.BeginInvoke((MethodInvoker)delegate() {
                     SetDrag("entered");
-                    try { SetDrag("done-" + f.DoDragDrop((object)"wiri-synth-drag", DragDropEffects.Copy).ToString()); }
+                    try { SetDrag("done-" + f.DoDragDrop((object)"panereel-synth-drag", DragDropEffects.Copy).ToString()); }
                     catch (Exception ex) { SetDrag("error-" + ex.Message); }
                     started = false;
                 });
@@ -406,7 +406,7 @@ public static class LaneSynth {
     $hsForms = New-Object 'System.Collections.Generic.List[System.IntPtr]'
     $hsProc = $null
     $hsCursor = $null
-    $hsLog = Join-Path $hsDir 'wiri.stderr.log'
+    $hsLog = Join-Path $hsDir 'panereel.stderr.log'
     function HSGate([string]$name, [bool]$pass, $observed) {
         $summary[$name] = $pass
         $hsDetails[$name] = [ordered]@{ pass = $pass; observed = $observed }
@@ -456,7 +456,7 @@ binds { Alt+TabletStylusButton2 { toggle-window-floating; } }
         $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         return ($r.W -gt 40) -and ($r.H -gt 40) -and ($r.L -ge $s.Left - 2) -and ($r.T -ge $s.Top - 2) -and ($r.R -le $s.Right + 2) -and ($r.B -le $s.Bottom + 2)
     }
-    # Reveal and focus a window: wiri only re-scrolls the strip for a focus *change*, so a window
+    # Reveal and focus a window: panereel only re-scrolls the strip for a focus *change*, so a window
     # that is already focused but scrolled out needs one focus round-trip through another window.
     function HSShow([IntPtr]$h) {
         $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -568,9 +568,9 @@ binds { Alt+TabletStylusButton2 { toggle-window-floating; } }
     function HSDragEnd { [LaneSynth]::Button('L', $true); Start-Sleep -Milliseconds 500 }
 
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane SYNTH refuses an existing daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane SYNTH refuses an existing daemon' }
         HSWrite (HSConfig)
-        $hsProc = Start-Wiri $hsLog ($hsLog + '.out')
+        $hsProc = Start-PaneReel $hsLog ($hsLog + '.out')
         $null = $hsProc.Handle
         Start-Sleep -Seconds 4
         if ($hsProc.HasExited) { throw 'Lane SYNTH daemon exited' }
@@ -604,7 +604,7 @@ binds { Alt+TabletStylusButton2 { toggle-window-floating; } }
         # ---- H93 / promoted touch and pen signatures -----------------------------------------
         # Windows tags promoted touch/pen mouse messages with MI_WP_SIGNATURE (0xFF515700) in
         # dwExtraInfo, and bit 0x80 distinguishes touch from pen; a WH_MOUSE_LL hook sees exactly
-        # what wiri's own low-level mouse hook sees.
+        # what panereel's own low-level mouse hook sees.
         try {
             [LaneSynth]::ClearHook()
             $hsPt = HSPoint $hsD 0.5 0.5
@@ -723,7 +723,7 @@ binds { Alt+TabletStylusButton2 { toggle-window-floating; } }
         # ---- H93 / hold-to-activate ---------------------------------------------------------
         # Holding a drag over a window for 500 ms activates it (Gestures.md#drag-and-drop-hold-to-activate).
         # The observable is the native foreground: the drag source owns it when the press starts,
-        # and wiri's activation request must move it to the hovered window.
+        # and panereel's activation request must move it to the hovered window.
         try {
             HSShow $hsSource
             HSShow $hsB
@@ -985,7 +985,7 @@ binds { Alt+TabletStylusButton2 { toggle-window-floating; } }
         try { [LaneSynth]::StopHook() } catch { }
         try { [LaneSynth]::DestroyDevices() } catch { }
         try { [LaneSynth]::ReleaseAll() } catch { }
-        if ($null -ne $hsProc) { try { Stop-WiriGracefully $hsProc 'lane-synth-final' } catch { $hsDetails['stop-error'] = [string]$_ } }
+        if ($null -ne $hsProc) { try { Stop-PaneReelGracefully $hsProc 'lane-synth-final' } catch { $hsDetails['stop-error'] = [string]$_ } }
         if ($null -ne $hsCursor) { try { [LaneSynth]::Move($hsCursor.X, $hsCursor.Y) } catch { } }
         $hsDetails | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $hsDir 'results.json')
     }

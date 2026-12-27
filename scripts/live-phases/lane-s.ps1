@@ -9,8 +9,8 @@
     # The shared Chord table deliberately stops at F9; keep this lane's new key local.
     $vk = $vk.Clone(); $vk['f10'] = 0x79
     $sOwned = $null; $sRpc = $null; $sEvents = $null; $sForm = [IntPtr]::Zero; $sOther = [IntPtr]::Zero
-    $sSavedPipe = $env:WIRI_PIPE
-    $sSavedDry = $env:WIRI_SYSTEM_ACTIONS_DRY_RUN
+    $sSavedPipe = $env:PANEREEL_PIPE
+    $sSavedDry = $env:PANEREEL_SYSTEM_ACTIONS_DRY_RUN
     $sSavedCursor = [Windows.Forms.Cursor]::Position
     $sGates = @('h46_selector_opens_without_activation', 'h46_selection_png_and_clipboard',
         'h46_space_drag_moves_then_resizes', 'h46_cancel_no_file_or_clipboard',
@@ -111,7 +111,7 @@ public static class LaneSNative {
         EnumWindows(delegate(IntPtr h,IntPtr l) { uint p; GetWindowThreadProcessId(h,out p);
             if(p==(uint)pid) { var cls=new StringBuilder(128); var title=new StringBuilder(128);
                 GetClassNameW(h,cls,cls.Capacity); GetWindowTextW(h,title,title.Capacity);
-                if(cls.ToString()=="#32770" && title.ToString()=="wiri") { found=h; return false; } } return true; },IntPtr.Zero);
+                if(cls.ToString()=="#32770" && title.ToString()=="panereel") { found=h; return false; } } return true; },IntPtr.Zero);
         return found;
     }
     public static bool CancelQuit(int pid) {
@@ -128,7 +128,7 @@ public static class LaneSNative {
     public static IntPtr Overlay(int pid) {
         IntPtr found=IntPtr.Zero;
         EnumWindows(delegate(IntPtr h,IntPtr l) { uint p; GetWindowThreadProcessId(h,out p);
-            if(p==(uint)pid) { var s=new StringBuilder(128); GetClassNameW(h,s,s.Capacity); if(s.ToString()=="WiriScreenshotUI") { found=h; return false; } } return true; },IntPtr.Zero);
+            if(p==(uint)pid) { var s=new StringBuilder(128); GetClassNameW(h,s,s.Capacity); if(s.ToString()=="PaneReelScreenshotUI") { found=h; return false; } } return true; },IntPtr.Zero);
         return found;
     }
     public static void Move(int x,int y) { if(!SetCursorPos(x,y)) throw new Exception("SetCursorPos failed"); }
@@ -155,9 +155,9 @@ public static class LaneSNative {
     }
 }
 '@
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Refused existing unowned wiri process' }
-        $env:WIRI_PIPE = '\\.\pipe\wiri_live_s_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $env:WIRI_SYSTEM_ACTIONS_DRY_RUN = Join-Path $sDir ('power-dry-run-' + [Guid]::NewGuid().ToString('N') + '.ndjson')
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Refused existing unowned panereel process' }
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_live_s_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $env:PANEREEL_SYSTEM_ACTIONS_DRY_RUN = Join-Path $sDir ('power-dry-run-' + [Guid]::NewGuid().ToString('N') + '.ndjson')
         $sCfg = Join-Path $sDir 'config.kdl'
         $sCommonConfig = "animations { off }`ninput { focus-follows-mouse false }`nscreenshot-path null`n"
         $sConfig = $sCommonConfig + "binds { Ctrl+Alt+F8 { screenshot; } }`n"
@@ -176,11 +176,11 @@ public static class LaneSSpawnProbe {
         try {
             $env:APPDATA = Join-Path $sDir 'roaming'; $env:LOCALAPPDATA = Join-Path $sDir 'local'
             $env:USERPROFILE = $sDir
-            $sOwned = Start-Process -FilePath $wiri -ArgumentList @('-v','--no-autostart','-c',('"'+$sCfg+'"')) -PassThru -RedirectStandardError (Join-Path $sDir 'daemon.stderr') -RedirectStandardOutput (Join-Path $sDir 'daemon.stdout')
+            $sOwned = Start-Process -FilePath $panereel -ArgumentList @('-v','--no-autostart','-c',('"'+$sCfg+'"')) -PassThru -RedirectStandardError (Join-Path $sDir 'daemon.stderr') -RedirectStandardOutput (Join-Path $sDir 'daemon.stdout')
             $null = $sOwned.Handle
         } finally { $env:APPDATA=$sRoaming; $env:LOCALAPPDATA=$sLocal; $env:USERPROFILE=$sProfile }
         Start-Sleep -Milliseconds 1500
-        $sRpc = New-Object LaneHConnection $env:WIRI_PIPE,$sOwned.Id
+        $sRpc = New-Object LaneHConnection $env:PANEREEL_PIPE,$sOwned.Id
         $sForm = [TestForms]::Open('lane-s-frozen-probe',43,177,89)
         Start-Sleep -Milliseconds 1400
         $list = Ctl 'h46-owned-window-list' @('--json','window-list') | ConvertFrom-Json
@@ -281,7 +281,7 @@ public static class LaneSSpawnProbe {
         $seq=[LaneD]::GetClipboardSequenceNumber(); Chord 'ctrl+alt+f9'; Start-Sleep -Milliseconds 1000
         SGate 'h47_bind_properties_act' (-not (Test-Path $sBindPath) -and $seq -ne [LaneD]::GetClipboardSequenceNumber()) $null
 
-        $sEvents = New-Object LaneHConnection $env:WIRI_PIPE,$sOwned.Id
+        $sEvents = New-Object LaneHConnection $env:PANEREEL_PIPE,$sOwned.Id
         $sEvents.Send('"EventStream"' + "`n")
         $null = SDrainEvents 400
         $null = SAction 'close-overview'
@@ -343,7 +343,7 @@ public static class LaneSSpawnProbe {
         $spawnWords = if (Test-Path $sSpawnMarker) { [IO.File]::ReadAllLines($sSpawnMarker) } else { @() }
         SGate 'h49_spawn_expands_program_only' ($spawnWords.Count -eq 2 -and $spawnWords[0] -eq $literalOne -and $spawnWords[1] -eq $literalTwo) $spawnWords
         foreach ($powerVariant in @('PowerOffMonitors','PowerOnMonitors','Suspend')) { $null = SRequest @{Action=$powerVariant} }
-        $powerRecords = [IO.File]::ReadAllLines($env:WIRI_SYSTEM_ACTIONS_DRY_RUN)
+        $powerRecords = [IO.File]::ReadAllLines($env:PANEREEL_SYSTEM_ACTIONS_DRY_RUN)
         SGate 'h49_power_actions_dry_run_only' (($powerRecords -join ',') -eq 'power-off-monitors,power-on-monitors,suspend') $powerRecords
         $null = SRequest @{Action=@{Quit=@{skip_confirmation=$false}}}
         Start-Sleep -Milliseconds 600
@@ -364,7 +364,7 @@ public static class LaneSSpawnProbe {
         SCheckpoint 'ensuring-owned-shutdown'
         if ($sOwned -and -not $sOwned.HasExited) {
             try {
-                $sQuit = New-Object LaneHConnection $env:WIRI_PIPE,$sOwned.Id
+                $sQuit = New-Object LaneHConnection $env:PANEREEL_PIPE,$sOwned.Id
                 try { $sQuit.Send('{"type":"quit"}' + "`n"); $null=$sQuit.ReadLine(1200) } finally { $sQuit.Dispose() }
                 $null = [LaneSNative]::Exited($sOwned.Handle,5000)
             } catch { $sDetails['shutdown-error'] = [string]$_ }
@@ -374,7 +374,7 @@ public static class LaneSSpawnProbe {
         if ($sForm -ne [IntPtr]::Zero -and [LT]::IsWindow($sForm)) { [LT]::Close($sForm) }
         if ($sOther -ne [IntPtr]::Zero -and [LT]::IsWindow($sOther)) { [LT]::Close($sOther) }
         [Windows.Forms.Cursor]::Position = $sSavedCursor
-        $env:WIRI_PIPE=$sSavedPipe; $env:WIRI_SYSTEM_ACTIONS_DRY_RUN=$sSavedDry
+        $env:PANEREEL_PIPE=$sSavedPipe; $env:PANEREEL_SYSTEM_ACTIONS_DRY_RUN=$sSavedDry
         $sDetails | ConvertTo-Json -Depth 14 | Set-Content -Encoding UTF8 (Join-Path $sDir 'evidence.json')
         $sDetails | ConvertTo-Json -Depth 14 | Set-Content -Encoding UTF8 (Join-Path $sRoot 'evidence.json')
     }

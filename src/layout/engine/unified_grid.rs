@@ -1,4 +1,4 @@
-//! wiri extension `unified-grid`: one horizontal camera per monitor, the x-matched
+//! panereel extension `unified-grid`: one horizontal camera per monitor, the x-matched
 //! vertical moves and the diagonal grid actions.
 //!
 //! niri gives every workspace row its own horizontal camera, so moving a row up or down
@@ -291,7 +291,7 @@ impl TilingEngine {
         Some((output, target_workspace, column, anchor_x))
     }
 
-    /// wiri `unified-grid` rule 6: a diagonal pan.
+    /// panereel `unified-grid` rule 6: a diagonal pan.
     ///
     /// The x leg is the existing view scroll (`scroll_step`, clamped against the focused
     /// row's strip); the y leg is one row in the same direction the workspace scroll would

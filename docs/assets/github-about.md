@@ -1,20 +1,18 @@
-# Suggested GitHub "About" settings
+# PaneReel on GitHub
 
-Apply with `gh repo edit jolionlands/wiri --description "..." --add-topic ...`.
+[Repository](https://github.com/luxiaogen/PaneReel) · [Preview](panereel-preview.jpg) · [Demo](panereel.mp4)
 
 ## Description
 
-A scrollable-tiling window manager for Windows, modelled on niri. Windows sit in columns on an endless strip, opening one never resizes the others, and each monitor has its own dynamic workspaces. Native Win32 in Rust, for x64 and ARM64.
+PaneReel is a scrollable tiling window manager for Windows, built with Rust and Win32. Pin columns, summon floating windows and search across workspaces.
 
 ## Topics
 
+- windows
+- win32
+- rust
 - window-manager
 - tiling-window-manager
 - scrollable-tiling
-- niri
-- windows
-- windows-11
-- win32
-- rust
 - kdl
 - keyboard-shortcuts

@@ -1,9 +1,9 @@
-# Lane GRID (H98): the wiri `layout { unified-grid }` extension.
+# Lane GRID (H98): the panereel `layout { unified-grid }` extension.
 #
-# One owned wiri instance per group with a temporary config of our own, owned WinForms
+# One owned panereel instance per group with a temporary config of our own, owned WinForms
 # windows in 3 workspaces x 4 columns of varied widths, and assertions on the rectangles
 # the tiles actually get.  Each gate group has its own try/catch; nothing outside the owned
-# fixture forms and the wiri instance started here is touched.  No `$d` or `$pid`: the
+# fixture forms and the panereel instance started here is touched.  No `$d` or `$pid`: the
 # harness owns those names.
 $h98Keys = @(
     'h98_config_accepts_unified_grid',
@@ -88,7 +88,7 @@ $h98Binds = @'
     Mod+Left { focus-column-left; }
 '@
 
-# Ctrl+Alt is wiri's default `Mod`.  Press the modifier chord, then a key, then release
+# Ctrl+Alt is panereel's default `Mod`.  Press the modifier chord, then a key, then release
 # everything: SendInput only, no timers, no polling loop.
 function H98Chord([int[]]$keys) {
     [LT]::Key(0x11, $false); [LT]::Key(0x12, $false)
@@ -124,7 +124,7 @@ function H98RowOf($state, $window) {
     return [int]$workspace.idx
 }
 # The window the engine acted on.  `is_focused` is niri's own focus flag; when the OS
-# foreground is held by another (non-wiri) window, wiri cannot activate the window and
+# foreground is held by another (non-panereel) window, panereel cannot activate the window and
 # reports no focused window at all, so the active row's remembered active window is the
 # fallback.
 function H98ActiveOf($state) {
@@ -196,7 +196,7 @@ $h98Forms = @()
 $h98Proc = $null
 try {
     try {
-        $h98Proc = Start-WiriWithConfig (H98Config $true $h98Binds) (Join-Path $D 'wiri.stderr98.log')
+        $h98Proc = Start-PaneReelWithConfig (H98Config $true $h98Binds) (Join-Path $D 'panereel.stderr98.log')
         # The desktop's own windows (this cycle's console and anything an earlier phase left
         # open) are adopted into the first workspace, so the fixture rows start at workspace 2:
         # a row the lane counts columns in holds only its own four forms, and a vertical move
@@ -210,7 +210,7 @@ try {
                 Start-Sleep -Milliseconds 250
             }
             foreach ($width in @(320, 520, 400, 620)) {
-                $h98Forms += [TestForms]::Open("wiri-h98-$rowIndex-$width", 40, 60, 120)
+                $h98Forms += [TestForms]::Open("panereel-h98-$rowIndex-$width", 40, 60, 120)
                 Start-Sleep -Milliseconds 220
                 $null = Ctl "h98-w$rowIndex-$width" @('action', 'set-column-width', "$width")
                 Start-Sleep -Milliseconds 120
@@ -363,7 +363,7 @@ try {
     } catch {
         $_ | Out-String | Set-Content (Join-Path $D 'h98-unified-error.txt')
     } finally {
-        if ($null -ne $h98Proc) { Stop-WiriGracefully $h98Proc 'h98-unified' }
+        if ($null -ne $h98Proc) { Stop-PaneReelGracefully $h98Proc 'h98-unified' }
         foreach ($h98Form in $h98Forms) { if ([LT]::IsWindow($h98Form)) { [TestForms]::CloseForm($h98Form) } }
         $h98Forms = @()
         $h98Proc = $null
@@ -372,14 +372,14 @@ try {
 
     # 7. The same fixture without the flag: niri's per-row camera and remembered column.
     try {
-        $h98Proc = Start-WiriWithConfig (H98Config $false $h98Binds) (Join-Path $D 'wiri.stderr98b.log')
+        $h98Proc = Start-PaneReelWithConfig (H98Config $false $h98Binds) (Join-Path $D 'panereel.stderr98b.log')
         for ($rowIndex = 0; $rowIndex -lt 2; $rowIndex++) {
             if ($rowIndex -gt 0) {
                 $null = Ctl "h98b-mk$rowIndex" @('action', 'focus-workspace-down')
                 Start-Sleep -Milliseconds 250
             }
             foreach ($width in @(320, 520, 400)) {
-                $h98Forms += [TestForms]::Open("wiri-h98b-$rowIndex-$width", 40, 60, 120)
+                $h98Forms += [TestForms]::Open("panereel-h98b-$rowIndex-$width", 40, 60, 120)
                 Start-Sleep -Milliseconds 220
                 $null = Ctl "h98b-w$rowIndex-$width" @('action', 'set-column-width', "$width")
                 Start-Sleep -Milliseconds 120
@@ -404,7 +404,7 @@ try {
     } catch {
         $_ | Out-String | Set-Content (Join-Path $D 'h98-off-error.txt')
     } finally {
-        if ($null -ne $h98Proc) { Stop-WiriGracefully $h98Proc 'h98-off' }
+        if ($null -ne $h98Proc) { Stop-PaneReelGracefully $h98Proc 'h98-off' }
         foreach ($h98Form in $h98Forms) { if ([LT]::IsWindow($h98Form)) { [TestForms]::CloseForm($h98Form) } }
         $h98Forms = @()
         $h98Proc = $null
@@ -412,7 +412,7 @@ try {
 } catch {
     $_ | Out-String | Set-Content (Join-Path $D 'h98-error.txt')
 } finally {
-    if ($null -ne $h98Proc) { Stop-WiriGracefully $h98Proc 'h98-final' }
+    if ($null -ne $h98Proc) { Stop-PaneReelGracefully $h98Proc 'h98-final' }
     foreach ($h98Form in $h98Forms) { if ([LT]::IsWindow($h98Form)) { [TestForms]::CloseForm($h98Form) } }
 }
 
@@ -422,8 +422,8 @@ try {
 # monitor's one camera, so column k of three rows with different column counts sits at the
 # same on-screen x, and `focus-up-right` inside the overview has to move the camera in x
 # and y together and land on the window diagonally up-and-right.  The overview host
-# publishes the per-tile destination rects (`WiriOverviewTileCount`,
-# `WiriOverviewTile{i}{Window,X,Y,W,H}`, in draw order) plus the workspace stack, so the
+# publishes the per-tile destination rects (`PaneReelOverviewTileCount`,
+# `PaneReelOverviewTile{i}{Window,X,Y,W,H}`, in draw order) plus the workspace stack, so the
 # gates read the geometry the DWM thumbnails really get.
 if (-not ('H98Native' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -435,10 +435,10 @@ public static class H98Native {
 }
 '@
 }
-function H98oHost { return [H98Native]::FindWindow('WiriThumbnailOverviewHost', $null) }
+function H98oHost { return [H98Native]::FindWindow('PaneReelThumbnailOverviewHost', $null) }
 function H98oProp($handle, [string]$name) {
     if ($handle -eq [IntPtr]::Zero) { return [int64]-1 }
-    return [H98Native]::GetProp($handle, ('WiriOverview' + $name)).ToInt64()
+    return [H98Native]::GetProp($handle, ('PaneReelOverview' + $name)).ToInt64()
 }
 # One array per workspace row, each sorted left to right (the host publishes tiles top to
 # bottom, then left to right, but a row is what the gate compares).
@@ -494,7 +494,7 @@ $h98oForms = @()
 $h98oProc = $null
 try {
     try {
-        $h98oProc = Start-WiriWithConfig $h98oConfig (Join-Path $D 'wiri.stderr98o.log')
+        $h98oProc = Start-PaneReelWithConfig $h98oConfig (Join-Path $D 'panereel.stderr98o.log')
         # Three rows of different column counts (5, 3 and 2) of equal 350 px columns, so
         # column k starts at the same strip x in every row.
         $h98oPlan = @(5, 3, 2)
@@ -593,7 +593,7 @@ try {
     } catch {
         $_ | Out-String | Set-Content (Join-Path $D 'h98o-error.txt')
     } finally {
-        if ($null -ne $h98oProc) { Stop-WiriGracefully $h98oProc 'h98o-overview' }
+        if ($null -ne $h98oProc) { Stop-PaneReelGracefully $h98oProc 'h98o-overview' }
         foreach ($h98oForm in $h98oForms) { if ([LT]::IsWindow($h98oForm)) { [TestForms]::CloseForm($h98oForm) } }
         $h98oForms = @()
         $h98oProc = $null
@@ -602,6 +602,6 @@ try {
 } catch {
     $_ | Out-String | Set-Content (Join-Path $D 'h98o-outer-error.txt')
 } finally {
-    if ($null -ne $h98oProc) { Stop-WiriGracefully $h98oProc 'h98o-final' }
+    if ($null -ne $h98oProc) { Stop-PaneReelGracefully $h98oProc 'h98o-final' }
     foreach ($h98oForm in $h98oForms) { if ([LT]::IsWindow($h98oForm)) { [TestForms]::CloseForm($h98oForm) } }
 }

@@ -118,7 +118,7 @@ impl StatusBar {
     pub fn spawn(self: Arc<Self>) -> std::thread::JoinHandle<()> {
         let state = self.state.clone();
         std::thread::Builder::new()
-            .name("wiri-status-bar".into())
+            .name("panereel-status-bar".into())
             .spawn(move || run_window_loop(state))
             .expect("status bar thread")
     }
@@ -158,7 +158,7 @@ fn wide(s: &str) -> Vec<u16> {
 fn run_window_loop(state: Arc<BarState>) {
     unsafe {
         // ----- Register window class ----------------------------------------
-        let class_name = wide("WiriStatusBar");
+        let class_name = wide("PaneReelStatusBar");
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
             .expect("GetModuleHandleW failed");
 
@@ -204,7 +204,7 @@ fn run_window_loop(state: Arc<BarState>) {
             hinstance,
             Some(state_ptr as *const _),
         )
-        .expect("CreateWindowExW failed for WiriStatusBar");
+        .expect("CreateWindowExW failed for PaneReelStatusBar");
 
         // 90 % opacity — dark but still clearly reads text.
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 230, LWA_ALPHA);

@@ -85,7 +85,7 @@ impl IpcSizeChange {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub enum SizeIpcAction {
     SetColumnWidth {
-        // Retain Wiri's existing optional target extension on this action.
+        // Retain PaneReel's existing optional target extension on this action.
         #[serde(default, alias = "window_id")]
         id: Option<u64>,
         change: IpcSizeChange,
@@ -186,7 +186,7 @@ impl std::str::FromStr for PositionChange {
 
 /// niri's CLI spellings that differ from the words of a `binds {}` line.  `niri msg action
 /// unset-workspace-name [REFERENCE]` takes the workspace as a positional argument
-/// (niri:niri-ipc/src/lib.rs:611-618); a bind (and wiri's parser) names it with
+/// (niri:niri-ipc/src/lib.rs:611-618); a bind (and panereel's parser) names it with
 /// `--workspace`, so a single positional word becomes that option and keeps its quotes.
 pub fn niri_cli_words(name: &str, mut words: Vec<String>) -> Vec<String> {
     if name == "unset-workspace-name" && words.len() == 1 && !words[0].starts_with("--") {
@@ -547,17 +547,17 @@ pub enum IpcMessage {
     /// Enumerate every monitor the engine currently tracks, returning
     /// per-monitor geometry (bounds, work area), DPI scale factor, the
     /// currently active workspace id, and the active focused-output marker.
-    /// Used by `wiri-ctl list-monitors`.
+    /// Used by `panereel-ctl list-monitors`.
     #[serde(rename = "monitor_list")]
     MonitorList,
 
     /// Enumerate every hotkey binding currently registered with Windows
     /// (after the most recent `register_hotkeys` pass, including hot
     /// reloads).  Returned data lets the user diagnose "which chord does
-    /// wiri really listen for?" — particularly useful when a binding is
+    /// panereel really listen for?" — particularly useful when a binding is
     /// silently dropped because RegisterHotKey rejected it (typical with
     /// Win+anything or chords reserved by an external tool).
-    /// Used by `wiri-ctl test-bindings`.
+    /// Used by `panereel-ctl test-bindings`.
     #[serde(rename = "list_bindings")]
     ListBindings,
 
@@ -577,7 +577,7 @@ pub enum IpcMessage {
     #[serde(rename = "reload_config")]
     ReloadConfig,
 
-    /// Gracefully shut down the wiri daemon. Sends a oneshot signal to `main`.
+    /// Gracefully shut down the panereel daemon. Sends a oneshot signal to `main`.
     #[serde(rename = "quit")]
     Quit,
 
@@ -593,7 +593,7 @@ pub enum IpcMessage {
 
     // ---- Snapshot / restore (niri-parity layout persistence) ----
     /// Serialise the engine's current monitor → workspace → column → tile
-    /// structure to JSON at `%APPDATA%\wiri\snapshots\<name>.json`.
+    /// structure to JSON at `%APPDATA%\panereel\snapshots\<name>.json`.
     #[serde(rename = "save_snapshot")]
     SaveSnapshot { name: String },
     /// Deserialise a previously-saved snapshot and reapply its tile layout.
@@ -601,7 +601,7 @@ pub enum IpcMessage {
     /// snapshot taken yesterday can still restore today's surviving tiles.
     #[serde(rename = "load_snapshot")]
     LoadSnapshot { name: String },
-    /// Enumerate every saved snapshot in `%APPDATA%\wiri\snapshots\`.
+    /// Enumerate every saved snapshot in `%APPDATA%\panereel\snapshots\`.
     #[serde(rename = "list_snapshots")]
     ListSnapshots,
     /// Delete a saved snapshot by name.
@@ -670,7 +670,7 @@ pub enum IpcMessage {
     GetWorkspaceList,
 
     /// Return the live hotkey bindings table in a format suited for the
-    /// cheatsheet overlay and `wiri-ctl bindings`.  Each entry carries a
+    /// cheatsheet overlay and `panereel-ctl bindings`.  Each entry carries a
     /// human-readable `chord` string plus the action label.
     /// Falls back to an empty list when the daemon has not yet completed
     /// hotkey registration.
@@ -687,8 +687,8 @@ pub enum IpcMessage {
     /// `monitor_id` is accepted but ignored in v1 (reservation is global).
     ///
     /// The reservation is **in-memory only** — it is not written to
-    /// `config.kdl` and is reset when wiri restarts.  External bars should
-    /// re-issue this message on every wiri reconnect.
+    /// `config.kdl` and is reset when panereel restarts.  External bars should
+    /// re-issue this message on every panereel reconnect.
     #[serde(rename = "reserve_area")]
     ReserveArea {
         /// Which edge to reserve: `"top"` | `"bottom"` | `"left"` | `"right"`.
@@ -704,20 +704,20 @@ pub enum IpcMessage {
 
     // ---- niri's request/reply forms (IPC schema 1.2) ----
     //
-    // The requests above answer with wiri's own shapes.  These five answer
+    // The requests above answer with panereel's own shapes.  These five answer
     // with niri's: the same objects the event stream describes (niri's
     // `Workspace` and `Window`), so that a client written against niri reads
-    // them without knowing wiri.
+    // them without knowing panereel.
     /// The workspaces of every monitor, in niri's shape.
     #[serde(rename = "workspaces", alias = "Workspaces")]
     Workspaces,
 
-    /// The windows wiri manages, in niri's shape.
+    /// The windows panereel manages, in niri's shape.
     #[serde(rename = "windows", alias = "Windows")]
     Windows,
 
     /// The window that has the keyboard focus, in niri's shape (`null` when no
-    /// window wiri manages has it).
+    /// window panereel manages has it).
     #[serde(rename = "focused_window", alias = "FocusedWindow")]
     FocusedWindow,
 
@@ -793,19 +793,19 @@ pub enum IpcEvent {
         active_window_id: Option<u64>,
     },
 
-    /// niri `WindowsChanged`: every window that wiri manages.  Replaces what the client
+    /// niri `WindowsChanged`: every window that panereel manages.  Replaces what the client
     /// knew; part of the replay a new subscriber gets first.
     #[serde(rename = "windows_changed")]
     WindowsChanged { windows: Vec<WindowIpc> },
 
     /// niri `WindowOpenedOrChanged`: a window appeared, or its title, application,
-    /// workspace, floating state (and wiri's fullscreen, maximized and minimized states)
+    /// workspace, floating state (and panereel's fullscreen, maximized and minimized states)
     /// changed.  Focus, urgency and the place in the strip have events of their own.
     #[serde(rename = "window_opened_or_changed")]
     WindowOpenedOrChanged { window: WindowIpc },
 
     /// niri `WindowFocusChanged`: the window that has the keyboard focus changed (`null`:
-    /// a window wiri does not manage has it, or none).
+    /// a window panereel does not manage has it, or none).
     #[serde(rename = "window_focus_changed")]
     WindowFocusChanged { id: Option<u64> },
 
@@ -848,13 +848,13 @@ pub enum IpcEvent {
     #[serde(rename = "screenshot_captured")]
     ScreenshotCaptured { path: Option<String> },
 
-    // ---- wiri's own events (kept from before the niri ones; they carry the window handle) ----
+    // ---- panereel's own events (kept from before the niri ones; they carry the window handle) ----
     /// Fired when a new window is added to the tiling engine layout.
     /// Includes full `WindowInfoIpc` with title, class, PID, and initial geometry.
     #[serde(rename = "window_opened")]
     WindowOpened { window: WindowInfoIpc },
 
-    /// niri `WindowClosed`: a window wiri managed is gone, destroyed or taken out of the
+    /// niri `WindowClosed`: a window panereel managed is gone, destroyed or taken out of the
     /// layout.  `window_hwnd` and `id` are the same number (the window handle).
     #[serde(rename = "window_closed")]
     WindowClosed {
@@ -867,7 +867,7 @@ pub enum IpcEvent {
     /// tray menu.  niri's `ConfigLoaded { failed }`: `failed` is true when the file has errors
     /// and the last good config stays in use; `error` then says where the first error is
     /// (`file:line:column: error: message`).  `warnings` counts what the file asks for that
-    /// wiri ignores.
+    /// panereel ignores.
     #[serde(rename = "config_loaded")]
     ConfigLoaded {
         config_path: String,
@@ -946,7 +946,7 @@ pub struct WorkspaceInfo {
     pub window_count: usize,
 }
 
-/// niri's `WindowLayout`, the part wiri knows: where the window sits in its workspace's
+/// niri's `WindowLayout`, the part panereel knows: where the window sits in its workspace's
 /// strip.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WindowLayoutIpc {
@@ -966,7 +966,7 @@ pub struct WindowLayoutIpc {
 
 /// A window as the event stream describes it: niri's `Window` (`id`, `title`, `app_id`,
 /// `pid`, `workspace_id`, `is_focused`, `is_floating`, `is_urgent`, `layout`), plus what
-/// wiri adds.
+/// panereel adds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowIpc {
     /// The window handle (HWND) as a number; it is what `--id` takes in `run_action`.
@@ -986,7 +986,7 @@ pub struct WindowIpc {
     pub layout: WindowLayoutIpc,
     #[serde(default)]
     pub focus_timestamp: Option<std::time::Duration>,
-    // ---- what wiri adds ----
+    // ---- what panereel adds ----
     /// The Win32 window class (`CASCADIA_HOSTING_WINDOW_CLASS`).
     pub class_name: String,
     /// The device name of the monitor the window is on (`\\.\DISPLAY1`).
@@ -1064,7 +1064,7 @@ pub struct MonitorInfo {
     pub window_count: usize,
     /// True for the focused output (where new window operations go).
     pub focused: bool,
-    /// wiri extension: this monitor runs the unified XY grid (`layout { unified-grid }`),
+    /// panereel extension: this monitor runs the unified XY grid (`layout { unified-grid }`),
     /// where every workspace row shares one horizontal camera.
     #[serde(default)]
     pub unified_grid: bool,
@@ -1090,14 +1090,14 @@ pub struct WorkspacesResponse {
     pub workspaces: Vec<WorkspaceIpc>,
 }
 
-/// The reply of the `windows` request: every window wiri manages.
+/// The reply of the `windows` request: every window panereel manages.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WindowsResponse {
     pub windows: Vec<WindowIpc>,
 }
 
 /// The reply of the `focused_window` request: the window that has the keyboard
-/// focus, or `null` when no window wiri manages has it.
+/// focus, or `null` when no window panereel manages has it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FocusedWindowResponse {
     pub focused_window: Option<WindowIpc>,
@@ -1312,7 +1312,7 @@ mod tests {
 
     // ---- the niri-shaped requests and their replies (IPC schema 1.2) ----
 
-    /// A window as the event stream describes it: everything wiri knows about it.
+    /// A window as the event stream describes it: everything panereel knows about it.
     fn sample_window() -> WindowIpc {
         WindowIpc {
             id: 42,
@@ -1351,7 +1351,7 @@ mod tests {
     }
 
     #[test]
-    fn the_niri_requests_are_named_the_way_wiri_names_them() {
+    fn the_niri_requests_are_named_the_way_panereel_names_them() {
         let cases = [
             (IpcMessage::Workspaces, "workspaces"),
             (IpcMessage::Windows, "windows"),
@@ -1369,7 +1369,7 @@ mod tests {
 
     #[test]
     fn the_niri_requests_are_read_in_niris_spelling_too() {
-        // niri writes the request as `"Workspaces"`; wiri writes `"workspaces"`.
+        // niri writes the request as `"Workspaces"`; panereel writes `"workspaces"`.
         for (raw, name) in [
             (r#"{"type":"Workspaces"}"#, "workspaces"),
             (r#"{"type":"Windows"}"#, "windows"),

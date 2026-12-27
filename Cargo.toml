@@ -1,22 +1,25 @@
 [package]
-name = "wiri"
+name = "panereel"
 version = "0.5.0"
 edition = "2021"
+description = "A scrollable tiling window manager for Windows"
+license = "MIT"
+repository = "https://github.com/luxiaogen/PaneReel"
 
 [features]
 default = ["tray"]
 tray = []
 
 [[bin]]
-name = "drift"
+name = "panereel"
 path = "src/main.rs"
 
 [[bin]]
-name = "wiri-ctl"
+name = "panereel-ctl"
 path = "src/bin/ctl.rs"
 
 [[bin]]
-name = "wiri-settings"
+name = "panereel-settings"
 path = "src/bin/settings.rs"
 
 [dependencies]

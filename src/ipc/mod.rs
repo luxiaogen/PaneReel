@@ -19,35 +19,35 @@ pub use messages::*;
 pub use server::build_pipe_security_attributes;
 pub use server::IpcServer;
 
-// ---- the pipe wiri serves on ----------------------------------------------------
+// ---- the pipe panereel serves on ----------------------------------------------------
 //
-// A pipe name is machine-global on Windows: `\\.\pipe\wiri_control` is the same
+// A pipe name is machine-global on Windows: `\\.\pipe\panereel_control` is the same
 // pipe for every user logged in on the machine.  The second user could
 // therefore not create its pipe (the name was taken), the single-instance
-// probe in `main.rs` told it that "another wiri is already running", and its
-// clients would have talked to the first user's daemon.  The name wiri uses is
+// probe in `main.rs` told it that "another panereel is already running", and its
+// clients would have talked to the first user's daemon.  The name panereel uses is
 // therefore the pipe of one user in one session:
-// `\\.\pipe\wiri_control_<user>_<session>`.
+// `\\.\pipe\panereel_control_<user>_<session>`.
 
 /// The environment variable that says which pipe to use; it overrides the name
-/// wiri works out for itself.  Tests use it, and so does a client that was
+/// panereel works out for itself.  Tests use it, and so does a client that was
 /// told where the daemon listens (niri exports `$NIRI_SOCKET` to its children).
-pub const PIPE_ENV_VAR: &str = "WIRI_PIPE";
+pub const PIPE_ENV_VAR: &str = "PANEREEL_PIPE";
 
 /// The pipe name without the part that makes it the pipe of one user in one
-/// session.  The pipe wiri serves on is [`pipe_path`].
+/// session.  The pipe panereel serves on is [`pipe_path`].
 ///
 /// Only a name prefix, not a listener endpoint. The single-instance probe in
 /// `main.rs`, the IPC server ([`pipe_has_listener`]) and clients all resolve
-/// [`pipe_path`], including the user/session suffix or `WIRI_PIPE` override.
-pub const PIPE_PATH: &str = r"\\.\pipe\wiri_control";
+/// [`pipe_path`], including the user/session suffix or `PANEREEL_PIPE` override.
+pub const PIPE_PATH: &str = r"\\.\pipe\panereel_control";
 
-/// The pipe wiri serves on: `\\.\pipe\wiri_control_<user>_<session>`.
+/// The pipe panereel serves on: `\\.\pipe\panereel_control_<user>_<session>`.
 ///
 /// The user and the session are the ones this process runs as (`GetUserNameW`
 /// and `ProcessIdToSessionId`), so two users logged in on the same machine
 /// (fast user switching, an RDP session) never share a pipe, and a user logged
-/// in twice gets one pipe per session.  `WIRI_PIPE` overrides the name: that is
+/// in twice gets one pipe per session.  `PANEREEL_PIPE` overrides the name: that is
 /// what tests use, and what a client that was told where the daemon listens
 /// uses.
 pub fn pipe_path() -> String {
@@ -110,7 +110,7 @@ fn current_user_name() -> String {
 
 /// The name in a `GetUserNameW` buffer.  The length it reports counts the
 /// terminating NUL, which would otherwise become a `_` in the pipe name
-/// (`wiri_control_ark__1` instead of the documented `wiri_control_ark_1`).
+/// (`panereel_control_ark__1` instead of the documented `panereel_control_ark_1`).
 fn user_name_from_wide(buffer: &[u16]) -> String {
     let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     String::from_utf16_lossy(&buffer[..end])
@@ -194,11 +194,11 @@ mod tests {
     fn the_pipe_name_carries_the_user_and_the_session() {
         assert_eq!(
             pipe_path_with(None, "alice", 1),
-            r"\\.\pipe\wiri_control_alice_1"
+            r"\\.\pipe\panereel_control_alice_1"
         );
         assert_eq!(
             pipe_path_with(None, "alice", 42),
-            r"\\.\pipe\wiri_control_alice_42"
+            r"\\.\pipe\panereel_control_alice_42"
         );
     }
 
@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(user_name_from_wide(&wide), "ark");
         assert_eq!(
             pipe_path_with(None, &user_name_from_wide(&wide), 1),
-            r"\\.\pipe\wiri_control_ark_1"
+            r"\\.\pipe\panereel_control_ark_1"
         );
         let bare: Vec<u16> = "ark".encode_utf16().collect();
         assert_eq!(user_name_from_wide(&bare), "ark");
@@ -228,30 +228,33 @@ mod tests {
         // A pipe name may not contain a backslash.
         assert_eq!(
             pipe_path_with(None, r"DOMAIN\John Doe", 3),
-            r"\\.\pipe\wiri_control_DOMAIN_John_Doe_3"
+            r"\\.\pipe\panereel_control_DOMAIN_John_Doe_3"
         );
         assert_eq!(
             pipe_path_with(None, "jörg", 1),
-            r"\\.\pipe\wiri_control_j_rg_1"
+            r"\\.\pipe\panereel_control_j_rg_1"
         );
         // A name that is empty (or all spaces) still gives a name.
-        assert_eq!(pipe_path_with(None, "", 1), r"\\.\pipe\wiri_control_user_1");
+        assert_eq!(
+            pipe_path_with(None, "", 1),
+            r"\\.\pipe\panereel_control_user_1"
+        );
     }
 
     #[test]
     fn the_environment_says_which_pipe_to_use() {
         assert_eq!(
-            pipe_path_with(Some(r"\\.\pipe\wiri_test"), "alice", 1),
-            r"\\.\pipe\wiri_test"
+            pipe_path_with(Some(r"\\.\pipe\panereel_test"), "alice", 1),
+            r"\\.\pipe\panereel_test"
         );
         // An empty or blank override is no override.
         assert_eq!(
             pipe_path_with(Some(""), "alice", 1),
-            r"\\.\pipe\wiri_control_alice_1"
+            r"\\.\pipe\panereel_control_alice_1"
         );
         assert_eq!(
             pipe_path_with(Some("   "), "alice", 1),
-            r"\\.\pipe\wiri_control_alice_1"
+            r"\\.\pipe\panereel_control_alice_1"
         );
     }
 

@@ -249,7 +249,7 @@ impl TilingEngine {
         let places = self.ipc_places();
         let layouts = self.ipc_layouts();
         let focused_output = self.monitors.focused_id();
-        // The keyboard focus is the OS foreground window, when wiri manages it.
+        // The keyboard focus is the OS foreground window, when panereel manages it.
         let focused_window = self
             .os_foreground
             .filter(|window| self.tiled_windows.contains_key(window));
@@ -437,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn the_keyboard_focus_is_the_os_foreground_window_when_wiri_manages_it() {
+    fn the_keyboard_focus_is_the_os_foreground_window_when_panereel_manages_it() {
         let (mut engine, backend) = engine_with(&[100, 101]);
         assert_eq!(
             engine.ipc_snapshot().focused_window(),
@@ -446,7 +446,7 @@ mod tests {
         );
         engine.sync_os_foreground(WindowId::new(100), &backend);
         assert_eq!(engine.ipc_snapshot().focused_window(), Some(100));
-        // A window wiri does not manage (the Start menu) has the focus: no managed window has.
+        // A window panereel does not manage (the Start menu) has the focus: no managed window has.
         engine.sync_os_foreground(WindowId::new(999), &backend);
         assert_eq!(engine.ipc_snapshot().focused_window(), None);
         engine.sync_os_foreground(WindowId::new(101), &backend);
@@ -467,7 +467,7 @@ mod tests {
         engine.rename_workspace(1, "web").unwrap();
         engine.sync_os_foreground(WindowId::new(101), &backend);
         let snapshot = engine.ipc_snapshot();
-        // Two with windows, and the empty one below them that niri (and wiri) always keep.
+        // Two with windows, and the empty one below them that niri (and panereel) always keep.
         assert_eq!(snapshot.workspaces.len(), 3);
         let trailing = &snapshot.workspaces[2];
         assert_eq!(trailing.idx, 3);

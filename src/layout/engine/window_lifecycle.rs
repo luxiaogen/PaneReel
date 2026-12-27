@@ -2,10 +2,10 @@
 
 use super::*;
 
-/// Where to put a window back when wiri lets go of it.
+/// Where to put a window back when panereel lets go of it.
 ///
-/// Normally that is the rectangle it had when wiri first saw it.  But a window
-/// that an earlier wiri run (one that was killed, or crashed, before it could
+/// Normally that is the rectangle it had when panereel first saw it.  But a window
+/// that an earlier panereel run (one that was killed, or crashed, before it could
 /// restore anything) left parked below the screen is first seen *there*, and
 /// "restoring" it to where it already is would leave it lost.  A rectangle with
 /// less than 64x64 px on any work area is therefore replaced by one centred on
@@ -577,7 +577,7 @@ impl TilingEngine {
         );
 
         // Capture original bounds (first registration only) so we can restore on quit.
-        // A window that an earlier wiri run moved and left behind (it was killed, or crashed)
+        // A window that an earlier panereel run moved and left behind (it was killed, or crashed)
         // is not where it was: that run recorded where it first saw the window (hidden.json),
         // and the record is what counts.
         if !self.original_bounds.contains_key(&window_id) {
@@ -677,7 +677,7 @@ impl TilingEngine {
             }
         }
         let mut focus_before = self.focus_before(rule_output);
-        // A window Windows itself made the foreground window is wiri's valid activation token.
+        // A window Windows itself made the foreground window is panereel's valid activation token.
         focus_before.given_foreground = backend.foreground_window() == hwnd;
         crate::input::rule_scroll::update(window_id, rules.policy.scroll_factor);
         self.remember_open_rules(window_id, rule_output, rule_workspace, &window, &rules);
@@ -951,7 +951,7 @@ impl TilingEngine {
         // theirs. Selecting the new window also makes consume/add into tabbed columns visible.
         self.apply_new_column_policy(window_id);
 
-        // A window that opens maximized or as big as its monitor (it was like that when wiri
+        // A window that opens maximized or as big as its monitor (it was like that when panereel
         // started, or its application restores that state) is followed like one that does it
         // later.
         self.adopt_app_sizing_at_open(window_id, opened_frame, backend);
@@ -1068,7 +1068,7 @@ impl TilingEngine {
     /// garbage (`WM_GETMINMAXINFO` answers are made by the applications).
     const MAX_MIN_WIDTH_PX: u32 = 16_384;
     /// How long a report that a window of another workspace became the foreground window is
-    /// taken for the OS picking a replacement for what wiri just hid.
+    /// taken for the OS picking a replacement for what panereel just hid.
     pub(super) const HIDE_GRACE: std::time::Duration = std::time::Duration::from_millis(700);
     /// How often a window is asked for its minimum width in all (it may not answer in time
     /// when it has just been created; it is asked again when it takes the focus).
@@ -1095,7 +1095,7 @@ impl TilingEngine {
         true
     }
 
-    /// wiri has hidden `wid`: the layout cache now says it is not visible, and the moment is
+    /// panereel has hidden `wid`: the layout cache now says it is not visible, and the moment is
     /// remembered.  A foreground report for a window that was hidden a moment ago is the OS
     /// picking a replacement for it, a later one is the user asking for the window (Alt+Tab
     /// or the taskbar, with `hide-method "cloak"`): see `sync_os_foreground`.
@@ -1158,7 +1158,7 @@ impl TilingEngine {
                         bounds.min_width = bounds.min_width.max(window_min);
                         let effective = bounds.merge(rule);
                         // Both native and rule minima describe the visible window; a tile
-                        // also contains wiri's border, which placement subtracts again.
+                        // also contains panereel's border, which placement subtracts again.
                         tile.min_width = rules::RuleLimits::for_tile(effective.min_width, border);
                         tile.max_width = rules::RuleLimits::for_tile(effective.max_width, border);
                         tile.min_height = rules::RuleLimits::for_tile(effective.min_height, border);
@@ -1345,7 +1345,7 @@ impl TilingEngine {
 
     /// Restore all tiled windows to their original positions and styles.
     /// Called on graceful shutdown so the user gets their layout back instead
-    /// of windows frozen in the wiri tile positions.
+    /// of windows frozen in the panereel tile positions.
     pub fn restore_all(&mut self, backend: &BackendHandle) {
         self.cancel_composited_transitions(backend);
         self.remember_scratchpad();
@@ -1380,7 +1380,7 @@ impl TilingEngine {
         }
 
         // The shell must not go on believing that a window is fullscreen (and keep the
-        // taskbar away) when wiri is gone.
+        // taskbar away) when panereel is gone.
         for window_id in &self.fullscreen_windows {
             crate::backend::taskbar::mark_fullscreen(window_id.as_isize(), false);
         }
@@ -1391,7 +1391,7 @@ impl TilingEngine {
             }
         }
         self.edge_minimums.clear();
-        // Show every window wiri hid (inactive workspaces, the fullscreen
+        // Show every window panereel hid (inactive workspaces, the fullscreen
         // cover-up, parked columns are merely moved).  Before this a quit with
         // another workspace active left those windows hidden for good.
         let mut shown: HashSet<isize> = HashSet::new();

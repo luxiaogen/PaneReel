@@ -19,11 +19,11 @@ fn startup_command(exe_path: &str) -> String {
 fn decode_startup_value(kind: REG_VALUE_TYPE, data: &[u8]) -> Result<String> {
     anyhow::ensure!(
         kind == REG_SZ || kind == REG_EXPAND_SZ,
-        "Wiri startup has an unexpected registry type; it was left unchanged."
+        "PaneReel startup has an unexpected registry type; it was left unchanged."
     );
     anyhow::ensure!(
         data.len() >= 2 && data.len().is_multiple_of(2),
-        "Wiri startup is not a complete UTF-16 string; it was left unchanged."
+        "PaneReel startup is not a complete UTF-16 string; it was left unchanged."
     );
     let units: Vec<u16> = data
         .as_chunks::<2>()
@@ -33,7 +33,7 @@ fn decode_startup_value(kind: REG_VALUE_TYPE, data: &[u8]) -> Result<String> {
         .collect();
     anyhow::ensure!(
         units.last() == Some(&0) && !units[..units.len() - 1].contains(&0),
-        "Wiri startup has an invalid string terminator; it was left unchanged."
+        "PaneReel startup has an invalid string terminator; it was left unchanged."
     );
     String::from_utf16(&units[..units.len() - 1]).map_err(Into::into)
 }
@@ -51,7 +51,7 @@ impl StartupManager {
             .unwrap_or_default();
 
         Self {
-            app_name: "wiri".to_string(),
+            app_name: "panereel".to_string(),
             exe_path,
             config_path: None,
         }
@@ -60,7 +60,7 @@ impl StartupManager {
     /// Settings runs in a different executable; always register the daemon.
     pub fn for_executable(path: &std::path::Path) -> Self {
         Self {
-            app_name: "wiri".into(),
+            app_name: "panereel".into(),
             exe_path: path.to_string_lossy().into_owned(),
             config_path: None,
         }
@@ -92,7 +92,7 @@ impl StartupManager {
         match self.get_registered_path_checked() {
             Ok(value) => value,
             Err(error) => {
-                warn!(%error, "Unable to read Wiri startup entry");
+                warn!(%error, "Unable to read PaneReel startup entry");
                 None
             }
         }
@@ -144,7 +144,7 @@ impl StartupManager {
                     status.ok()?;
                     anyhow::ensure!(
                         size <= 1024 * 1024,
-                        "Wiri startup entry is unexpectedly large; it was left unchanged."
+                        "PaneReel startup entry is unexpectedly large; it was left unchanged."
                     );
                     let mut data = vec![0u8; size as usize];
                     let status = RegQueryValueExW(
@@ -162,7 +162,9 @@ impl StartupManager {
                     data.truncate(size as usize);
                     return decode_startup_value(kind, &data).map(Some);
                 }
-                anyhow::bail!("Wiri startup entry changed while being read; it was left unchanged.")
+                anyhow::bail!(
+                    "PaneReel startup entry changed while being read; it was left unchanged."
+                )
             })();
 
             if let Err(e) = RegCloseKey(hkey).ok() {
@@ -303,7 +305,7 @@ mod tests {
     #[test]
     fn startup_preimage_decoding_requires_a_complete_string_type() {
         use windows::Win32::System::Registry::{REG_BINARY, REG_SZ};
-        let long = format!("\"C:\\{}\\wiri.exe\"", "長い directory ".repeat(60));
+        let long = format!("\"C:\\{}\\panereel.exe\"", "長い directory ".repeat(60));
         let data: Vec<u8> = long
             .encode_utf16()
             .chain(Some(0))
@@ -317,45 +319,46 @@ mod tests {
 
     #[test]
     fn settings_registers_the_daemon_with_its_selected_config() {
-        let manager =
-            super::StartupManager::for_executable(std::path::Path::new(r"C:\Apps\Wiri\wiri.exe"))
-                .with_config(std::path::Path::new(r"C:\Users\Zoë\config file.kdl"));
+        let manager = super::StartupManager::for_executable(std::path::Path::new(
+            r"C:\Apps\PaneReel\panereel.exe",
+        ))
+        .with_config(std::path::Path::new(r"C:\Users\Zoë\config file.kdl"));
         assert_eq!(
             manager.command_line(),
-            r#""C:\Apps\Wiri\wiri.exe" --config "C:\Users\Zoë\config file.kdl""#
+            r#""C:\Apps\PaneReel\panereel.exe" --config "C:\Users\Zoë\config file.kdl""#
         );
-        assert!(!manager.command_line().contains("wiri-settings"));
+        assert!(!manager.command_line().contains("panereel-settings"));
     }
 
     #[test]
     fn quotes_executable_paths_with_spaces() {
         assert_eq!(
-            startup_command(r"C:\Program Files\wiri\wiri.exe"),
-            r#""C:\Program Files\wiri\wiri.exe""#
+            startup_command(r"C:\Program Files\panereel\panereel.exe"),
+            r#""C:\Program Files\panereel\panereel.exe""#
         );
     }
 
     #[test]
     fn quotes_executable_paths_without_spaces() {
         assert_eq!(
-            startup_command(r"C:\wiri\wiri.exe"),
-            r#""C:\wiri\wiri.exe""#
+            startup_command(r"C:\panereel\panereel.exe"),
+            r#""C:\panereel\panereel.exe""#
         );
     }
 
     #[test]
     fn preserves_unicode_executable_paths() {
         assert_eq!(
-            startup_command(r"C:\Users\Zoë\工具 🦀\wiri.exe"),
-            r#""C:\Users\Zoë\工具 🦀\wiri.exe""#
+            startup_command(r"C:\Users\Zoë\工具 🦀\panereel.exe"),
+            r#""C:\Users\Zoë\工具 🦀\panereel.exe""#
         );
     }
 
     #[test]
     fn preserves_unc_executable_paths() {
         assert_eq!(
-            startup_command(r"\\server\shared apps\wiri.exe"),
-            r#""\\server\shared apps\wiri.exe""#
+            startup_command(r"\\server\shared apps\panereel.exe"),
+            r#""\\server\shared apps\panereel.exe""#
         );
     }
 }

@@ -131,7 +131,7 @@ mod tests {
     /// The tray menu (`TrackPopupMenu`) runs a modal loop on the UI thread.  A shortcut pressed
     /// while it was open queued work and posted the wake, the menu's loop ate the wake, and
     /// because a wake was only posted when the queue had been empty, no later work ever woke
-    /// the UI thread again: every shortcut stayed dead until wiri restarted.
+    /// the UI thread again: every shortcut stayed dead until panereel restarted.
     #[test]
     fn work_queued_after_a_modal_loop_ate_the_wake_still_wakes_the_ui_thread() {
         let _serial = TEST_SERIAL.lock();

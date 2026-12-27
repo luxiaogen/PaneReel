@@ -47,7 +47,7 @@
         foreach ($h in $h81Forms) {
             if (H81Owned $h) { [TestForms]::CloseForm($h) }
         }
-        if ($null -ne $h81Process) { Stop-WiriGracefully $h81Process 'h81' }
+        if ($null -ne $h81Process) { Stop-PaneReelGracefully $h81Process 'h81' }
         Start-Sleep -Milliseconds 300
         if (@($h81Forms | Where-Object { [LT]::IsWindow($_) }).Count -ne 0) {
             throw 'camera fixture did not close'
@@ -77,7 +77,7 @@ animations {
 layout { gaps 10; center-focused-column "never"; focus-ring { off; }; border { off; }; }
 window-rule { match title="^h81-"; default-column-width { fixed $width; }; }
 "@
-            $h81Process = Start-WiriWithConfig $config (Join-Path $h81Dir "$case.stderr.log")
+            $h81Process = Start-PaneReelWithConfig $config (Join-Path $h81Dir "$case.stderr.log")
             foreach ($i in 1..3) {
                 $h = [TestForms]::Open("h81-$case-$i", 90, (100 + $i * 25), 180)
                 $h81Forms.Add($h) | Out-Null

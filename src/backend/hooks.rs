@@ -47,7 +47,7 @@ impl WinEventHook {
     pub fn new(_backend: BackendHandle) -> Result<Self> {
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
         std::thread::Builder::new()
-            .name("wiri-winevent-hook".to_string())
+            .name("panereel-winevent-hook".to_string())
             .spawn(move || {
                 let thread_id = unsafe { GetCurrentThreadId() };
                 let hooks = register_winevent_hooks();
@@ -348,12 +348,12 @@ unsafe extern "system" fn winevent_proc(
                 decor.moved(hwnd_isize);
             }
 
-            // Fast-path: if wiri itself just moved this window, skip the layout handler.
+            // Fast-path: if panereel itself just moved this window, skip the layout handler.
             // This breaks SetWindowPos → LOCATIONCHANGE → apply_all ping-pong.
             if backend.is_self_applied_recent(hwnd_isize) {
                 // An application can still change its size class in the same moment (focus a
                 // window and press F11 at once): the echo says so when its class is not the
-                // one wiri asked for.
+                // one panereel asked for.
                 detect_size_class_change(&backend, hwnd, true);
                 return;
             }
@@ -496,18 +496,18 @@ struct SizeClass {
 static SIZE_CLASS: LazyLock<Mutex<HashMap<isize, SizeClass>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// The frame wiri last asked each window to take (see `place_window_frame`).  An echo of wiri's
+/// The frame panereel last asked each window to take (see `place_window_frame`).  An echo of panereel's
 /// own move is told apart by it from an application that changed its size in the same moment.
 static OWN_FRAME: LazyLock<Mutex<HashMap<isize, UtilRect>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Remember the frame wiri asks `hwnd` to take; called before the move is made.
+/// Remember the frame panereel asks `hwnd` to take; called before the move is made.
 pub(crate) fn note_own_frame(hwnd: isize, frame: UtilRect) {
     OWN_FRAME.lock().insert(hwnd, frame);
 }
 
 /// True when the frame rectangle `frame` (with its invisible borders) reaches every edge of
-/// `monitor`: what wiri asks for when it makes a window fullscreen or fills a monitor whose
+/// `monitor`: what panereel asks for when it makes a window fullscreen or fills a monitor whose
 /// taskbar hides itself.
 fn frame_contains_monitor(frame: UtilRect, monitor: UtilRect) -> bool {
     frame.loc.x <= monitor.loc.x + COVER_TOLERANCE_PX
@@ -516,8 +516,8 @@ fn frame_contains_monitor(frame: UtilRect, monitor: UtilRect) -> bool {
         && frame.bottom() >= monitor.bottom() - COVER_TOLERANCE_PX
 }
 
-/// An echo of wiri's own move whose size class is not the one wiri asked for: the application
-/// went fullscreen or maximized itself in the same moment.  wiri never maximizes natively.
+/// An echo of panereel's own move whose size class is not the one panereel asked for: the application
+/// went fullscreen or maximized itself in the same moment.  panereel never maximizes natively.
 fn application_changed_size_class(now: SizeClass, own_frame_covers: bool) -> bool {
     now.zoomed || now.covers_monitor != own_frame_covers
 }
@@ -540,13 +540,13 @@ pub fn covers_monitor(frame: UtilRect, monitor: UtilRect) -> bool {
 /// `BackendEvent::WindowSizeClassChanged` when its size class differs from the one seen last.
 /// A window seen for the first time that is nothing special sends nothing.
 ///
-/// `own_echo`: the change follows a move wiri just made.  The class wiri asked for is then
-/// learned without a report (the cache stays true to the window, so a fullscreen wiri made is
+/// `own_echo`: the change follows a move panereel just made.  The class panereel asked for is then
+/// learned without a report (the cache stays true to the window, so a fullscreen panereel made is
 /// known as covering its monitor); a class it did not ask for is reported as usual.
 fn detect_size_class_change(backend: &BackendHandle, hwnd: HWND, own_echo: bool) {
     let hwnd_isize = hwnd.0 as isize;
     let Some(info) = backend.get_window(hwnd_isize) else {
-        return; // not a window wiri tracks
+        return; // not a window panereel tracks
     };
     let zoomed = unsafe { windows::Win32::UI::WindowsAndMessaging::IsZoomed(hwnd).as_bool() };
     let monitor = backend
@@ -667,7 +667,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_echo_of_wiris_own_move_reports_only_a_size_class_wiri_did_not_ask_for() {
+    fn an_echo_of_panereels_own_move_reports_only_a_size_class_panereel_did_not_ask_for() {
         let monitor = UtilRect::new(0, 0, 1024, 768);
         let tile = UtilRect::new(7, 7, 520, 706);
         let plain = SizeClass {
@@ -678,30 +678,30 @@ mod tests {
             zoomed: false,
             covers_monitor: true,
         };
-        // wiri moved a tile and the window is a tile: its own doing.
+        // panereel moved a tile and the window is a tile: its own doing.
         assert!(!application_changed_size_class(
             plain,
             frame_contains_monitor(tile, monitor)
         ));
-        // wiri moved a tile but the window covers the monitor: the application went
+        // panereel moved a tile but the window covers the monitor: the application went
         // fullscreen in the same moment (focus a window, press F11 at once). This echo used
         // to be dropped, and the next layout put the window back on its tile.
         assert!(application_changed_size_class(
             covering,
             frame_contains_monitor(tile, monitor)
         ));
-        // wiri made it fullscreen: covering is its own doing.
+        // panereel made it fullscreen: covering is its own doing.
         assert!(!application_changed_size_class(
             covering,
             frame_contains_monitor(monitor, monitor)
         ));
-        // wiri moved a fullscreen window with its slot, half off the monitor.
+        // panereel moved a fullscreen window with its slot, half off the monitor.
         let slot = UtilRect::new(-510, 0, 1024, 768);
         assert!(!application_changed_size_class(
             plain,
             frame_contains_monitor(slot, monitor)
         ));
-        // A native maximize is never wiri's doing.
+        // A native maximize is never panereel's doing.
         let zoomed = SizeClass {
             zoomed: true,
             covers_monitor: false,
@@ -713,7 +713,7 @@ mod tests {
     fn a_frame_with_its_invisible_borders_still_contains_the_monitor() {
         let monitor = UtilRect::new(0, 0, 1024, 768);
         // Filling a monitor whose taskbar hides itself: the work area is the monitor, and the
-        // frame wiri asks for adds the invisible borders.
+        // frame panereel asks for adds the invisible borders.
         assert!(frame_contains_monitor(
             UtilRect::new(-7, 0, 1038, 775),
             monitor

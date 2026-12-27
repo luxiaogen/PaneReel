@@ -1,6 +1,6 @@
 # Lane CFG (H91): a config reload re-applies gaps, window rules, binds and animation settings
-# without restarting wiri.  Each gate group has its own try/catch; nothing outside the owned
-# fixture forms and the wiri instance started here is touched.
+# without restarting panereel.  Each gate group has its own try/catch; nothing outside the owned
+# fixture forms and the panereel instance started here is touched.
 $h91Keys = @(
     'h91_gap_reload_moves_the_window',
     'h91_window_rule_reload_affects_a_new_window',
@@ -50,8 +50,8 @@ try {
     # both are configured here: a width change animates from any strip position, while a
     # column-focus scroll does not (the focused window can be the last column).
     $h91Long = 'window-movement { duration-ms 1200; curve "linear"; }' + "`n" + 'window-resize { duration-ms 1200; curve "linear"; }'
-    $h91Proc = Start-WiriWithConfig (H91Config 16 '' 'Ctrl+Alt+F9 { toggle-window-floating; }' $h91Long) (Join-Path $D 'wiri.stderr91.log')
-    $h91Forms += [TestForms]::Open('wiri-h91-a', 60, 80, 190)
+    $h91Proc = Start-PaneReelWithConfig (H91Config 16 '' 'Ctrl+Alt+F9 { toggle-window-floating; }' $h91Long) (Join-Path $D 'panereel.stderr91.log')
+    $h91Forms += [TestForms]::Open('panereel-h91-a', 60, 80, 190)
     Start-Sleep -Milliseconds 1200
 
     # 1. `layout { gaps }`: a reload moves the tiled window by the difference of the gaps.
@@ -79,9 +79,9 @@ try {
 
     # 2. `window-rule`: a rule added by the reload governs the windows that open afterwards.
     try {
-        $h91BeforeRule = @([LT]::TopLevel() | Where-Object { [LT]::Title($_) -like 'wiri-h91-*' }).Count
-        H91Reload (H91Config 60 'match title="^wiri-h91"; open-floating true;' 'Ctrl+Alt+F9 { toggle-window-floating; }' $h91Long) 'rule'
-        $h91Forms += [TestForms]::Open('wiri-h91-b', 60, 90, 120)
+        $h91BeforeRule = @([LT]::TopLevel() | Where-Object { [LT]::Title($_) -like 'panereel-h91-*' }).Count
+        H91Reload (H91Config 60 'match title="^panereel-h91"; open-floating true;' 'Ctrl+Alt+F9 { toggle-window-floating; }' $h91Long) 'rule'
+        $h91Forms += [TestForms]::Open('panereel-h91-b', 60, 90, 120)
         Start-Sleep -Milliseconds 1200
         $h91Monitor = Rc $h91Forms[0]
         $h91Floating = Rc $h91Forms[1]
@@ -100,7 +100,7 @@ try {
         FocusForm $h91Forms[0]
         Start-Sleep -Milliseconds 300
         $h91Bind = 'Ctrl+Alt+F9 { spawn-sh "cmd /c echo h91 > ' + $h91Spawned.Replace('\', '\\') + '"; }'
-        H91Reload (H91Config 60 'match title="^wiri-h91"; open-floating true;' $h91Bind $h91Long) 'bind'
+        H91Reload (H91Config 60 'match title="^panereel-h91"; open-floating true;' $h91Bind $h91Long) 'bind'
         H91Chord 0x78
         Start-Sleep -Milliseconds 300
         $summary.h91_bind_reload_registers_the_new_chord = WaitFile $h91Spawned 4
@@ -122,7 +122,7 @@ try {
         Start-Sleep -Milliseconds 1600
         $h91End = Rc $h91Forms[0]
         $h91Animated = -not (H91Near $h91Mid $h91End)
-        H91Reload (H91Config 60 'match title="^wiri-h91"; open-floating true;' 'Ctrl+Alt+F9 { toggle-window-floating; }' 'off;') 'anim'
+        H91Reload (H91Config 60 'match title="^panereel-h91"; open-floating true;' 'Ctrl+Alt+F9 { toggle-window-floating; }' 'off;') 'anim'
         FocusForm $h91Forms[0]
         Start-Sleep -Milliseconds 200
         $null = Ctl 'h91-resize-off' @('action', 'set-column-width', '420')
@@ -139,7 +139,7 @@ try {
 } catch {
     $_ | Out-String | Set-Content (Join-Path $D 'h91-error.txt')
 } finally {
-    if ($null -ne $h91Proc) { Stop-WiriGracefully $h91Proc 'h91-final' }
+    if ($null -ne $h91Proc) { Stop-PaneReelGracefully $h91Proc 'h91-final' }
     foreach ($h91Form in $h91Forms) { if ([LT]::IsWindow($h91Form)) { [TestForms]::CloseForm($h91Form) } }
     if (Test-Path $h91Spawned) { Remove-Item $h91Spawned -Force -ErrorAction SilentlyContinue }
 }

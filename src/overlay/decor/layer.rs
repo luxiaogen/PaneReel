@@ -49,7 +49,7 @@ use crate::utils::{Point, Rect, WindowId};
 pub type TabHandler = Arc<dyn Fn(WindowId) + Send + Sync>;
 
 /// The window class of every decoration.
-pub const CLASS_NAME: &str = "WiriDecor";
+pub const CLASS_NAME: &str = "PaneReelDecor";
 
 /// "There are commands in the queue", posted to the thread of the layer.
 const WM_WORK: u32 = WM_APP + 1;
@@ -469,7 +469,7 @@ impl Overlay {
         let hwnd = CreateWindowExW(
             ex_style,
             PCWSTR(class_name.as_ptr()),
-            PCWSTR(wide(&format!("WiriDecor {:?} {}", spec.id.kind, spec.id.key)).as_ptr()),
+            PCWSTR(wide(&format!("PaneReelDecor {:?} {}", spec.id.kind, spec.id.key)).as_ptr()),
             WS_POPUP,
             b.loc.x,
             b.loc.y,

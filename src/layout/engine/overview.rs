@@ -49,7 +49,7 @@ impl OverviewCamera {
 /// (`Monitor::workspaces_render_geo`, src/layout/monitor.rs:1467), so leaving them
 /// out would shift every neighbour.
 ///
-/// With `depth` (wiri `depth { overview }`) rows away from the camera's row recede:
+/// With `depth` (panereel `depth { overview }`) rows away from the camera's row recede:
 /// smaller and dimmer ([`overview_geometry::workspace_rects_with_depth`]).
 pub(super) fn overview_workspace_stack(
     monitor: &crate::layout::Monitor,
@@ -95,7 +95,7 @@ pub(super) fn overview_workspace_stack(
 }
 
 impl TilingEngine {
-    /// wiri `depth { overview }` for the workspaces of `output`.
+    /// panereel `depth { overview }` for the workspaces of `output`.
     fn overview_depth(&self, output: OutputId) -> bool {
         self.active_workspace_config(output)
             .effects
@@ -407,7 +407,7 @@ impl TilingEngine {
     /// `(window, screen rect)` plus the workspace row each tile is clipped to.
     ///
     /// niri draws each workspace at `zoom *` its normal size through the
-    /// workspace's *own* horizontal camera. Wiri also shows columns extending
+    /// workspace's *own* horizontal camera. PaneReel also shows columns extending
     /// past the sides of the workspace background, up to the work area edges.
     ///
     /// With the opt-in `layout { unified-grid }` on for this monitor every row is
@@ -462,7 +462,7 @@ impl TilingEngine {
         // insets inside it (C2), rather than inheriting the active workspace's view.
         let view = Self::strip_work_area(monitor, self.active_workspace_config(output));
         let zoom = self.overview_zoom();
-        // wiri `unified-grid`: one camera for every row of a unified monitor, so the
+        // panereel `unified-grid`: one camera for every row of a unified monitor, so the
         // rows line up in x. `None` (mode off, the default) keeps niri's per-row camera.
         let monitor_camera = self
             .unified_grid_for(output)
@@ -1260,7 +1260,7 @@ mod tests {
             .collect()
     }
 
-    /// wiri `unified-grid` in the overview: one camera for every row, so column k of three
+    /// panereel `unified-grid` in the overview: one camera for every row, so column k of three
     /// rows with different column counts is drawn at the same screen x. With the mode off
     /// every row keeps its own camera (niri's behaviour, unchanged).
     #[test]
@@ -1293,7 +1293,7 @@ mod tests {
         assert_ne!(x[&WindowId::new(1100)], x[&WindowId::new(1200)]);
     }
 
-    /// wiri `unified-grid` rule 4 in the overview: `focus-up-right` resolves the row and the
+    /// panereel `unified-grid` rule 4 in the overview: `focus-up-right` resolves the row and the
     /// column before anything moves, so the zoomed-out camera pans in x and y as one motion
     /// and the focus lands on the window diagonally up-and-right.
     #[test]
@@ -1358,7 +1358,7 @@ mod tests {
         assert_eq!(e.monitors.get(&output).unwrap().focus_column, Some(2));
     }
 
-    /// wiri `unified-grid` rule 6 in the overview: the vertical axis of a two-finger scroll
+    /// panereel `unified-grid` rule 6 in the overview: the vertical axis of a two-finger scroll
     /// steps the row and carries the one camera, then the horizontal axis pans that same
     /// camera, so every row moves with it instead of only the active one.
     #[test]

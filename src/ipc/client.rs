@@ -1,4 +1,4 @@
-//! Reusable newline-framed IPC client for library callers and wiri-ctl.
+//! Reusable newline-framed IPC client for library callers and panereel-ctl.
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::NamedPipeClient;
 use tracing::info;
@@ -69,7 +69,7 @@ impl IpcClient {
 
         let path = pipe_path();
         let pipe = ClientOptions::new().open(&path).map_err(|error| {
-            IpcError::ConnectionFailed(format!("{} — is wiri running? ({})", path, error))
+            IpcError::ConnectionFailed(format!("{} — is panereel running? ({})", path, error))
         })?;
         self.pipe = Some(BufReader::new(pipe));
         info!("IPC client connected to {}", path);
@@ -95,14 +95,14 @@ impl IpcClient {
             let error = std::io::Error::last_os_error();
             let hint = match error.raw_os_error() {
                 Some(121) => format!(
-                    "wiri busy: pipe wait timed out after {}s at {}. Try increasing --timeout, or restart wiri.",
+                    "panereel busy: pipe wait timed out after {}s at {}. Try increasing --timeout, or restart panereel.",
                     timeout_secs, path
                 ),
                 Some(2) => format!(
-                    "Could not find the wiri IPC pipe at {} — is wiri running?",
+                    "Could not find the panereel IPC pipe at {} — is panereel running?",
                     path
                 ),
-                _ => format!("Could not connect to wiri IPC pipe at {}: {}", path, error),
+                _ => format!("Could not connect to panereel IPC pipe at {}: {}", path, error),
             };
             return Err(IpcError::ConnectionFailed(hint));
         }
@@ -137,7 +137,7 @@ impl IpcClient {
                 }
                 Err(error) => {
                     return Err(IpcError::ConnectionFailed(format!(
-                        "{} — is wiri running? ({})",
+                        "{} — is panereel running? ({})",
                         path, error
                     )))
                 }
@@ -145,7 +145,7 @@ impl IpcClient {
         }
     }
 
-    /// Send a typed wiri request and consume exactly one reply, leaving the
+    /// Send a typed panereel request and consume exactly one reply, leaving the
     /// connection open for further requests or events. Schema hints belong to
     /// the CLI, not this transport (which also supports niri's raw dialect).
     pub async fn request(&mut self, message: &IpcMessage) -> Result<serde_json::Value, IpcError> {

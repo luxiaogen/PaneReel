@@ -3,7 +3,7 @@
 //! `rgb()`, `hsl()`) and linear gradients.
 //!
 //! These are plain data.  `config/decode.rs` fills them, `layout/engine/decor.rs` turns them
-//! into what the overlay layer paints.  Colours are kept as the text wiri stores everywhere
+//! into what the overlay layer paints.  Colours are kept as the text panereel stores everywhere
 //! else in the config (`#rrggbb` or `#rrggbbaa`), parsed again where they are drawn.
 
 /// A colour as the four straight (not premultiplied) channels.
@@ -313,7 +313,7 @@ fn named_color(name: &str) -> Option<Rgba8> {
         })
 }
 
-/// The text wiri stores for a colour: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+/// The text panereel stores for a colour: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
 pub fn color_text(c: Rgba8) -> String {
     if c[3] == 255 {
         format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
@@ -383,7 +383,7 @@ pub struct RingStyle {
 }
 
 impl RingStyle {
-    /// The focus ring around the active window: on, 3 px, wiri's blue (niri: 4 px, #7fc8ff).
+    /// The focus ring around the active window: on, 3 px, panereel's blue (niri: 4 px, #7fc8ff).
     pub fn focus_ring_default() -> Self {
         Self {
             off: false,
@@ -394,7 +394,7 @@ impl RingStyle {
         }
     }
 
-    /// The border around every window: 4 px; wiri has always kept this space around a window.
+    /// The border around every window: 4 px; panereel has always kept this space around a window.
     pub fn border_default() -> Self {
         Self {
             off: false,
@@ -437,7 +437,7 @@ impl Default for ShadowStyle {
     }
 }
 
-/// wiri's `depth {}` (no niri equivalent): a 3D look.  Windows float above the desktop on
+/// panereel's `depth {}` (no niri equivalent): a 3D look.  Windows float above the desktop on
 /// soft shadows, the focused one higher; borders are lit from above; windows sink back while
 /// a workspace slides; in the overview, workspaces away from the current one recede.
 #[derive(Debug, Clone, PartialEq)]
@@ -549,7 +549,7 @@ pub struct Effects {
     pub focus_ring: RingStyle,
     pub border: RingStyle,
     pub shadow: ShadowStyle,
-    /// wiri's `depth {}`: shadows, lit edges and motion depth.
+    /// panereel's `depth {}`: shadows, lit edges and motion depth.
     pub depth: DepthStyle,
     pub insert_hint: InsertHintStyle,
     pub tab_indicator: TabIndicatorStyle,

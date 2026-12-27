@@ -1,7 +1,7 @@
 //! Paints the shortcut guide: GDI text over antialiased shapes in a 32-bit bitmap.
 //!
 //! The on-screen guide shows [`render_card`] as a per-pixel-alpha layered window (a
-//! rounded card with a soft shadow).  Wiri Settings paints blocks of the same rows with
+//! rounded card with a soft shadow).  PaneReel Settings paints blocks of the same rows with
 //! [`paint_block`], so both always look alike.  No GDI object outlives one paint.
 use crate::overlay::shortcut_guide::{Guide, Row, Section};
 use crate::settings::theme::Theme;
@@ -21,7 +21,7 @@ pub struct Palette {
     pub key_edge: u32,
     pub mod_fill: u32,
     pub mod_border: u32,
-    /// Text that acts when clicked (the guide's "Open Wiri Settings").
+    /// Text that acts when clicked (the guide's "Open PaneReel Settings").
     pub link: u32,
     pub shadow: u8,
     pub high_contrast: bool,
@@ -758,7 +758,7 @@ pub struct Card {
     pub pages: usize,
     /// Distance from the bitmap edge to the card (the shadow's room).
     pub margin: i32,
-    /// Where the footer's "Open Wiri Settings  S" sits, in bitmap pixels
+    /// Where the footer's "Open PaneReel Settings  S" sits, in bitmap pixels
     /// (left, top, right, bottom), padded for an easy click.
     pub settings_hint: (i32, i32, i32, i32),
     /// From the bitmap edge to where every pixel is the opaque card (past the shadow and
@@ -854,7 +854,7 @@ pub(crate) fn render_session_card(
         let header_w = m.width(FontKind::Title, title)
             + d.col_gap
             + legend.as_ref().map(|(_, w)| *w).unwrap_or(0);
-        // The footer's close/page hint and "Open Wiri Settings  S" must fit as well.
+        // The footer's close/page hint and "Open PaneReel Settings  S" must fit as well.
         let hint = if hold {
             "Release Alt or Shift to close".to_string()
         } else if pages > 1 {
@@ -862,7 +862,7 @@ pub(crate) fn render_session_card(
         } else {
             "Press any key to close".to_string()
         };
-        let link_text = "Open Wiri Settings";
+        let link_text = "Open PaneReel Settings";
         let s_cap_w = (m.width(FontKind::Key, "S") + 2 * d.cap_pad).max(d.cap_min);
         let mut footer_w = m.width(FontKind::Small, &hint);
         if !hold {
@@ -969,7 +969,7 @@ pub(crate) fn render_session_card(
                 }
             }
         }
-        // Footer: the close/page hint on the left; "Open Wiri Settings  S" on the right
+        // Footer: the close/page hint on the left; "Open PaneReel Settings  S" on the right
         // (the S key or a click there opens Settings on its shortcuts page).
         let footer_y = d.margin + card_h - d.pad_bottom - d.footer_h;
         let s_cap_x = right - s_cap_w;

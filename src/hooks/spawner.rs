@@ -51,10 +51,10 @@ impl Spawner {
     }
 
     /// Start `program` with `args`.  A thin wrapper over [`spawn_argv`], the one
-    /// place wiri starts programs: every argument is passed through intact
+    /// place panereel starts programs: every argument is passed through intact
     /// (quoted for the Windows command line), and a bare name such as `wt.exe`
     /// is found on the PATH.  `detached` is kept for source compatibility; a
-    /// child is never tied to wiri's console.
+    /// child is never tied to panereel's console.
     pub fn spawn(&self, program: &Path, args: &[&str], _detached: bool) -> Result<u32> {
         let mut argv = vec![program.to_string_lossy().into_owned()];
         argv.extend(args.iter().map(|a| a.to_string()));
@@ -145,12 +145,12 @@ impl Spawner {
     /// Capture the full virtual desktop in-memory and save it to a temporary BMP file.
     /// Returns a [`ScreenshotEvent`] with `save_path` set to the temp file path.
     pub fn capture_screenshot(monitor_id: Option<u64>) -> Result<ScreenshotEvent> {
-        // Build a temp path: <TEMP>\wiri_screenshot_<timestamp_ns>.bmp
+        // Build a temp path: <TEMP>\panereel_screenshot_<timestamp_ns>.bmp
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let tmp_path = std::env::temp_dir().join(format!("wiri_screenshot_{}.bmp", ts));
+        let tmp_path = std::env::temp_dir().join(format!("panereel_screenshot_{}.bmp", ts));
         capture_desktop_to_bmp(&tmp_path)?;
         Ok(ScreenshotEvent {
             monitor_id,
@@ -184,14 +184,14 @@ impl Spawner {
 }
 
 // ---------------------------------------------------------------------------
-// The one place wiri starts programs
+// The one place panereel starts programs
 //
 // `spawn` / `exec` binds, `spawn-at-startup` and the IPC `spawn` request all end
 // up in `spawn_argv`; `spawn-sh` / `spawn-cmd` end up in `spawn_shell`.  The
 // command line is built with the Windows quoting rules. Executables, batch
 // launchers and COMSPEC are resolved against the SAME effective child snapshot
 // that CreateProcessW receives. Letting Windows resolve a bare executable would
-// search wiri's own PATH, not the lpEnvironment block's PATH.
+// search panereel's own PATH, not the lpEnvironment block's PATH.
 // ---------------------------------------------------------------------------
 
 /// Look `program` up the way a shell would: next to the given directory if it
@@ -413,7 +413,7 @@ fn real_file_exists(path: &Path) -> bool {
 }
 
 /// Directory a freshly spawned program starts in: the user's profile, like a
-/// program started from Win+R.  `None` keeps wiri's own working directory.
+/// program started from Win+R.  `None` keeps panereel's own working directory.
 fn spawn_working_directory() -> Option<Vec<u16>> {
     let home = std::env::var_os("USERPROFILE")?;
     if !Path::new(&home).is_dir() {
@@ -818,7 +818,7 @@ pub fn capture_window_to_file(hwnd: isize, path: &Path) -> Result<()> {
 }
 
 /// Resolve a default output path for a window capture: prefer
-/// `%USERPROFILE%\Pictures\wiri-window-<hwnd>-<unix>.bmp`; fall back to the
+/// `%USERPROFILE%\Pictures\panereel-window-<hwnd>-<unix>.bmp`; fall back to the
 /// current working directory.  Lifted into a separate helper so the IPC
 /// server, tray menu, and ctl subcommand all obey the same policy.
 pub fn default_window_capture_path(hwnd: isize) -> Result<std::path::PathBuf> {
@@ -827,7 +827,7 @@ pub fn default_window_capture_path(hwnd: isize) -> Result<std::path::PathBuf> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let filename = format!("wiri-window-{}-{}.bmp", hwnd, ts);
+    let filename = format!("panereel-window-{}-{}.bmp", hwnd, ts);
     let dest = std::env::var("USERPROFILE")
         .ok()
         .map(|home| PathBuf::from(home).join("Pictures"))
@@ -998,7 +998,7 @@ mod tests {
         // In headless CI environments without a display, GetDC will fail; we
         // skip gracefully in that case.
         let desktop_hwnd: isize = unsafe { GetDesktopWindow().0 as isize };
-        let tmp_path = std::env::temp_dir().join("wiri_test_window_capture.bmp");
+        let tmp_path = std::env::temp_dir().join("panereel_test_window_capture.bmp");
         match capture_window_to_file(desktop_hwnd, &tmp_path) {
             Ok(()) => {
                 let bytes = std::fs::read(&tmp_path)
@@ -1028,7 +1028,7 @@ mod tests {
 
     #[test]
     fn test_capture_window_to_file_invalid_hwnd() {
-        let tmp_path = std::env::temp_dir().join("wiri_test_window_capture_bad.bmp");
+        let tmp_path = std::env::temp_dir().join("panereel_test_window_capture_bad.bmp");
         // 0 is an explicitly-invalid HWND; the helper must reject without
         // panicking and without leaving a partial file behind.
         let result = capture_window_to_file(0, &tmp_path);
@@ -1046,8 +1046,8 @@ mod tests {
         let p = default_window_capture_path(0xCAFE).expect("path must resolve");
         let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
         assert!(
-            fname.starts_with("wiri-window-51966-") && fname.ends_with(".bmp"),
-            "expected wiri-window-<hwnd>-<ts>.bmp shape, got {}",
+            fname.starts_with("panereel-window-51966-") && fname.ends_with(".bmp"),
+            "expected panereel-window-<hwnd>-<ts>.bmp shape, got {}",
             fname
         );
     }
@@ -1058,7 +1058,7 @@ mod tests {
         // ScreenshotEvent), using the desktop HWND as a stable capture target.
         // Skips gracefully in headless CI where display / PrintWindow is absent.
         let desktop_hwnd: isize = unsafe { GetDesktopWindow().0 as isize };
-        let tmp_path = std::env::temp_dir().join("wiri_test_spawner_window_capture.bmp");
+        let tmp_path = std::env::temp_dir().join("panereel_test_spawner_window_capture.bmp");
         let spawner = Spawner::new();
         match spawner.capture_window_to_file(desktop_hwnd, &tmp_path) {
             Ok(event) => {
@@ -1089,7 +1089,7 @@ mod tests {
 
     #[test]
     fn test_capture_screenshot_to_file_bmp_signature() {
-        let tmp_path = std::env::temp_dir().join("wiri_test_screenshot.bmp");
+        let tmp_path = std::env::temp_dir().join("panereel_test_screenshot.bmp");
 
         match Spawner::capture_screenshot_to_file(None, &tmp_path) {
             Ok(event) => {
@@ -1263,7 +1263,7 @@ mod spawn_tests {
         let missing = ChildEnvironment::from_entries(
             [(
                 OsString::from("COMSPEC"),
-                OsString::from("wiri-no-such-shell.exe"),
+                OsString::from("panereel-no-such-shell.exe"),
             )],
             &[],
             &Default::default(),

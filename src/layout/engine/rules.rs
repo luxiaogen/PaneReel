@@ -133,7 +133,7 @@ pub(super) struct UnfocusedOpen {
 }
 
 /// Where the focus of a monitor was before a window opened on it, and whether Windows itself
-/// had already given the new window the foreground (`given_foreground`: wiri's counterpart of a
+/// had already given the new window the foreground (`given_foreground`: panereel's counterpart of a
 /// valid xdg-activation token, see [`new_window_takes_focus`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct FocusBefore {
@@ -660,7 +660,7 @@ impl TilingEngine {
 
     /// The size and place of a window that opens floating: its own size (or the size the
     /// rules ask for), held to the size limits, centred on the work area of its monitor.  A
-    /// window that was there when wiri started stays where it is.
+    /// window that was there when panereel started stays where it is.
     pub(super) fn open_float_rect(
         &self,
         window_id: WindowId,
@@ -776,7 +776,7 @@ impl TilingEngine {
     /// first focus report for it hands the focus back (see `sync_os_foreground`).
     /// niri's heuristic for a window that opened without an `open-focused` rule (see
     /// [`new_window_takes_focus`]). Only the focused output's active workspace is affected:
-    /// niri's `Smart` activation never moves the active monitor or workspace, and wiri already
+    /// niri's `Smart` activation never moves the active monitor or workspace, and panereel already
     /// leaves the focus of every other workspace and output alone. Floating windows (dialogs and
     /// the like) are not selected at admission at all; they take the focus only when Windows
     /// hands it to them. A refused window does not get the `open-focused false` hand-back: a
@@ -2304,7 +2304,7 @@ mod tests {
     #[test]
     fn the_default_heuristic_still_focuses_a_window_without_the_foreground() {
         // A background launch is focused by default (niri's Smart): the existing admission
-        // behaviour that wiri-spawned and user-started windows rely on.
+        // behaviour that panereel-spawned and user-started windows rely on.
         let mut engine = engine();
         engine.add_window(window(1, "work"), &be());
         engine.add_window(window(2, "background launch"), &be());

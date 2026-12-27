@@ -21,7 +21,7 @@
 //! This is an approximation of niri's own cursor hiding: the Windows cursor is a system-wide
 //! scheme, not a compositor surface, so a swap is visible to every application at once, and an
 //! application that installs a cursor of its own (rather than the system one) keeps drawing it
-//! while wiri believes the pointer is hidden.
+//! while panereel believes the pointer is hidden.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub trait CursorBackend: Send + Sync {
     fn hide(&self) -> Result<(), String>;
     /// Put the user's own cursors back (`SPI_SETCURSORS`).
     fn show(&self) -> Result<(), String>;
-    /// The unconditional safety net: reload the user's cursor scheme whether or not wiri
+    /// The unconditional safety net: reload the user's cursor scheme whether or not panereel
     /// believes it is hidden.  Used at startup, from the panic hook and on quit.
     fn restore(&self) -> Result<(), String>;
 }
@@ -216,7 +216,7 @@ impl CursorHider {
 
 static HIDER: Mutex<Option<CursorHider>> = parking_lot::const_mutex(None);
 /// Set while `hide-after-inactive-ms` is configured: the mouse hook reads it on every event
-/// before taking the state lock, so an unconfigured wiri costs one atomic load per event.
+/// before taking the state lock, so an unconfigured panereel costs one atomic load per event.
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
 fn with_hider(f: impl FnOnce(&mut CursorHider) -> Vec<Effect>) -> Vec<Effect> {
@@ -262,7 +262,7 @@ pub fn shutdown() {
     debug!("cursor: shutdown -> {:?}", effects);
 }
 
-/// Panic hook: the machine must not be left with transparent cursors because wiri crashed.
+/// Panic hook: the machine must not be left with transparent cursors because panereel crashed.
 pub fn panic_restore() {
     ENABLED.store(false, Ordering::Relaxed);
     // A panic inside the state machine (the mouse hook thread) still holds its lock; a panic
@@ -306,7 +306,7 @@ fn cancel_timer() {
     }
 }
 
-/// Called by the hook message loop for each `WM_TIMER`: true when it is wiri's own timer, which
+/// Called by the hook message loop for each `WM_TIMER`: true when it is panereel's own timer, which
 /// is then killed (a one-shot timer).
 pub fn timer_fired(id: usize) -> bool {
     #[cfg(target_os = "windows")]
@@ -562,7 +562,7 @@ mod windows_cursors {
     }
 
     /// Reload the user's cursor scheme (`SPI_SETCURSORS`), which both undoes a hide and is the
-    /// safety net when wiri does not know whether it hid anything.
+    /// safety net when panereel does not know whether it hid anything.
     pub fn restore() -> Result<(), String> {
         unsafe {
             SystemParametersInfoW(

@@ -44,23 +44,30 @@ function Assert-PeMachine([string]$Path, [int]$Machine) {
 $Bin = (Get-Item -LiteralPath $Bin).FullName
 $SourceRoot = (Get-Item -LiteralPath $SourceRoot).FullName
 $files = [ordered]@{
-    'wiri.exe' = (Join-Path $Bin 'wiri.exe')
-    'wiri-ctl.exe' = (Join-Path $Bin 'wiri-ctl.exe')
-    # Wiri opens Settings (tray, shortcut guide) from this file next to wiri.exe.
-    'wiri-settings.exe' = (Join-Path $Bin 'wiri-settings.exe')
+    'panereel.exe' = (Join-Path $Bin 'panereel.exe')
+    'panereel-ctl.exe' = (Join-Path $Bin 'panereel-ctl.exe')
+    # PaneReel opens Settings (tray, shortcut guide) from this file next to panereel.exe.
+    'panereel-settings.exe' = (Join-Path $Bin 'panereel-settings.exe')
     'README.md' = (Join-Path $SourceRoot 'README.md')
-    'default_config.kdl' = (Join-Path $SourceRoot 'resources\default_config.kdl')
+    'README.txt' = (Join-Path $SourceRoot 'resources/PaneReel-README.txt')
+    'LICENSE' = (Join-Path $SourceRoot 'LICENSE')
+    'panereel.kdl' = (Join-Path $SourceRoot 'resources/panereel.kdl')
+    'night.kdl' = (Join-Path $SourceRoot 'examples/themes/night.kdl')
+    'sky.kdl' = (Join-Path $SourceRoot 'examples/themes/sky.kdl')
+    'Try PaneReel.cmd' = (Join-Path $SourceRoot 'resources/Try PaneReel.cmd')
+    'Exit PaneReel.cmd' = (Join-Path $SourceRoot 'resources/Exit PaneReel.cmd')
 }
-foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { Assert-PeMachine $files[$name] $machines[$Target] }
-foreach ($name in @('README.md', 'default_config.kdl')) {
+foreach ($name in $files.Keys) {
+    if ($name.EndsWith('.exe')) {
+        Assert-PeMachine $files[$name] $machines[$Target]
+        continue
+    }
     $file = Get-Item -LiteralPath $files[$name]
     if ($file.PSIsContainer -or $file.Length -eq 0) { throw "Required nonempty file: $name" }
 }
-$license = Join-Path $SourceRoot 'LICENSE'
-if (Test-Path -LiteralPath $license -PathType Leaf) { $files['LICENSE'] = $license }
 
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
-$zipName = "wiri-${Tag}-${Target}.zip"
+$zipName = "PaneReel-${Tag}-${Target}.zip"
 $zipPath = Join-Path $Out $zipName
 $checksumPath = "$zipPath.sha256"
 # Only these two named output files may be replaced; never clear an existing Out directory.

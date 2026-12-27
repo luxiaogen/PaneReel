@@ -26,8 +26,8 @@
     }
     $fcProcess = $null
     $fcForms = New-Object System.Collections.ArrayList
-    $fcSavedPipe = $env:WIRI_PIPE
-    $fcPipe = '\\.\pipe\wiri_live_h92_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $fcSavedPipe = $env:PANEREEL_PIPE
+    $fcPipe = '\\.\pipe\panereel_live_h92_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $fcSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
     function FCGate([string]$name, [bool]$pass, $observed) {
         $summary[$name] = $pass
@@ -40,7 +40,7 @@
         }
     }
     function FCCtl([string]$tag, [string[]]$words) {
-        if ($null -eq $fcProcess -or $fcProcess.HasExited -or $env:WIRI_PIPE -ne $fcPipe) {
+        if ($null -eq $fcProcess -or $fcProcess.HasExited -or $env:PANEREEL_PIPE -ne $fcPipe) {
             throw 'H92 retained daemon/pipe ownership is no longer valid'
         }
         $text = Ctl ('h92-' + $tag) $words
@@ -109,16 +109,16 @@
             native = $native; managed = $managed; native_later = $nativeLater; managed_later = $managedLater }
     }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H92 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H92 refuses an existing panereel instance'
         }
-        $env:WIRI_PIPE = $fcPipe
+        $env:PANEREEL_PIPE = $fcPipe
         $fcConfig = @'
 input { mod-key "ctrl-alt"; }
 animations { off; }
 layout { gaps 0; center-focused-column "never"; }
 '@
-        $fcProcess = Start-WiriWithConfig $fcConfig (Join-Path $fcDir 'wiri.stderr.log') -NoDefaultBinds
+        $fcProcess = Start-PaneReelWithConfig $fcConfig (Join-Path $fcDir 'panereel.stderr.log') -NoDefaultBinds
         $null = $fcProcess.Handle
         if ($fcProcess.HasExited) { throw 'H92 daemon exited during startup' }
         $fcDetails['daemon_pid'] = $fcProcess.Id
@@ -267,7 +267,7 @@ layout { gaps 0; center-focused-column "never"; }
         }
         try {
             if ($null -ne $fcProcess -and -not $fcProcess.HasExited) {
-                if ($env:WIRI_PIPE -eq $fcPipe) { Stop-WiriGracefully $fcProcess 'h92-owned' }
+                if ($env:PANEREEL_PIPE -eq $fcPipe) { Stop-PaneReelGracefully $fcProcess 'h92-owned' }
                 elseif (-not $fcProcess.HasExited) { $fcProcess.Kill(); $null = $fcProcess.WaitForExit(5000) }
             }
         } catch {
@@ -276,7 +276,7 @@ layout { gaps 0; center-focused-column "never"; }
                 try { $fcProcess.Kill(); $null = $fcProcess.WaitForExit(5000) } catch { $fcDetails['daemon_kill_error'] = [string]$_ }
             }
         } finally {
-            $env:WIRI_PIPE = $fcSavedPipe
+            $env:PANEREEL_PIPE = $fcSavedPipe
             if ($null -ne $fcSavedConfig) { [IO.File]::WriteAllText($cfg, $fcSavedConfig, (New-Object Text.UTF8Encoding($false))) }
             $fcDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $fcRoot 'evidence.json')
             $summary['lane_focus_details'] = $fcDetails
@@ -306,7 +306,7 @@ layout { gaps 0; center-focused-column "never"; }
         $fpDetails[$fpGate] = [ordered]@{ pass = $false; status = 'not reached' }
     }
     $fpForms = New-Object System.Collections.ArrayList
-    $fpSavedPipe = $env:WIRI_PIPE
+    $fpSavedPipe = $env:PANEREEL_PIPE
     $fpSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
     $fpState = @{ process = $null; pipe = '' }
     function FPGate([string]$name, [bool]$pass, $observed) {
@@ -316,7 +316,7 @@ layout { gaps 0; center-focused-column "never"; }
     }
     function FPCtl([string]$tag, [string[]]$words) {
         $process = $fpState.process
-        if ($null -eq $process -or $process.HasExited -or $env:WIRI_PIPE -ne $fpState.pipe) {
+        if ($null -eq $process -or $process.HasExited -or $env:PANEREEL_PIPE -ne $fpState.pipe) {
             throw 'H92 policy daemon/pipe ownership is no longer valid'
         }
         $text = Ctl ('h92p-' + $tag) $words
@@ -371,12 +371,12 @@ layout { gaps 0; center-focused-column "never"; }
         return $(if ($entry.Count -eq 1) { $entry[0] } else { $null })
     }
     function FPStart([string]$tag, [string]$configText) {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H92 policy refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H92 policy refuses an existing panereel instance'
         }
-        $fpState.pipe = '\\.\pipe\wiri_live_h92p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $env:WIRI_PIPE = $fpState.pipe
-        $fpState.process = Start-WiriWithConfig $configText (Join-Path $fpDir ('wiri.' + $tag + '.stderr.log')) -NoDefaultBinds
+        $fpState.pipe = '\\.\pipe\panereel_live_h92p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $env:PANEREEL_PIPE = $fpState.pipe
+        $fpState.process = Start-PaneReelWithConfig $configText (Join-Path $fpDir ('panereel.' + $tag + '.stderr.log')) -NoDefaultBinds
         $null = $fpState.process.Handle
         if ($fpState.process.HasExited) { throw "H92 policy daemon exited during startup: $tag" }
         $fpDetails[$tag + '_daemon_pid'] = $fpState.process.Id
@@ -392,7 +392,7 @@ layout { gaps 0; center-focused-column "never"; }
         $process = $fpState.process
         try {
             if ($null -ne $process -and -not $process.HasExited) {
-                if ($env:WIRI_PIPE -eq $fpState.pipe) { Stop-WiriGracefully $process ('h92p-' + $tag) }
+                if ($env:PANEREEL_PIPE -eq $fpState.pipe) { Stop-PaneReelGracefully $process ('h92p-' + $tag) }
                 elseif (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
             }
         } catch {
@@ -530,7 +530,7 @@ debug { strict-new-window-focus-policy; }
         $fpDetails['error'] = ($_ | Out-String).Trim()
     } finally {
         try { if ($null -ne $fpState.process -and -not $fpState.process.HasExited) { FPStop 'final' } } catch { $fpDetails['final_cleanup_error'] = [string]$_ }
-        $env:WIRI_PIPE = $fpSavedPipe
+        $env:PANEREEL_PIPE = $fpSavedPipe
         if ($null -ne $fpSavedConfig) { [IO.File]::WriteAllText($cfg, $fpSavedConfig, (New-Object Text.UTF8Encoding($false))) }
         $fpDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $fpRoot 'evidence.json')
         $summary['lane_focus_policy_details'] = $fpDetails

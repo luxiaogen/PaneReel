@@ -2,7 +2,7 @@
 
 ## Overview
 
-The window module (`src/window/`) manages window states throughout their lifecycle - from discovery via Win32 API through managed visibility to closure. This module provides the foundation for all window operations in wiri.
+The window module (`src/window/`) manages window states throughout their lifecycle - from discovery via Win32 API through managed visibility to closure. This module provides the foundation for all window operations in panereel.
 
 ## Module Structure
 
@@ -377,7 +377,7 @@ Window rules are matched using these conditions:
 - `title`: Window title (regex)
 - `process-name`: Executable name (regex)
 - `is-active`, `is-focused`, `is-floating`
-- `at-startup`: True for first 60 seconds after wiri launch
+- `at-startup`: True for first 60 seconds after panereel launch
 
 ### Example Configuration
 
@@ -442,7 +442,7 @@ window-rule {
 
 ## Windows API Mapping
 
-| Niri (Wayland) | wiri (Win32) |
+| Niri (Wayland) | panereel (Win32) |
 |----------------|--------------|
 | WaylandSurface | HWND |
 | xdg-surface configure | SetWindowPos + WM_WINDOWPOSCHANGED |

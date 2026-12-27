@@ -1,24 +1,24 @@
-# Fixture-only checks. Never starts wiri, opens test windows or injects keys.
+# Fixture-only checks. Never starts panereel, opens test windows or injects keys.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'live-summary.ps1')
 $harness = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\live-test.ps1'))
-$keys = @(Get-WiriLiveSummaryKeys -Harness $harness)
+$keys = @(Get-PaneReelLiveSummaryKeys -Harness $harness)
 $fixture = [ordered]@{}
 foreach ($name in $keys) {
     $fixture[$name] = if ($name -match '^h[0-9]+_') { $true } else { 0 }
 }
-foreach ($name in 'wiri_exited_on_quit', 'wiri_log_exists', 'hidden_json_written_before_kill',
+foreach ($name in 'panereel_exited_on_quit', 'panereel_log_exists', 'hidden_json_written_before_kill',
     'escape_reaches_applications', 'overview_escape_responsive') { $fixture[$name] = $true }
 $fixture.hidden_json_present_after_restart = $false
 $expectedCounts = @{
     ctl_timeouts = 0; unknown_key_warnings = 0; config_bind_warnings = 0
     forms_overlapping_pairs = 0; settle_positioning_per_s = 0; terminals_settle_positioning_per_s = 0
     ctl_failures_while_an_app_hung = 0; ctl_output_files_with_non_ascii = 0
-    wiri_visible_windows_of_its_own = 0; wiri_new_console_windows_at_start = 0; wiri_exe_titled_windows_listed = 0
-    wiri_subsystem = 2; wiri_ctl_subsystem = 3; test_windows_moved_by_wiri = 3; forms_inside_work_area = 3
+    panereel_visible_windows_of_its_own = 0; panereel_new_console_windows_at_start = 0; panereel_exe_titled_windows_listed = 0
+    panereel_subsystem = 2; panereel_ctl_subsystem = 3; test_windows_moved_by_panereel = 3; forms_inside_work_area = 3
     forms_on_screen_after_terminals_closed = 3; windows_hidden_on_workspace_2 = 3
-    windows_visible_back_on_workspace_1 = 3; windows_hidden_while_wiri_dead = 3; windows_visible_after_restart = 3
+    windows_visible_back_on_workspace_1 = 3; windows_hidden_while_panereel_dead = 3; windows_visible_after_restart = 3
     hotkey_workspace_hidden = 3; hotkey_workspace_back_visible = 3
     h1_unknown_modifier_warnings = 1; h1_unsupported_modifier_warnings = 1; h1_rejected_binds_registered = 0
     h7_config_bind_warnings = 0; h8_config_bind_warnings = 0
@@ -32,11 +32,11 @@ $fixture.ci_skips = @()
 $json = ([pscustomobject]$fixture) | ConvertTo-Json -Depth 8
 function New-Summary { return ($json | ConvertFrom-Json) }
 function Assert-Valid($Summary) {
-    $failures = @(Get-WiriLiveSummaryFailures -Summary $Summary -Keys $keys)
+    $failures = @(Get-PaneReelLiveSummaryFailures -Summary $Summary -Keys $keys)
     if ($failures.Count) { throw "Expected valid summary: $($failures -join ', ')" }
 }
 function Assert-Invalid($Summary, [string]$Contains) {
-    $failures = @(Get-WiriLiveSummaryFailures -Summary $Summary -Keys $keys)
+    $failures = @(Get-PaneReelLiveSummaryFailures -Summary $Summary -Keys $keys)
     if (-not @($failures | Where-Object { $_.Contains($Contains) }).Count) {
         throw "Expected failure containing '$Contains', got: $($failures -join ', ')"
     }
@@ -48,7 +48,7 @@ $s = New-Summary; $s.PSObject.Properties.Remove('h4_all_restored'); Assert-Inval
 $s = New-Summary; $s.h5_float_closed = $null; Assert-Invalid $s 'h5_float_closed'
 $s = New-Summary; $s.h8_auto_back_and_forth = 'true'; Assert-Invalid $s 'h8_auto_back_and_forth'
 $s = New-Summary; $s.hidden_json_present_after_restart = $true; Assert-Invalid $s 'hidden_json_present_after_restart'
-$s = New-Summary; $s.wiri_exited_on_quit = $null; Assert-Invalid $s 'wiri_exited_on_quit'
+$s = New-Summary; $s.panereel_exited_on_quit = $null; Assert-Invalid $s 'panereel_exited_on_quit'
 foreach ($name in $expectedCounts.Keys) {
     $s = New-Summary; $s.$name = 99; Assert-Invalid $s $name
     $s = New-Summary; $s.$name = $null; Assert-Invalid $s $name
@@ -79,7 +79,7 @@ $s = New-Summary; $s.PSObject.Properties.Remove('ci_skips'); Assert-Invalid $s '
 # case-insensitive: a phase variable named $d (a form handle in lane T's first version) silently
 # redirects every Ctl/Shot/CloseFocused output path, which all read the harness directory $D.
 # Lane W overrides $D on purpose (exactly "D") so the shared helpers write into its own folder.
-function Get-WiriAssignedVariable {
+function Get-PaneReelAssignedVariable {
     param($Node)
     if ($Node -is [Management.Automation.Language.AssignmentStatementAst]) {
         $target = $Node.Left
@@ -92,27 +92,27 @@ function Get-WiriAssignedVariable {
     }
     return $null
 }
-function Get-WiriHarnessDirShadows {
+function Get-PaneReelHarnessDirShadows {
     param([Parameter(Mandatory = $true)]$Ast, [switch]$AllowUpperD)
     $found = @($Ast.FindAll({ param($node)
-        $name = Get-WiriAssignedVariable $node
+        $name = Get-PaneReelAssignedVariable $node
         $null -ne $name -and $name -ieq 'D'
     }, $true))
     @($found | Where-Object {
-        $name = Get-WiriAssignedVariable $_
+        $name = Get-PaneReelAssignedVariable $_
         -not ($AllowUpperD -and $_ -is [Management.Automation.Language.AssignmentStatementAst] -and $name -ceq 'D')
     })
 }
 $synthetic = [Management.Automation.Language.Parser]::ParseInput('& { $tA = 1; $d = 2; foreach ($D in 1) { } }', [ref]$null, [ref]$null)
-if (@(Get-WiriHarnessDirShadows -Ast $synthetic).Count -ne 2) { throw 'Shadow lint missed a synthetic $d assignment or foreach variable' }
+if (@(Get-PaneReelHarnessDirShadows -Ast $synthetic).Count -ne 2) { throw 'Shadow lint missed a synthetic $d assignment or foreach variable' }
 $synthetic = [Management.Automation.Language.Parser]::ParseInput('function F($d) { }; & { $tD = 1; $D = Join-Path $D "x" }', [ref]$null, [ref]$null)
-if (@(Get-WiriHarnessDirShadows -Ast $synthetic).Count -ne 2) { throw 'Shadow lint missed a $d parameter or an uppercase override' }
-if (@(Get-WiriHarnessDirShadows -Ast $synthetic -AllowUpperD).Count -ne 1) { throw 'Shadow lint must still reject a $d parameter when uppercase overrides are allowed' }
+if (@(Get-PaneReelHarnessDirShadows -Ast $synthetic).Count -ne 2) { throw 'Shadow lint missed a $d parameter or an uppercase override' }
+if (@(Get-PaneReelHarnessDirShadows -Ast $synthetic -AllowUpperD).Count -ne 1) { throw 'Shadow lint must still reject a $d parameter when uppercase overrides are allowed' }
 foreach ($phase in Get-ChildItem -Path (Join-Path $PSScriptRoot '..\live-phases') -Filter '*.ps1') {
     $parseErrors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($phase.FullName, [ref]$null, [ref]$parseErrors)
     if ($parseErrors.Count) { throw "Cannot parse $($phase.Name): $($parseErrors[0].Message)" }
-    $shadows = @(Get-WiriHarnessDirShadows -Ast $ast -AllowUpperD:($phase.Name -eq 'lane-w.ps1'))
+    $shadows = @(Get-PaneReelHarnessDirShadows -Ast $ast -AllowUpperD:($phase.Name -eq 'lane-w.ps1'))
     if ($shadows.Count) {
         throw "$($phase.Name) line $($shadows[0].Extent.StartLineNumber) shadows the harness directory `$D (variable names are case-insensitive); rename it with a lane prefix"
     }

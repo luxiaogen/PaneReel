@@ -1,7 +1,7 @@
 //! The daemon's async runtime, built with explicit bounds.
 //!
 //! `#[tokio::main]` starts one worker thread per logical CPU (8 on the reference laptop) and
-//! lets the blocking pool grow to 512 threads that then linger for ten seconds.  wiri's async
+//! lets the blocking pool grow to 512 threads that then linger for ten seconds.  panereel's async
 //! work is small: IPC accept/read/write glue, a handful of event tasks and the animation frame
 //! driver.  Everything that can wait on the engine lock or on Win32 goes through
 //! `spawn_blocking` (IPC requests, the event-stream state description), and the Win32 message
@@ -33,7 +33,7 @@ pub fn build() -> std::io::Result<tokio::runtime::Runtime> {
         .worker_threads(WORKER_THREADS)
         .max_blocking_threads(MAX_BLOCKING_THREADS)
         .thread_keep_alive(BLOCKING_KEEP_ALIVE)
-        .thread_name("wiri-rt")
+        .thread_name("panereel-rt")
         .enable_all()
         .build()
 }

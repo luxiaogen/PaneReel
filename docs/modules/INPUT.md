@@ -2,7 +2,7 @@
 
 ## Overview
 
-The input module handles all user input devices in wiri including keyboard, pointer (mouse), touch, and global hotkeys. It provides the interface between Windows input APIs and wiri window management actions.
+The input module handles all user input devices in panereel including keyboard, pointer (mouse), touch, and global hotkeys. It provides the interface between Windows input APIs and panereel window management actions.
 
 ## Module Structure
 
@@ -78,7 +78,7 @@ pub struct InputConfig { keyboard_layout: String, keyboard_options: String, repe
 
 ### Overview
 
-wiri uses RegisterHotKey / UnregisterHotKey with WM_HOTKEY messages for global hotkeys that work even when wiri does not have focus.
+panereel uses RegisterHotKey / UnregisterHotKey with WM_HOTKEY messages for global hotkeys that work even when panereel does not have focus.
 
 ### HotkeyManager
 
@@ -113,14 +113,14 @@ pub fn is_toggled(key: VirtualKey) -> bool
 
 ### Keyboard Layout
 
-wiri retrieves keyboard layout information via GetKeyboardLayout.
+panereel retrieves keyboard layout information via GetKeyboardLayout.
 
 pub fn get_keyboard_layout(thread_id: u32) -> Option<HKL>
 pub fn get_keyboard_layout_name(hkl: HKL) -> String
 
 ### Low-Level Keyboard Hook
 
-For advanced keyboard processing, wiri may use WH_KEYBOARD_LL.
+For advanced keyboard processing, panereel may use WH_KEYBOARD_LL.
 
 
 pub struct KeyboardHook { hook: HHOOK, callback: Box<dyn Fn(KeyEvent)> }
@@ -197,7 +197,7 @@ pub struct SpatialMovementGrab { window: WindowId, direction: Direction, distanc
 pub enum GrabResult { Consumed, Defer, Done(Option<Action>) }
 ## Mouse Capture
 
-During interactive operations (move/resize), wiri uses SetCapture to ensure all mouse events go to the capture window.
+During interactive operations (move/resize), panereel uses SetCapture to ensure all mouse events go to the capture window.
 
 ### CaptureGuard
 

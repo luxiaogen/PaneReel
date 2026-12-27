@@ -1,11 +1,11 @@
-//! What a starting wiri does about the one already serving its pipe.
+//! What a starting panereel does about the one already serving its pipe.
 //!
-//! Starting wiri again is what a person does when it stopped answering, and the UI watchdog
-//! (`crate::input::ui_watchdog`) does the same when the UI thread hangs.  A wiri already on
+//! Starting panereel again is what a person does when it stopped answering, and the UI watchdog
+//! (`crate::input::ui_watchdog`) does the same when the UI thread hangs.  A panereel already on
 //! the pipe is replaced only when it is provably hung: the pipe's server process is a
-//! `Drift.exe` other than this one, and its UI thread does not answer a no-op message within
-//! [`ANSWER_TIMEOUT_MS`].  An idle wiri answers at once, a busy one within that time, and one
-//! with a menu open answers from the menu's loop; a wiri that answers is never touched, and the
+//! `panereel.exe` other than this one, and its UI thread does not answer a no-op message within
+//! [`ANSWER_TIMEOUT_MS`].  An idle panereel answers at once, a busy one within that time, and one
+//! with a menu open answers from the menu's loop; a panereel that answers is never touched, and the
 //! new one exits as before.
 //!
 //! `IsHungAppWindow` is not used: a thread stuck while no message is waiting for it still
@@ -18,7 +18,7 @@ use tracing::{info, warn};
 use windows::core::w;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_OBJECT_0, WPARAM};
 
-/// How long a running wiri gets to answer a no-op message before it counts as hung.
+/// How long a running panereel gets to answer a no-op message before it counts as hung.
 pub(crate) const ANSWER_TIMEOUT_MS: u32 = 5000;
 
 /// What the probe found out about the process serving the pipe.
@@ -26,7 +26,7 @@ pub(crate) const ANSWER_TIMEOUT_MS: u32 = 5000;
 pub(crate) struct Probe {
     pub server_pid: Option<u32>,
     pub own_pid: u32,
-    pub image_is_wiri: bool,
+    pub image_is_panereel: bool,
     pub ui_window_found: bool,
     pub ui_answers: bool,
 }
@@ -46,37 +46,37 @@ pub(crate) fn verdict(probe: &Probe) -> Verdict {
     if pid == probe.own_pid {
         return Verdict::Keep("the pipe is served by this process");
     }
-    if !probe.image_is_wiri {
-        return Verdict::Keep("the pipe is served by a program that is not wiri");
+    if !probe.image_is_panereel {
+        return Verdict::Keep("the pipe is served by a program that is not panereel");
     }
     if !probe.ui_window_found {
-        return Verdict::Keep("the running wiri has no UI window to check");
+        return Verdict::Keep("the running panereel has no UI window to check");
     }
     if probe.ui_answers {
-        return Verdict::Keep("the running wiri is responding");
+        return Verdict::Keep("the running panereel is responding");
     }
     Verdict::Replace(pid)
 }
 
-/// Replace the wiri serving `pipe` when it is hung.  True when it was ended and the pipe is
-/// free, so this process may start; false when the running wiri stays.
+/// Replace the panereel serving `pipe` when it is hung.  True when it was ended and the pipe is
+/// free, so this process may start; false when the running panereel stays.
 pub fn replace_if_hung(pipe: &str) -> bool {
     match verdict(&probe(pipe)) {
         Verdict::Keep(why) => {
-            info!("Not replacing the running wiri: {why}");
+            info!("Not replacing the running panereel: {why}");
             false
         }
         Verdict::Replace(pid) => {
             warn!(
-                "The running wiri (pid {pid}) is hung and does not answer: ending it and \
+                "The running panereel (pid {pid}) is hung and does not answer: ending it and \
                  starting in its place"
             );
-            if !terminate_wiri(pid) {
+            if !terminate_panereel(pid) {
                 return false;
             }
             let free = wait_until(Duration::from_secs(3), || !super::pipe_has_listener(pipe));
             if !free {
-                warn!("The pipe {pipe} is still served after the hung wiri ended");
+                warn!("The pipe {pipe} is still served after the hung panereel ended");
             }
             free
         }
@@ -87,15 +87,15 @@ fn probe(pipe: &str) -> Probe {
     let mut probe = Probe {
         server_pid: pipe_server_pid(pipe),
         own_pid: std::process::id(),
-        image_is_wiri: false,
+        image_is_panereel: false,
         ui_window_found: false,
         ui_answers: true,
     };
     let Some(pid) = probe.server_pid else {
         return probe;
     };
-    probe.image_is_wiri = process_handle(pid, false).is_some_and(|h| h.is_wiri());
-    if !probe.image_is_wiri {
+    probe.image_is_panereel = process_handle(pid, false).is_some_and(|h| h.is_panereel());
+    if !probe.image_is_panereel {
         return probe;
     }
     if let Some(hwnd) = ui_window_of(pid) {
@@ -131,13 +131,13 @@ fn pipe_server_pid(pipe: &str) -> Option<u32> {
     None
 }
 
-/// The top-level hotkey window (`WiriHotkeyWnd`) of the UI thread of process `pid`.
+/// The top-level hotkey window (`PaneReelHotkeyWnd`) of the UI thread of process `pid`.
 fn ui_window_of(pid: u32) -> Option<HWND> {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId};
     let mut after = HWND::default();
     loop {
         let hwnd =
-            unsafe { FindWindowExW(HWND::default(), after, w!("WiriHotkeyWnd"), None) }.ok()?;
+            unsafe { FindWindowExW(HWND::default(), after, w!("PaneReelHotkeyWnd"), None) }.ok()?;
         let mut owner = 0u32;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) };
         if owner == pid {
@@ -177,8 +177,8 @@ impl Drop for Process {
 }
 
 impl Process {
-    /// Whether the executable's file name is `Drift.exe`.
-    fn is_wiri(&self) -> bool {
+    /// Whether the executable's file name is `panereel.exe`.
+    fn is_panereel(&self) -> bool {
         use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_FORMAT};
         let mut buf = [0u16; 1024];
         let mut size = buf.len() as u32;
@@ -196,7 +196,7 @@ impl Process {
         let path = String::from_utf16_lossy(&buf[..size as usize]);
         std::path::Path::new(&path)
             .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("Drift.exe"))
+            .is_some_and(|name| name.eq_ignore_ascii_case("panereel.exe"))
     }
 }
 
@@ -211,25 +211,25 @@ fn process_handle(pid: u32, terminate: bool) -> Option<Process> {
     unsafe { OpenProcess(access, false, pid) }.ok().map(Process)
 }
 
-/// End process `pid` if it is still a `Drift.exe` (checked again on the handle that ends it),
+/// End process `pid` if it is still a `panereel.exe` (checked again on the handle that ends it),
 /// and wait for it to be gone.
-fn terminate_wiri(pid: u32) -> bool {
+fn terminate_panereel(pid: u32) -> bool {
     use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
     let Some(process) = process_handle(pid, true) else {
-        warn!("Cannot open the hung wiri (pid {pid}) to end it");
+        warn!("Cannot open the hung panereel (pid {pid}) to end it");
         return false;
     };
-    if !process.is_wiri() {
-        warn!("Process {pid} is no longer wiri; leaving it alone");
+    if !process.is_panereel() {
+        warn!("Process {pid} is no longer panereel; leaving it alone");
         return false;
     }
     if let Err(e) = unsafe { TerminateProcess(process.0, 1) } {
-        warn!("Could not end the hung wiri (pid {pid}): {e}");
+        warn!("Could not end the hung panereel (pid {pid}): {e}");
         return false;
     }
     let gone = unsafe { WaitForSingleObject(process.0, 5000) } == WAIT_OBJECT_0;
     if !gone {
-        warn!("The hung wiri (pid {pid}) did not exit within 5 s");
+        warn!("The hung panereel (pid {pid}) did not exit within 5 s");
     }
     gone
 }
@@ -255,19 +255,19 @@ mod tests {
         Probe {
             server_pid: Some(42),
             own_pid: 7,
-            image_is_wiri: true,
+            image_is_panereel: true,
             ui_window_found: true,
             ui_answers: false,
         }
     }
 
     #[test]
-    fn a_wiri_that_does_not_answer_is_replaced() {
+    fn a_panereel_that_does_not_answer_is_replaced() {
         assert_eq!(verdict(&hung()), Verdict::Replace(42));
     }
 
     #[test]
-    fn a_wiri_that_answers_is_kept() {
+    fn a_panereel_that_answers_is_kept() {
         let responding = Probe {
             ui_answers: true,
             ..hung()
@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn only_another_wiri_with_a_ui_window_is_ever_ended() {
+    fn only_another_panereel_with_a_ui_window_is_ever_ended() {
         for probe in [
             Probe {
                 server_pid: None,
@@ -287,7 +287,7 @@ mod tests {
                 ..hung()
             },
             Probe {
-                image_is_wiri: false,
+                image_is_panereel: false,
                 ..hung()
             },
             Probe {

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The hooks module (src/hooks/) provides Windows-specific system integration for wiri, a tiling window manager. This module handles autostart registration, system tray presence, screenshots, notifications, wallpaper/accent color synchronization, and process spawning.
+The hooks module (src/hooks/) provides Windows-specific system integration for PaneReel, a tiling window manager. This module handles autostart registration, system tray presence, screenshots, notifications, wallpaper/accent color synchronization, and process spawning.
 
 ## Module Structure
 
@@ -22,7 +22,7 @@ src/hooks/
 System integration features are optional and controlled by Cargo features:
 
 `	oml
-[dependencies.wiri]
+[dependencies.panereel]
 features = ["hooks", "screenshot", "notification", "tray"]
 `
 
@@ -30,7 +30,7 @@ features = ["hooks", "screenshot", "notification", "tray"]
 
 ## StartupManager
 
-Manages wiri's automatic startup registration via the Windows Registry.
+Manages panereel's automatic startup registration via the Windows Registry.
 
 ### Registry Path
 
@@ -43,7 +43,7 @@ HKEY_CURRENT_USER
       Windows
         CurrentVersion
           Run
-            "wiri" = "<executable_path>"
+            "panereel" = "<executable_path>"
 `
 
 ### StartupManager Struct
@@ -52,7 +52,7 @@ HKEY_CURRENT_USER
 pub struct StartupManager {
     /// Application display name for registry
     app_name: String,
-    /// Path to the wiri executable
+    /// Path to the panereel executable
     exe_path: String,
     /// Command-line arguments to pass on startup
     args: Vec<String>,
@@ -74,7 +74,7 @@ impl StartupManager {
         self
     }
 
-    /// Register wiri in the Run registry key
+    /// Register panereel in the Run registry key
     pub fn register(&self) -> Result<(), StartupError> {
         unsafe {
             let mut hkey: HKEY = std::mem::zeroed();
@@ -114,7 +114,7 @@ impl StartupManager {
         }
     }
 
-    /// Unregister wiri from the Run registry key
+    /// Unregister panereel from the Run registry key
     pub fn unregister(&self) -> Result<(), StartupError> {
         unsafe {
             let mut hkey: HKEY = std::mem::zeroed();
@@ -132,7 +132,7 @@ impl StartupManager {
         }
     }
 
-    /// Check if wiri is currently registered for startup
+    /// Check if panereel is currently registered for startup
     pub fn is_registered(&self) -> Result<bool, StartupError> {
         unsafe {
             let mut hkey: HKEY = std::mem::zeroed();
@@ -191,7 +191,7 @@ pub enum StartupError {
 
 ## TrayIcon
 
-System tray icon for wiri presence and quick actions.
+System tray icon for panereel presence and quick actions.
 
 ### TrayIcon Struct
 
@@ -219,7 +219,7 @@ impl TrayIcon {
 
     fn load_icon() -> Result<HICON, TrayError> {
         unsafe {
-            let icon = LoadImageW(None, windows::PCWSTR(windows::w!("IDI_WIRI_ICON")),
+            let icon = LoadImageW(None, windows::PCWSTR(windows::w!("IDI_PANEREEL_ICON")),
                 IMAGE_ICON, 0, 0, LR_SHARED | LR_DEFAULTSIZE)?;
             Ok(HICON(icon as isize))
         }
@@ -312,7 +312,7 @@ pub const TRAY_CMD_QUIT: u32 = 1003;
 Tray icon right-click menu:
 
 `
-wiri
+panereel
   Show/Hide Window    (TRAY_CMD_SHOW_HIDE)
   Reload Config       (TRAY_CMD_RELOAD_CONFIG)
   ------------------  (separator)
@@ -716,8 +716,8 @@ pub struct SystemIntegration {
 impl SystemIntegration {
     pub fn new(config: &Config, hwnd: HWND) -> Result<Self, SystemIntegrationError> {
         let exe_path = std::env::current_exe().map_err(|e| SystemIntegrationError::ExePathFailed(e))?;
-        let startup = StartupManager::new(String::from("wiri"), exe_path.to_string_lossy().to_string());
-        let tray = TrayIcon::new(hwnd, 1, String::from("wiri tiling window manager")).ok();
+        let startup = StartupManager::new(String::from("panereel"), exe_path.to_string_lossy().to_string());
+        let tray = TrayIcon::new(hwnd, 1, String::from("panereel tiling window manager")).ok();
         Ok(Self { startup, tray, wallpaper: WallpaperManager::new(), accent: AccentColorManager::new(), spawner: Spawner::new(), screenshot_handler: ScreenshotHandler::new() })
     }
 
@@ -764,14 +764,14 @@ pub enum SystemIntegrationError {
 
 Resource file (.rc) for icons, version info, and manifest.
 
-### Resource File (wiri.rc)
+### Resource File (panereel.rc)
 
 `c
-#define IDI_WIRI_ICON 101
-#define IDI_WIRI_ICON_SM 102
+#define IDI_PANEREEL_ICON 101
+#define IDI_PANEREEL_ICON_SM 102
 
-IDI_WIRI_ICON ICON "wiri.ico"
-IDI_WIRI_ICON_SM ICON "wiri_sm.ico"
+IDI_PANEREEL_ICON ICON "panereel.ico"
+IDI_PANEREEL_ICON_SM ICON "panereel_sm.ico"
 
 VS_VERSION_INFO VERSIONINFO
     FILEVERSION 0, 1, 0, 0
@@ -785,10 +785,10 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "wiri"
-            VALUE "FileDescription", "wiri tiling window manager"
+            VALUE "CompanyName", "panereel"
+            VALUE "FileDescription", "panereel tiling window manager"
             VALUE "FileVersion", "0.1.0"
-            VALUE "ProductName", "wiri"
+            VALUE "ProductName", "panereel"
         END
     END
 END

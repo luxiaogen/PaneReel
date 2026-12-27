@@ -60,7 +60,7 @@ pub struct Decision {
     pub consume: bool,
     pub mask_menu: bool,
     pub action: Option<Action>,
-    /// The action is the second half of a wiri `unified-grid` arrow chord: the pair was
+    /// The action is the second half of a panereel `unified-grid` arrow chord: the pair was
     /// merged into one diagonal grid action, so the engine continues from the state the
     /// first arrow started on instead of from where it already moved the focus.
     pub chorded: bool,
@@ -134,7 +134,7 @@ pub struct KeyboardEngine {
     overview_open: bool,
     /// niri's Latin-key fallback, consulted only when the observed key names no bind.
     latin: Option<std::sync::Arc<dyn super::keylayout::LatinFallback>>,
-    /// wiri `unified-grid`: the vertical arrow the next perpendicular arrow can merge
+    /// panereel `unified-grid`: the vertical arrow the next perpendicular arrow can merge
     /// with, if it comes soon enough and its key is still held.
     chord: Option<ChordPending>,
     /// `layout { unified-grid-chord-ms }`; `0` disables merging.

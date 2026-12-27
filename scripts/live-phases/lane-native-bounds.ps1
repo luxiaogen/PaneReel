@@ -327,7 +327,7 @@ window-rule { match title="^h84-"; default-column-width { fixed 700; }; }
 window-rule { match title="^h84-fixed-tile$"; open-floating false; }
 '@
         $h84Evidence.config = $h84Config
-        $h84Process = Start-WiriWithConfig $h84Config (Join-Path $h84Dir 'stderr.log')
+        $h84Process = Start-PaneReelWithConfig $h84Config (Join-Path $h84Dir 'stderr.log')
         $bounded = H84Open 'h84-bounded' 160 200 420 280
         $neighbor = H84Open 'h84-neighbor' 0 0 0 0
         H84Focus $bounded
@@ -403,7 +403,7 @@ window-rule { match title="^h84-fixed-tile$"; open-floating false; }
         $h84Evidence.error | Set-Content (Join-Path $h84Dir 'error.txt')
     } finally {
         [H84NativeBounds]::CloseAll()
-        if ($null -ne $h84Process) { Stop-WiriGracefully $h84Process 'h84' }
+        if ($null -ne $h84Process) { Stop-PaneReelGracefully $h84Process 'h84' }
         $gone = H84Wait { [H84NativeBounds]::AllClosed -and @($h84Forms | Where-Object { [LT]::IsWindow($_) }).Count -eq 0 } 3000
         $summary.h84_cleanup = $gone -and ($null -eq $h84Process -or $h84Process.HasExited)
         $h84Evidence | ConvertTo-Json -Depth 14 | Set-Content (Join-Path $h84Dir 'evidence.json')

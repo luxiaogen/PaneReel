@@ -163,7 +163,7 @@ pub fn open(options: Options) -> Result<()> {
     crate::a11y::announce_screenshot_ui();
     let previous = unsafe { GetForegroundWindow().0 as isize };
     std::thread::Builder::new()
-        .name("wiri-screenshot-ui".into())
+        .name("panereel-screenshot-ui".into())
         .spawn(move || {
             let _guard = guard;
             if let Err(error) = run(bounds, clean, pointed, previous, options) {
@@ -229,7 +229,7 @@ fn run(
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             hInstance: instance.into(),
-            lpszClassName: w!("WiriScreenshotUI"),
+            lpszClassName: w!("PaneReelScreenshotUI"),
             hCursor: LoadCursorW(None, IDC_CROSS)?,
             ..Default::default()
         };
@@ -238,8 +238,8 @@ fn run(
         RegisterClassW(&class);
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            w!("WiriScreenshotUI"),
-            w!("wiri screenshot"),
+            w!("PaneReelScreenshotUI"),
+            w!("PaneReel screenshot"),
             WS_POPUP,
             bounds.left,
             bounds.top,

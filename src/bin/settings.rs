@@ -15,11 +15,15 @@ enum PreviewTheme {
 }
 
 #[derive(Parser)]
-#[command(name = "wiri-settings", version, about = "Wiri native settings")]
+#[command(
+    name = "panereel-settings",
+    version,
+    about = "PaneReel native settings"
+)]
 struct Args {
     #[arg(short, long)]
     config: Option<PathBuf>,
-    /// Validate configuration without opening a window or starting Wiri.
+    /// Validate configuration without opening a window or starting PaneReel.
     #[arg(long)]
     validate: bool,
     /// Render an owned preview of the actual native controls to a BMP.
@@ -49,27 +53,27 @@ struct Args {
 fn render_guide(
     config: &std::path::Path,
     out: &std::path::Path,
-    appearance: wiri::settings::theme::Appearance,
+    appearance: panereel::settings::theme::Appearance,
     dpi: u32,
     width: i32,
     height: i32,
 ) -> anyhow::Result<()> {
-    let decoded = wiri::config::decode::decode_file(config);
+    let decoded = panereel::config::decode::decode_file(config);
     anyhow::ensure!(!decoded.has_errors(), "The configuration has errors.");
     let config = decoded.config;
-    let prefix =
-        wiri::input::mod_key_flags(&config.input.mod_key).unwrap_or(wiri::input::DEFAULT_MOD_KEY);
-    let guide = wiri::overlay::shortcut_guide::with_pointer_section(
-        wiri::overlay::shortcut_guide::build(
-            &wiri::backend::message_loop::config_bindings(&config),
+    let prefix = panereel::input::mod_key_flags(&config.input.mod_key)
+        .unwrap_or(panereel::input::DEFAULT_MOD_KEY);
+    let guide = panereel::overlay::shortcut_guide::with_pointer_section(
+        panereel::overlay::shortcut_guide::build(
+            &panereel::backend::message_loop::config_bindings(&config),
             prefix,
         ),
         &config,
     );
-    let theme = wiri::settings::theme::Theme::load(appearance);
-    let palette = wiri::overlay::guide_paint::Palette::card(&theme);
+    let theme = panereel::settings::theme::Theme::load(appearance);
+    let palette = panereel::overlay::guide_paint::Palette::card(&theme);
     let scale = dpi.max(96) as f64 / 96.0;
-    let card = wiri::overlay::guide_paint::render_card(
+    let card = panereel::overlay::guide_paint::render_card(
         &guide,
         &palette,
         scale,
@@ -79,7 +83,10 @@ fn render_guide(
     )
     .ok_or_else(|| anyhow::anyhow!("The guide could not be painted."))?;
     let backdrop = if theme.dark { 0x2f3b48 } else { 0x9fb2c4 };
-    std::fs::write(out, wiri::overlay::guide_paint::card_bmp(&card, backdrop))?;
+    std::fs::write(
+        out,
+        panereel::overlay::guide_paint::card_bmp(&card, backdrop),
+    )?;
     Ok(())
 }
 
@@ -91,7 +98,7 @@ fn main() {
     let args = match Args::try_parse() {
         Ok(args) => args,
         Err(error) => {
-            wiri::logging::attach_parent_console();
+            panereel::logging::attach_parent_console();
             error.exit()
         }
     };
@@ -101,9 +108,9 @@ fn main() {
         || args.render_guide.is_some();
     let result = (|| -> anyhow::Result<()> {
         if let Some(out) = args.self_test {
-            return wiri::settings::ui::self_test(&out);
+            return panereel::settings::ui::self_test(&out);
         }
-        let selected = wiri::config::search::resolve(args.config);
+        let selected = panereel::config::search::resolve(args.config);
         // Match the daemon's first-run policy. Explicit CLI/environment paths
         // and offline validation/preview never create a configuration.
         if !args.validate && args.render.is_none() && args.render_guide.is_none() {
@@ -115,20 +122,20 @@ fn main() {
             std::env::current_dir()?.join(selected.path)
         };
         let appearance = match args.theme {
-            PreviewTheme::System => wiri::settings::theme::Appearance::System,
-            PreviewTheme::Light => wiri::settings::theme::Appearance::Light,
-            PreviewTheme::Dark => wiri::settings::theme::Appearance::Dark,
+            PreviewTheme::System => panereel::settings::theme::Appearance::System,
+            PreviewTheme::Light => panereel::settings::theme::Appearance::Light,
+            PreviewTheme::Dark => panereel::settings::theme::Appearance::Dark,
         };
         if let Some(out) = &args.render_guide {
             return render_guide(&path, out, appearance, args.dpi, args.width, args.height);
         }
         if args.validate {
-            let document = wiri::settings::document::SettingsDocument::load(&path)?;
-            wiri::logging::attach_parent_console();
+            let document = panereel::settings::document::SettingsDocument::load(&path)?;
+            panereel::logging::attach_parent_console();
             println!("Configuration is valid: {}", document.path.display());
             return Ok(());
         }
-        wiri::settings::ui::run(wiri::settings::ui::Options {
+        panereel::settings::ui::run(panereel::settings::ui::Options {
             config: path,
             render: args.render,
             page: args.page,
@@ -140,14 +147,16 @@ fn main() {
     })();
     if let Err(error) = result {
         if testing {
-            wiri::logging::attach_parent_console();
+            panereel::logging::attach_parent_console();
             eprintln!("{error:#}");
         } else {
             unsafe {
                 MessageBoxW(
                     None,
-                    PCWSTR(wide(&format!("Wiri Settings could not open.\n\n{error:#}")).as_ptr()),
-                    PCWSTR(wide("Wiri Settings").as_ptr()),
+                    PCWSTR(
+                        wide(&format!("PaneReel Settings could not open.\n\n{error:#}")).as_ptr(),
+                    ),
+                    PCWSTR(wide("PaneReel Settings").as_ptr()),
                     MB_OK | MB_ICONERROR,
                 );
             }

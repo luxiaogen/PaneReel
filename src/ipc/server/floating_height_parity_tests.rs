@@ -7,7 +7,7 @@
 //!
 //! Pin e19df12: niri-ipc/src/lib.rs:747-761; src/input/mod.rs:1704-1717;
 //! src/layout/mod.rs:3065-3086; src/layout/workspace.rs:1271-1279.
-//! Wiri wire.rs:186-193 lowers both typed preset actions to RunAction; the
+//! PaneReel wire.rs:186-193 lowers both typed preset actions to RunAction; the
 //! shared server.rs:1094 pre-focus happens before message_loop.rs:1043's
 //! explicit floating-target preservation. This draft changes no production API.
 //!

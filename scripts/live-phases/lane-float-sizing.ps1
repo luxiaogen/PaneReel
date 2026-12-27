@@ -26,8 +26,8 @@
     }
     $fsProcess = $null
     $fsForms = New-Object System.Collections.ArrayList
-    $fsSavedPipe = $env:WIRI_PIPE
-    $fsPipe = '\\.\pipe\wiri_live_h88_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $fsSavedPipe = $env:PANEREEL_PIPE
+    $fsPipe = '\\.\pipe\panereel_live_h88_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $fsSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
     $fsOldDpi = [IntPtr]::Zero
     function FSGate([string]$name, [bool]$pass, $observed) {
@@ -41,7 +41,7 @@
         }
     }
     function FSCtl([string]$tag, [string[]]$words) {
-        if ($null -eq $fsProcess -or $fsProcess.HasExited -or $env:WIRI_PIPE -ne $fsPipe) {
+        if ($null -eq $fsProcess -or $fsProcess.HasExited -or $env:PANEREEL_PIPE -ne $fsPipe) {
             throw 'H88 retained daemon/pipe ownership is no longer valid'
         }
         $text = Ctl ('h88-' + $tag) $words
@@ -90,8 +90,8 @@
     function FSIsFloat($entry) { return ($entry.floating -eq $true) }
     function FSInStrip($entry) { return ($entry.floating -eq $false -and $null -ne $entry.column -and [int]$entry.column -ge 0) }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H88 refuses an existing wiri instance'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H88 refuses an existing panereel instance'
         }
         if (-not ('LaneFloatSizingNative' -as [type])) {
             Add-Type -TypeDefinition @'
@@ -115,14 +115,14 @@ public static class LaneFloatSizingNative {
         }
         $fsOldDpi = [LaneFloatSizingNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
         if ($fsOldDpi -eq [IntPtr]::Zero) { throw 'H88 cannot establish physical-pixel observation context' }
-        $env:WIRI_PIPE = $fsPipe
+        $env:PANEREEL_PIPE = $fsPipe
         $fsConfig = @'
 input { mod-key "ctrl-alt"; }
 animations { off; }
 layout { gaps 0; center-focused-column "never"; }
 window-rule { match title="^lane-h88-(float|other)$"; open-floating true; }
 '@
-        $fsProcess = Start-WiriWithConfig $fsConfig (Join-Path $fsDir 'wiri.stderr.log') -NoDefaultBinds
+        $fsProcess = Start-PaneReelWithConfig $fsConfig (Join-Path $fsDir 'panereel.stderr.log') -NoDefaultBinds
         $null = $fsProcess.Handle
         if ($fsProcess.HasExited) { throw 'H88 daemon exited during startup' }
         $fsDetails['daemon_pid'] = $fsProcess.Id
@@ -267,7 +267,7 @@ window-rule { match title="^lane-h88-(float|other)$"; open-floating true; }
         }
         try {
             if ($null -ne $fsProcess -and -not $fsProcess.HasExited) {
-                if ($env:WIRI_PIPE -eq $fsPipe) { Stop-WiriGracefully $fsProcess 'h88-owned' }
+                if ($env:PANEREEL_PIPE -eq $fsPipe) { Stop-PaneReelGracefully $fsProcess 'h88-owned' }
                 elseif (-not $fsProcess.HasExited) { $fsProcess.Kill(); $null = $fsProcess.WaitForExit(5000) }
             }
         } catch {
@@ -276,7 +276,7 @@ window-rule { match title="^lane-h88-(float|other)$"; open-floating true; }
                 try { $fsProcess.Kill(); $null = $fsProcess.WaitForExit(5000) } catch { $fsDetails['daemon_kill_error'] = [string]$_ }
             }
         } finally {
-            $env:WIRI_PIPE = $fsSavedPipe
+            $env:PANEREEL_PIPE = $fsSavedPipe
             if ($null -ne $fsSavedConfig) { [IO.File]::WriteAllText($cfg, $fsSavedConfig, (New-Object Text.UTF8Encoding($false))) }
             if ($fsOldDpi -ne [IntPtr]::Zero) { [void][LaneFloatSizingNative]::SetThreadDpiAwarenessContext($fsOldDpi) }
             $fsDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $fsRoot 'evidence.json')

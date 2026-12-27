@@ -14,7 +14,7 @@
 function H21Windows($proc) {
     if ($null -eq $proc) { return }
     foreach ($h in [LT]::TopLevel()) {
-        if ([LT]::Pid($h) -eq $proc.Id -and [LT]::Class($h) -eq 'WiriBindingsCheatsheet') { $h }
+        if ([LT]::Pid($h) -eq $proc.Id -and [LT]::Class($h) -eq 'PaneReelBindingsCheatsheet') { $h }
     }
 }
 function H21WaitShown($proc) {
@@ -70,7 +70,7 @@ function H21Capture([string]$tag, [IntPtr]$h) {
         cloaked = [LT]::Cloaked($h)
         crop_file = "$tag-overlay.png"; crop_sha256 = $null
         # The guide's soft shadow shows whatever is behind it; compare the opaque card only.
-        opaque_inset = [int][H21Native]::GetProp($h, 'WiriGuideOpaqueInset').ToInt64()
+        opaque_inset = [int][H21Native]::GetProp($h, 'PaneReelGuideOpaqueInset').ToInt64()
     }
     $desktop = $null; $crop = $null
     try {
@@ -104,7 +104,7 @@ $h21GateNames = @(
     'h21_overlay_window_title_is_important_hotkeys', 'h21_bounds_fit_work_area_at_observed_dpi',
     'h21_letter_key_destroys_overlay', 'h21_dismissal_letter_is_consumed',
     'h21_real_chord_recreates_overlay', 'h21_modifier_keydown_destroys_overlay',
-    'h21_alt_keydown_destroys_overlay', 'h21_escape_destroys_overlay', 'h21_wiri_answers_after_dismissal',
+    'h21_alt_keydown_destroys_overlay', 'h21_escape_destroys_overlay', 'h21_panereel_answers_after_dismissal',
     'h21_all_title_configs_show_and_fit', 'h21_screenshot_controls_are_stable',
     'h21_custom_title_string_changes_drawn_pixels', 'h21_null_title_changes_drawn_pixels',
     'h21_no_overlay_windows_after_quit', 'h21_fragment_completed'
@@ -146,7 +146,7 @@ public static class H21Native {
 
     $h21Config = $h21Template.Replace('__H21_TITLE__', '')
     [IO.File]::WriteAllText((Join-Path $D 'h21-unset-config.kdl'), $h21Config)
-    $h21Proc = Start-WiriWithConfig $h21Config (Join-Path $D 'wiri.stderr21-unset.log')
+    $h21Proc = Start-PaneReelWithConfig $h21Config (Join-Path $D 'panereel.stderr21-unset.log')
     $h21Pids += $h21Proc.Id
     $summary.h21_no_overlay_window_until_show = (-not $h21Proc.HasExited -and @(H21Windows $h21Proc).Count -eq 0)
     $h21Input = [TestForms]::OpenKeys('h21-key-recorder')
@@ -200,14 +200,14 @@ public static class H21Native {
     Shot 'h21-06-escape-dismissed'
     $null = Ctl 'h21-state-after-dismissal' @('state')
     $h21StateStep = @($steps | Where-Object { $_.step -eq 'h21-state-after-dismissal' } | Select-Object -Last 1)
-    $summary.h21_wiri_answers_after_dismissal = ($h21StateStep.Count -eq 1 -and $h21StateStep[0].rc -eq 0)
-    Stop-WiriGracefully $h21Proc 'h21-unset'
+    $summary.h21_panereel_answers_after_dismissal = ($h21StateStep.Count -eq 1 -and $h21StateStep[0].rc -eq 0)
+    Stop-PaneReelGracefully $h21Proc 'h21-unset'
     $h21Proc = $null
 
     foreach ($h21Variant in $h21Variants) {
         $h21Config = $h21Template.Replace('__H21_TITLE__', $h21Variant.property)
         [IO.File]::WriteAllText((Join-Path $D ("h21-" + $h21Variant.name + '-config.kdl')), $h21Config)
-        $h21Proc = Start-WiriWithConfig $h21Config (Join-Path $D ("wiri.stderr21-" + $h21Variant.name + '.log'))
+        $h21Proc = Start-PaneReelWithConfig $h21Config (Join-Path $D ("panereel.stderr21-" + $h21Variant.name + '.log'))
         $h21Pids += $h21Proc.Id
         $summary.h21_no_overlay_window_until_show = ($summary.h21_no_overlay_window_until_show -and
             -not $h21Proc.HasExited -and @(H21Windows $h21Proc).Count -eq 0)
@@ -217,7 +217,7 @@ public static class H21Native {
         $h21Shots[$h21Variant.name] = H21Capture ("h21-" + $h21Variant.name) $h21Hwnd
         Start-Sleep -Milliseconds 300
         $h21Repeats[$h21Variant.name] = H21Capture ("h21-" + $h21Variant.name + '-repeat') $h21Hwnd
-        Stop-WiriGracefully $h21Proc ("h21-" + $h21Variant.name)
+        Stop-PaneReelGracefully $h21Proc ("h21-" + $h21Variant.name)
         $h21Proc = $null
     }
 
@@ -269,12 +269,12 @@ and window DPI; a 1366x768 / scaled-DPI matrix requires real parent runs in thos
         [LT]::Key([byte]0x10, $true)
         [LT]::Key([byte]0x12, $true)
         [LT]::Key([byte]0x11, $true)
-        if ($null -ne $h21Proc) { Stop-WiriGracefully $h21Proc 'h21-finally' }
+        if ($null -ne $h21Proc) { Stop-PaneReelGracefully $h21Proc 'h21-finally' }
         if ($h21Input -ne [IntPtr]::Zero -and [LT]::IsWindow($h21Input)) { [TestForms]::CloseForm($h21Input) }
     } finally {
         if ($h21OldDpiContext -ne [IntPtr]::Zero) { [void][H21Native]::SetThreadDpiAwarenessContext($h21OldDpiContext) }
     }
 }
 $summary.h21_no_overlay_windows_after_quit = ($h21Pids.Count -gt 0 -and @([LT]::TopLevel() | Where-Object {
-    [LT]::Class($_) -eq 'WiriBindingsCheatsheet' -and $h21Pids -contains [LT]::Pid($_)
+    [LT]::Class($_) -eq 'PaneReelBindingsCheatsheet' -and $h21Pids -contains [LT]::Pid($_)
 }).Count -eq 0)

@@ -202,10 +202,10 @@ pub enum Action {
     MoveWindowDownOrToWorkspaceDown,
     /// niri `move-window-up-or-to-workspace-up`.
     MoveWindowUpOrToWorkspaceUp,
-    /// wiri extension (unified XY grid): a diagonal step — one workspace row up or
+    /// panereel extension (unified XY grid): a diagonal step — one workspace row up or
     /// down and one column left or right, applied as one motion.
     Grid(GridAction),
-    /// wiri extension (unified XY grid): a diagonal pan — the shared camera scrolls
+    /// panereel extension (unified XY grid): a diagonal pan — the shared camera scrolls
     /// one step along x and the desktop moves one row along y, as one motion.
     GridPan(GridPan),
     /// niri `move-column-left-or-to-monitor-left`: left inside the strip, else the whole
@@ -258,7 +258,7 @@ pub enum Action {
     /// `ToggleFullscreen`, which covers the entire monitor.
     MaximizeColumn,
     /// niri `maximize-window-to-edges`: the window fills the work area (no gaps, no border) and
-    /// keeps its place in its column; toggles.  wiri's older `maximize` only sets it.
+    /// keeps its place in its column; toggles.  panereel's older `maximize` only sets it.
     MaximizeWindowToEdges,
     /// Grow the focused column's width by 5% of the work area (clamped).
     GrowColumnWidth,
@@ -273,7 +273,7 @@ pub enum Action {
     /// Move the focused column wholesale to the monitor on the right.
     MoveColumnToMonitorRight,
     /// Capture the focused window's bounding rect to a BMP file under
-    /// `%USERPROFILE%\Pictures\wiri-window-<hwnd>-<unix>.bmp` (or the
+    /// `%USERPROFILE%\Pictures\panereel-window-<hwnd>-<unix>.bmp` (or the
     /// current directory if Pictures isn't writable).  Uses
     /// `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)`.
     WindowScreenshot,
@@ -307,7 +307,7 @@ pub enum Action {
     RenameWorkspace(String),
     /// Capture the focused window's bounding rect to a BMP via PrintWindow,
     /// identical to `WindowScreenshot` but reachable from config binds /
-    /// `wiri-ctl screenshot-window`.
+    /// `panereel-ctl screenshot-window`.
     ScreenshotWindow,
     /// Cycle through DWM backdrop types (auto → none → mica → acrylic → tabbed → auto)
     /// for all tiled windows.  Maps to `TilingEngine::toggle_backdrop_cycle`.
@@ -315,8 +315,8 @@ pub enum Action {
     /// Show/hide the key-bindings cheatsheet overlay window.
     /// Default chord: prefix + Shift+/ (i.e. prefix + ?).
     ShowKeyBindings,
-    /// Open Wiri Settings, or bring an open one forward, optionally on a page
-    /// (`settings::launch` page index).  A wiri extension: niri has no settings app.
+    /// Open PaneReel Settings, or bring an open one forward, optionally on a page
+    /// (`settings::launch` page index).  A panereel extension: niri has no settings app.
     OpenSettings(Option<u8>),
 }
 
@@ -433,7 +433,7 @@ pub enum WorkspaceRef {
 impl WorkspaceRef {
     /// One word of a bind line: `focus-workspace 2` is the second workspace,
     /// `focus-workspace "2"` the workspace named "2".  A word that is not a number is a
-    /// name even without quotes (`wiri-ctl action focus-workspace web`).
+    /// name even without quotes (`panereel-ctl action focus-workspace web`).
     pub fn from_word(word: &str, quoted: bool) -> Option<WorkspaceRef> {
         if word.is_empty() {
             return None;
@@ -514,9 +514,9 @@ pub fn parse_action_name(name: &str, args: &[String]) -> Option<Action> {
     parse_action_flagged(name, args, &[])
 }
 
-/// True when `name` is an action wiri implements, whatever its arguments: the name is tried
+/// True when `name` is an action panereel implements, whatever its arguments: the name is tried
 /// with a few typical argument lists (none, a number, a size, words, a display mode). Used to
-/// tell "bad arguments" from "wiri does not have this action" when a config is read.
+/// tell "bad arguments" from "panereel does not have this action" when a config is read.
 pub fn action_name_known(name: &str) -> bool {
     sample_action_args(name).is_some()
 }
@@ -527,8 +527,8 @@ pub const ACTION_ARG_PROBES: &[&[&str]] =
     &[&[], &["1"], &["50%"], &["a"], &["a", "b"], &["normal"]];
 
 /// The first of [`ACTION_ARG_PROBES`] that `name` accepts, as the words a bind
-/// or `wiri-ctl action` would take: `Some(vec![])` for an action without
-/// arguments, `None` when no probe parses, i.e. when wiri does not implement
+/// or `panereel-ctl action` would take: `Some(vec![])` for an action without
+/// arguments, `None` when no probe parses, i.e. when panereel does not implement
 /// the name.  The completeness gate binds and runs every name with these words,
 /// so the arguments come from the parser and cannot drift from it.
 pub fn sample_action_args(name: &str) -> Option<Vec<String>> {
@@ -541,7 +541,7 @@ pub fn sample_action_args(name: &str) -> Option<Vec<String>> {
 /// [`parse_action_name`] for the words of a `binds {}` line.  `quoted[i]` says whether
 /// `args[i]` was written in double quotes: niri's `focus-workspace 2` is the second
 /// workspace, `focus-workspace "2"` the workspace named "2".  Both the niri names of
-/// the actions and wiri's own older spellings are understood.
+/// the actions and panereel's own older spellings are understood.
 pub fn parse_action_flagged(name: &str, args: &[String], quoted: &[bool]) -> Option<Action> {
     if let Some(action) = layout_actions::parse(name, args, quoted) {
         return action;
@@ -708,7 +708,7 @@ pub fn parse_action_flagged(name: &str, args: &[String], quoted: &[bool]) -> Opt
             Some(Action::MoveToMonitorRight)
         }
         "center-column" => Some(Action::CenterColumn),
-        // niri: `set-column-width "50%"`, `"+10%"`, `"1200"`; the wiri spellings
+        // niri: `set-column-width "50%"`, `"+10%"`, `"1200"`; the panereel spellings
         // `"1/3"`, `"full"`, `"cycle"` keep working.
         "set-column-width" | "set-window-width" => {
             args.first().and_then(|a| parse_column_width_arg(a))
@@ -764,7 +764,7 @@ pub fn parse_action_flagged(name: &str, args: &[String], quoted: &[bool]) -> Opt
         "focus-workspace-prev" | "workspace-prev" | "focus-workspace-up" => {
             Some(Action::FocusWorkspacePrevious)
         }
-        // niri: the workspace the user was on before this one (wiri's older
+        // niri: the workspace the user was on before this one (panereel's older
         // `focus-workspace-previous` meant the one above; that is `-up`).
         "focus-workspace-previous" | "focus-workspace-back" => Some(Action::FocusWorkspaceLast),
         "focus-previous" | "alt-tab" | "focus-history-back" | "focus-window-previous" => {
@@ -820,7 +820,7 @@ pub fn parse_action_flagged(name: &str, args: &[String], quoted: &[bool]) -> Opt
 }
 
 /// The argument of `set-column-width`: niri's size grammar (`"50%"`, `"+10%"`,
-/// `"-10%"`, `"1200"`, `"+100"`), or one of wiri's older spellings: the fractions
+/// `"-10%"`, `"1200"`, `"+100"`), or one of panereel's older spellings: the fractions
 /// `1/4`, `1/3`, `1/2`, `2/3`, `3/4`, `full` and `cycle`.
 pub fn parse_column_width_arg(arg: &str) -> Option<Action> {
     let a = arg.trim().to_lowercase();
@@ -847,7 +847,7 @@ pub fn parse_column_width_arg(arg: &str) -> Option<Action> {
 ///
 /// Names are matched case-insensitively and ignoring `_`, `-` and spaces, so
 /// every spelling in use resolves to the same key: niri / xkb names
-/// (`bracketleft`, `Page_Up`, `Return`), the hyphenated wiri spellings
+/// (`bracketleft`, `Page_Up`, `Return`), the hyphenated panereel spellings
 /// (`page-up`, `arrow-left`) and the underscored ones the generated default
 /// config used (`Bracket_Left`, `Backslash`, `Comma`, `Period`).
 pub fn parse_key_name(name: &str) -> Option<u32> {
@@ -879,13 +879,13 @@ pub const MOD_CTRL: u32 = 0x0002;
 pub const MOD_SHIFT: u32 = 0x0004;
 pub const MOD_WIN: u32 = 0x0008;
 
-/// What `Mod` stands for when `input { mod-key }` is not set: wiri's long-standing
+/// What `Mod` stands for when `input { mod-key }` is not set: panereel's long-standing
 /// default prefix, Ctrl+Alt.
 pub const DEFAULT_MOD_KEY: u32 = MOD_CTRL | MOD_ALT;
 
 /// The modifier flags a `mod-key` value stands for, or `None` when the value is
-/// not one wiri knows.  Case, `+`, `_` and `-` are interchangeable, so niri's
-/// `"Super"` / `"Alt"` and wiri's `"ctrl-alt"` / `"win-alt"` all resolve.
+/// not one panereel knows.  Case, `+`, `_` and `-` are interchangeable, so niri's
+/// `"Super"` / `"Alt"` and panereel's `"ctrl-alt"` / `"win-alt"` all resolve.
 pub fn mod_key_flags(name: &str) -> Option<u32> {
     let canon: String = name
         .trim()
@@ -1276,7 +1276,7 @@ mod tests {
     }
 
     #[test]
-    fn test_mod_key_flags_accepts_niri_and_wiri_spellings() {
+    fn test_mod_key_flags_accepts_niri_and_panereel_spellings() {
         assert_eq!(mod_key_flags("alt-shift"), Some(MOD_ALT | MOD_SHIFT));
         assert_eq!(mod_key_flags("Shift+Alt"), Some(MOD_ALT | MOD_SHIFT));
         assert_eq!(mod_key_flags("ctrl-alt"), Some(MOD_CTRL | MOD_ALT));
@@ -1563,7 +1563,7 @@ mod tests {
             parse_action_flagged("focus-workspace", &words(&["web"]), &[true]),
             Some(Action::FocusWorkspaceNamed("web".to_string()))
         );
-        // From wiri-ctl nothing is quoted: a number is an index.
+        // From panereel-ctl nothing is quoted: a number is an index.
         assert_eq!(
             parse_action_name("focus-workspace", &words(&["3"])),
             Some(Action::FocusWorkspace(3))

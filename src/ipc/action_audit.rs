@@ -1,4 +1,4 @@
-//! `WIRI_ACTIONS_DRY_RUN=<file>`: the IPC action path decodes a name and its
+//! `PANEREEL_ACTIONS_DRY_RUN=<file>`: the IPC action path decodes a name and its
 //! arguments exactly as it always does and then writes one audit line instead
 //! of performing the action.
 //!
@@ -15,7 +15,7 @@
 /// The environment variable that names the audit file.  A path, not a flag: one
 /// line is appended per accepted action, so a phase can compare the names it
 /// sent with the names the daemon took.
-pub const DRY_RUN_ENV: &str = "WIRI_ACTIONS_DRY_RUN";
+pub const DRY_RUN_ENV: &str = "PANEREEL_ACTIONS_DRY_RUN";
 
 /// The audit file, when the dry run is on.
 fn path() -> Option<std::path::PathBuf> {
@@ -54,7 +54,8 @@ mod tests {
 
     #[test]
     fn the_audit_line_names_the_action_and_its_words() {
-        let dir = std::env::temp_dir().join(format!("wiri-action-audit-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("panereel-action-audit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("actions.ndjson");

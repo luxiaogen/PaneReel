@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/jolionlands/wiri/raw/main/docs/IPC_SCHEMA.json",
-  "title": "wiri IPC protocol",
-  "description": "wiri IPC 1.3: adjacent-tagged IpcMessage/IpcEvent and external NiriRequest/NiriReply/NiriEvent dialects. One UTF-8 JSON value per line, multiple requests per connection. The per-user/session named pipe is \\\\.\\pipe\\wiri_control_<user>_<session>; WIRI_PIPE overrides it. Unknown fields are generally ignored; unsupported variants and invalid fields return recoverable errors. Output actions validate strictly.",
+  "$id": "https://github.com/luxiaogen/PaneReel/raw/main/docs/IPC_SCHEMA.json",
+  "title": "panereel IPC protocol",
+  "description": "panereel IPC 1.3: adjacent-tagged IpcMessage/IpcEvent and external NiriRequest/NiriReply/NiriEvent dialects. One UTF-8 JSON value per line, multiple requests per connection. The per-user/session named pipe is \\\\.\\pipe\\panereel_control_<user>_<session>; PANEREEL_PIPE overrides it. Unknown fields are generally ignored; unsupported variants and invalid fields return recoverable errors. Output actions validate strictly.",
   "version": "1.3",
   "$defs": {
 
@@ -35,7 +35,7 @@
 
     "WindowLayoutIpc": {
       "type": "object",
-      "description": "Logical geometry before offscreen parking; sizes and offsets use output-scale logical pixels. window_size includes native Win32 decorations, not wiri's inset.",
+      "description": "Logical geometry before offscreen parking; sizes and offsets use output-scale logical pixels. window_size includes native Win32 decorations, not panereel's inset.",
       "required": ["pos_in_scrolling_layout", "tile_size", "window_size", "tile_pos_in_workspace_view", "window_offset_in_tile"],
       "properties": {
         "pos_in_scrolling_layout": {
@@ -143,7 +143,7 @@
 
     "WindowIpc": {
       "type": "object",
-      "description": "A window as the event stream describes it: niri's Window, plus what wiri adds (class_name, output, is_fullscreen, is_maximized, is_minimized).",
+      "description": "A window as the event stream describes it: niri's Window, plus what panereel adds (class_name, output, is_fullscreen, is_maximized, is_minimized).",
       "required": [
         "id", "title", "app_id", "pid", "workspace_id", "is_focused", "is_floating", "is_urgent", "layout", "focus_timestamp",
         "class_name", "output", "is_fullscreen", "is_maximized", "is_minimized"
@@ -244,7 +244,7 @@
 
     "WindowsResponse": {
       "type": "object",
-      "description": "The result of the windows request: every window wiri manages, in niri's shape.",
+      "description": "The result of the windows request: every window panereel manages, in niri's shape.",
       "required": ["windows"],
       "properties": {
         "windows": { "type": "array", "items": { "$ref": "#/$defs/WindowIpc" } }
@@ -427,7 +427,7 @@
       }
     },
     "TypedSizeActionFields": {
-      "description": "Required typed change; optional id/window_id selects a managed window, omitted/null means focused window. SetWindowWidth and SetWindowHeight target directly without focusing; Wiri's optional ID extension on SetColumnWidth retains legacy focus-before-action behavior. Unknown future fields are tolerated. focus=false is unsupported.",
+      "description": "Required typed change; optional id/window_id selects a managed window, omitted/null means focused window. SetWindowWidth and SetWindowHeight target directly without focusing; PaneReel's optional ID extension on SetColumnWidth retains legacy focus-before-action behavior. Unknown future fields are tolerated. focus=false is unsupported.",
       "type": "object", "required": ["change"],
       "properties": {
         "change": { "$ref": "#/$defs/IpcSizeChange" },
@@ -514,7 +514,7 @@
       ]
     },
     "NiriEvent": {
-      "description": "External event names; data has the corresponding IpcEvent data shape (including additive wiri window fields). Wiri-only variants are omitted.",
+      "description": "External event names; data has the corresponding IpcEvent data shape (including additive panereel window fields). PaneReel-only variants are omitted.",
       "type": "object", "minProperties": 1, "maxProperties": 1,
       "propertyNames": {
         "enum": ["WorkspacesChanged", "WorkspaceUrgencyChanged", "WorkspaceActivated", "WorkspaceActiveWindowChanged", "WindowsChanged", "WindowOpenedOrChanged", "WindowClosed", "WindowFocusChanged", "WindowFocusTimestampChanged", "WindowUrgencyChanged", "WindowLayoutsChanged", "KeyboardLayoutsChanged", "KeyboardLayoutSwitched", "OverviewOpenedOrClosed", "ConfigLoaded", "ScreenshotCaptured"]
@@ -529,7 +529,7 @@
     },
 
     "IpcMessage": {
-      "description": "Any request sent from a client to the wiri daemon.",
+      "description": "Any request sent from a client to the panereel daemon.",
       "oneOf": [
         {
           "type": "object", "required": ["type", "data"],
@@ -1136,14 +1136,14 @@
         },
 
         {
-          "description": "Gracefully shut down the wiri daemon.",
+          "description": "Gracefully shut down the panereel daemon.",
           "type": "object",
           "required": ["type"],
           "properties": { "type": { "const": "quit" } }
         },
 
         {
-          "description": "Capture a wiri-tracked window to PNG and the clipboard using WGC with PrintWindow fallback.",
+          "description": "Capture a panereel-tracked window to PNG and the clipboard using WGC with PrintWindow fallback.",
           "type": "object",
           "required": ["type", "data"],
           "properties": {
@@ -1152,7 +1152,7 @@
               "type": "object",
               "required": ["window_hwnd"],
               "properties": {
-                "window_hwnd": { "type": "integer", "description": "Must be tracked by wiri." },
+                "window_hwnd": { "type": "integer", "description": "Must be tracked by panereel." },
                 "path": { "type": ["string", "null"], "description": "Output PNG path; null = screenshot-path setting (Pictures default or clipboard-only)." }
               }
             }
@@ -1188,7 +1188,7 @@
         },
 
         {
-          "description": "List all saved snapshot names under %APPDATA%\\wiri\\snapshots\\.",
+          "description": "List all saved snapshot names under %APPDATA%\\panereel\\snapshots\\.",
           "type": "object",
           "required": ["type"],
           "properties": { "type": { "const": "list_snapshots" } }
@@ -1326,7 +1326,7 @@
         },
 
         {
-          "description": "niri Windows: the windows wiri manages, in niri's shape. Answered from the engine's current state.",
+          "description": "niri Windows: the windows panereel manages, in niri's shape. Answered from the engine's current state.",
           "type": "object",
           "required": ["type"],
           "properties": { "type": { "const": "windows" } }
@@ -1357,7 +1357,7 @@
     },
 
     "IpcEvent": {
-      "description": "Any event emitted by the wiri daemon to active subscribe_events subscribers. A new subscriber is first told the state: workspaces_changed, windows_changed, overview_opened_or_closed, keyboard_layouts_changed and config_loaded, in that order (niri's event stream), then what changes.",
+      "description": "Any event emitted by the panereel daemon to active subscribe_events subscribers. A new subscriber is first told the state: workspaces_changed, windows_changed, overview_opened_or_closed, keyboard_layouts_changed and config_loaded, in that order (niri's event stream), then what changes.",
       "oneOf": [
         {"type":"object","required":["type","data"],"properties":{"type":{"const":"window_focus_timestamp_changed"},"data":{"type":"object","required":["id","focus_timestamp"],"properties":{"id":{"type":"integer","minimum":0},"focus_timestamp":{"$ref":"#/$defs/FocusTimestamp"}}}}},
         {"type":"object","required":["type","data"],"properties":{"type":{"const":"keyboard_layouts_changed"},"data":{"type":"object","required":["keyboard_layouts"],"properties":{"keyboard_layouts":{"$ref":"#/$defs/KeyboardLayoutsIpc"}}}}},
@@ -1432,7 +1432,7 @@
         },
 
         {
-          "description": "niri WindowsChanged: every window wiri manages; replaces what the client knew. Part of what a new subscriber is told first.",
+          "description": "niri WindowsChanged: every window panereel manages; replaces what the client knew. Part of what a new subscriber is told first.",
           "type": "object",
           "required": ["type", "data"],
           "properties": {
@@ -1467,7 +1467,7 @@
         },
 
         {
-          "description": "niri WindowFocusChanged: the window that has the keyboard focus changed (null: a window wiri does not manage has it, or none).",
+          "description": "niri WindowFocusChanged: the window that has the keyboard focus changed (null: a window panereel does not manage has it, or none).",
           "type": "object",
           "required": ["type", "data"],
           "properties": {
@@ -1559,7 +1559,7 @@
         },
 
         {
-          "description": "niri WindowClosed: a window wiri managed is gone, destroyed or taken out of the layout. window_hwnd and id are the same number.",
+          "description": "niri WindowClosed: a window panereel managed is gone, destroyed or taken out of the layout. window_hwnd and id are the same number.",
           "type": "object",
           "required": ["type", "data"],
           "properties": {
@@ -1605,7 +1605,7 @@
                 "config_path": { "type": "string", "description": "Absolute path of the config file." },
                 "failed": { "type": "boolean", "description": "True when the file has errors: it was not applied and the last good config stays in use." },
                 "error": { "type": ["string", "null"], "description": "When failed: file:line:column: error: message of the first error." },
-                "warnings": { "type": "integer", "minimum": 0, "description": "How many things in the file wiri ignores." }
+                "warnings": { "type": "integer", "minimum": 0, "description": "How many things in the file panereel ignores." }
               }
             }
           }

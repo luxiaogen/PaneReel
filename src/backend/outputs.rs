@@ -144,7 +144,7 @@ fn matching_identity<'a>(
         .or_else(|| config.output.iter().find(|out| out.name.trim().is_empty()))
 }
 
-/// Effective scale for wiri's layout only. Zero/unset never overrides Windows DPI.
+/// Effective scale for panereel's layout only. Zero/unset never overrides Windows DPI.
 pub fn effective_scale(output: Option<&OutputConfig>, monitor: &MonitorInfo) -> f64 {
     output
         .map(|out| out.scale)
@@ -299,7 +299,7 @@ impl OutputPlan {
             changes.push(format!("layout scale {scale} (Windows DPI unchanged)"));
         }
         if self.focus_at_startup {
-            changes.push("initial wiri focus (Windows primary unchanged)".to_string());
+            changes.push("initial panereel focus (Windows primary unchanged)".to_string());
         }
         changes
     }

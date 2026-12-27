@@ -4,14 +4,14 @@
 # every daemon it talks to.
 #
 # What is checked, and how:
-#   * wiri raises UI Automation *notification* events (UiaRaiseNotificationEvent) for a
+#   * panereel raises UI Automation *notification* events (UiaRaiseNotificationEvent) for a
 #     workspace switch and for the overview opening and closing: the provider window's UIA
 #     element carries the exact announced text as its Name (read with
 #     System.Windows.Automation, exactly as Narrator/NVDA would), a UIA notification
-#     listener is registered as well, and wiri logs every notification it raised.
+#     listener is registered as well, and panereel logs every notification it raised.
 #   * the provider window only exists after the first announcement (nothing runs at rest).
 #   * `block-out-from` in a layer rule and in a window rule sets WDA_EXCLUDEFROMCAPTURE
-#     (GetWindowDisplayAffinity) on wiri's OWN overlay windows; with no rule the affinity
+#     (GetWindowDisplayAffinity) on panereel's OWN overlay windows; with no rule the affinity
 #     stays WDA_NONE.  Another process's windows cannot be excluded: SetWindowDisplayAffinity
 #     only works in the owning process, which is why the parity row stays `partial`.
 #   * niri's Latin-key fallback under a non-Latin layout: the live check runs ONLY when the
@@ -37,8 +37,8 @@
     )
     $aDetails = [ordered]@{
         reference = 'niri e19df12cf8 (wiki:Accessibility, wiki:Screencasting)'
-        scope = 'UIA notification texts and capture affinity of wiri-owned overlays'
-        provider_class = 'WiriAnnounce'
+        scope = 'UIA notification texts and capture affinity of panereel-owned overlays'
+        provider_class = 'PaneReelAnnounce'
         expected_texts = [ordered]@{
             workspace = 'Workspace 2'; overview_open = 'Overview opened'; overview_close = 'Overview closed'
         }
@@ -47,7 +47,7 @@
         observations = (New-Object 'Collections.Generic.List[object]')
         limitations = @(
             'SetWindowDisplayAffinity works only for a window of the calling process: foreign application windows are decoded but cannot be excluded from capture (the row stays partial for them).',
-            'The managed UIA client can only wrap UIA_NotificationEventId (20027) on builds whose AutomationEvent table has it; wiri logs every notification it raised, so h77_uia_notifications_raised passes on either observation, while the h77_uia_element_* gates prove the text a client reads.',
+            'The managed UIA client can only wrap UIA_NotificationEventId (20027) on builds whose AutomationEvent table has it; panereel logs every notification it raised, so h77_uia_notifications_raised passes on either observation, while the h77_uia_element_* gates prove the text a client reads.',
             'No keyboard layout is loaded, activated or changed; the Latin-key fallback is checked live only when the active layout is already non-Latin.'
         )
     }
@@ -135,7 +135,7 @@ public static class LaneA11yNative {
     }
 
     // One physical key press and release of a whole chord, in order, with a small gap so an
-    // application (or wiri's own hook) sees the modifiers held before the key.
+    // application (or panereel's own hook) sees the modifiers held before the key.
     public static void Chord(byte[] vks) {
         for (int i = 0; i < vks.Length; i++) { keybd_event(vks[i], 0, 0, UIntPtr.Zero); }
         for (int i = vks.Length - 1; i >= 0; i--) { keybd_event(vks[i], 0, 2, UIntPtr.Zero); }
@@ -150,13 +150,13 @@ public static class LaneA11yNative {
         if ($null -ne $aState.proc -and -not $aState.proc.HasExited) {
             throw 'Lane A11Y refuses a second daemon while its own is still running'
         }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'Lane A11Y refuses an unowned wiri process; it never stops a process it did not start'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'Lane A11Y refuses an unowned panereel process; it never stops a process it did not start'
         }
         [IO.File]::WriteAllText($cfg, $config, $aUtf8)
         $stdout = Join-Path $aRoot ($label + '.stdout.log')
         $stderr = Join-Path $aRoot ($label + '.stderr.log')
-        $started = Start-Wiri $stderr $stdout
+        $started = Start-PaneReel $stderr $stdout
         # Keep the process handle (as every other lane that owns a daemon does): without it
         # Start-Process's object can lose the exit code, and the cleanup gate would read an
         # empty ExitCode as a failed exit and fail every gate of the lane.
@@ -214,7 +214,7 @@ public static class LaneA11yNative {
         return @([LaneA11yNative]::Windows([uint32]$ownerPid) | Where-Object { $_[1] -eq $class })
     }
     function A11yProviderHandle([int]$ownerPid) {
-        $found = @(A11yWindows $ownerPid 'WiriAnnounce')
+        $found = @(A11yWindows $ownerPid 'PaneReelAnnounce')
         if ($found.Count -eq 0) { return [IntPtr]::Zero }
         return [IntPtr][int64]$found[0][0]
     }
@@ -254,7 +254,7 @@ public static class LaneA11yNative {
         return (A11yProviderHandle $ownerPid)
     }
     # The owned daemon's own stderr log, read while it is still writing (shared access, no
-    # lock).  Not the run-wide wiri.log: that file also holds every earlier lane's daemons, whose
+    # lock).  Not the run-wide panereel.log: that file also holds every earlier lane's daemons, whose
     # "screen reader: Workspace 2" and "Overview opened" lines would satisfy the gate without
     # this lane's daemon having raised anything.
     function A11yLog {
@@ -342,7 +342,7 @@ binds {
 
     try {
         $aPid = 0
-        # ---- run 1: announcements, and block-out-from on wiri's own overlays ----
+        # ---- run 1: announcements, and block-out-from on panereel's own overlays ----
         A11yStart 'rules' $aWithRules
         $aPid = $aState.proc.Id
         Start-Sleep -Milliseconds 1200
@@ -386,7 +386,7 @@ binds {
             $receivedByUia = $false
         }
         # The managed UIA client cannot always wrap UIA_NotificationEventId (LookupById returns
-        # null on some builds), so wiri logs every notification it raised: `screen reader: …`.
+        # null on some builds), so panereel logs every notification it raised: `screen reader: …`.
         # Either observation proves the event was raised; the UIA element gate above proves the
         # text a client reads.
         $logText = A11yLog
@@ -399,17 +399,17 @@ binds {
         A11yGate 'h77_uia_notifications_raised' ($raisedLogged -or $receivedByUia) ([ordered]@{
                 raised_in_log = $raisedLogged; raised_lines = $raisedLines
                 uia_events_received = $receivedByUia; uia_event_texts = $texts
-                note = 'wiri logs each UiaRaiseNotificationEvent it raised; the UIA notification listener is used when the managed client can wrap event id 20027'
+                note = 'panereel logs each UiaRaiseNotificationEvent it raised; the UIA notification listener is used when the managed client can wrap event id 20027'
             })
         A11yUnsubscribeNotifications
 
         # block-out-from: the layer rule on the workspace indicator, the window rule on the
         # overview host (which exists only while the overview is open).
-        $indicator = @(A11yWindows $aPid 'WiriWorkspaceIndicator')
+        $indicator = @(A11yWindows $aPid 'PaneReelWorkspaceIndicator')
         $indicatorAffinity = $(if ($indicator.Count -gt 0) { [int]$indicator[0][3] } else { -1 })
         $null = A11yCtl 'overview-open-again' @('action', 'toggle-overview')
         Start-Sleep -Milliseconds 1500
-        $hosts = @(A11yWindows $aPid 'WiriThumbnailOverviewHost')
+        $hosts = @(A11yWindows $aPid 'PaneReelThumbnailOverviewHost')
         $hostAffinity = $(if ($hosts.Count -gt 0) { [int]$hosts[0][3] } else { -1 })
         $null = A11yCtl 'overview-close-again' @('action', 'toggle-overview')
         Start-Sleep -Milliseconds 1200
@@ -418,18 +418,18 @@ binds {
                 [ordered]@{ hwnd = [int64]$_.GetValue(0); class = $_.GetValue(1); title = $_.GetValue(2); affinity = [int]$_.GetValue(3) }
             })
         A11yGate 'h77_block_out_from_layer_rule_excludes_overlay' ($indicatorAffinity -eq 0x11) ([ordered]@{
-                window_class = 'WiriWorkspaceIndicator'; affinity = $indicatorAffinity; expected = 0x11
+                window_class = 'PaneReelWorkspaceIndicator'; affinity = $indicatorAffinity; expected = 0x11
                 rule = 'layer-rule { match namespace="workspace-indicator"; block-out-from "screencast" }'
                 windows = $indicatorRows
             })
         A11yGate 'h77_block_out_from_window_rule_excludes_overview_host' ($hostAffinity -eq 0x11) ([ordered]@{
-                window_class = 'WiriThumbnailOverviewHost'; affinity = $hostAffinity; expected = 0x11
+                window_class = 'PaneReelThumbnailOverviewHost'; affinity = $hostAffinity; expected = 0x11
                 rule = 'window-rule { match title="overview"; block-out-from "screen-capture" }'
                 note = 'the overview host exists only while the overview is open'
             })
 
         # ---- Latin-key fallback: only when the active layout is already non-Latin ----
-        # Primary language ids with a non-Latin script.  wiri never changes the user's
+        # Primary language ids with a non-Latin script.  panereel never changes the user's
         # layouts, so a machine with a Latin layout active cannot show this live.
         $nonLatin = @(0x01, 0x02, 0x04, 0x08, 0x0D, 0x11, 0x12, 0x19, 0x1E, 0x20, 0x22, 0x23, 0x29, 0x2B, 0x2C, 0x2F, 0x37, 0x3F, 0x45, 0x50)
         $aLayout = [LaneA11yNative]::ActiveLayout()
@@ -464,11 +464,11 @@ binds {
         A11yStart 'no-rules' $aNoRules
         $aPid = $aState.proc.Id
         Start-Sleep -Milliseconds 1500
-        $plain = @(A11yWindows $aPid 'WiriWorkspaceIndicator')
+        $plain = @(A11yWindows $aPid 'PaneReelWorkspaceIndicator')
         $plainAffinity = $(if ($plain.Count -gt 0) { [int]$plain[0][3] } else { -1 })
         $providerAbsent = $(A11yProviderHandle $aPid) -eq [IntPtr]::Zero
         A11yGate 'h77_block_out_from_absent_leaves_affinity_none' ($plainAffinity -eq 0 -and $providerAbsent) ([ordered]@{
-                window_class = 'WiriWorkspaceIndicator'; affinity = $plainAffinity; expected = 0
+                window_class = 'PaneReelWorkspaceIndicator'; affinity = $plainAffinity; expected = 0
                 provider_absent_without_announcements = $providerAbsent
                 note = 'no rule, no capture exclusion; and nothing has announced, so no provider window or thread exists'
             })

@@ -1,4 +1,4 @@
-//! Touch / pointer input scaffolding for wiri.
+//! Touch / pointer input scaffolding for panereel.
 //!
 //! Listens to WM_POINTERDOWN/WM_POINTERUP/WM_POINTERUPDATE (or WM_TOUCH) and
 //! recognizes basic gestures: tap, swipe-left, swipe-right, swipe-up,

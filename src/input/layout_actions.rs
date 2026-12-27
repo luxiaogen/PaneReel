@@ -2,7 +2,7 @@
 use super::{Action, WorkspaceRef};
 use crate::utils::WindowId;
 
-/// A wiri-extension diagonal grid step (unified XY grid, `layout { unified-grid }`).
+/// A panereel-extension diagonal grid step (unified XY grid, `layout { unified-grid }`).
 ///
 /// `unified-grid` gives a monitor one horizontal camera shared by every workspace
 /// row, which makes the desktop a single XY grid that can be traversed diagonally.
@@ -28,7 +28,7 @@ impl GridAction {
         }
     }
 
-    /// The name the config, `wiri-ctl action` and typed IPC all use.
+    /// The name the config, `panereel-ctl action` and typed IPC all use.
     pub fn name(self) -> &'static str {
         match (self.move_window, self.up, self.right) {
             (false, true, false) => "focus-up-left",
@@ -56,7 +56,7 @@ impl GridPan {
         Self { right, down }
     }
 
-    /// The name the config, `wiri-ctl action` and typed IPC all use.
+    /// The name the config, `panereel-ctl action` and typed IPC all use.
     pub fn name(self) -> &'static str {
         match (self.down, self.right) {
             (false, false) => "pan-up-left",
@@ -494,7 +494,7 @@ fn parse_known(name: &str, args: &[String], quoted: &[bool]) -> Option<Action> {
         | "move-column-to-workspace-below" => &["--focus"],
         // niri's CLI names the target of `move-workspace-to-index` and
         // `move-workspace-to-monitor` `--reference` (niri:niri-ipc/src/lib.rs:579-586,
-        // 805-812) and that of `set-workspace-name` `--workspace` (lib.rs:595-602); wiri's
+        // 805-812) and that of `set-workspace-name` `--workspace` (lib.rs:595-602); panereel's
         // older `--workspace` spelling keeps working for all of them.
         "move-workspace-to-index" => &["--workspace", "--reference"],
         "set-workspace-name" | "rename-workspace" | "rename-ws" | "unset-workspace-name" => {
@@ -625,7 +625,7 @@ fn parse_known(name: &str, args: &[String], quoted: &[bool]) -> Option<Action> {
         "unset-workspace-name" if empty => Some(Action::WorkspaceAction(W::UnsetName {
             workspace: w.workspace,
         })),
-        // wiri extension: the unified-grid diagonal steps. Unit actions, like niri's
+        // panereel extension: the unified-grid diagonal steps. Unit actions, like niri's
         // own directional actions.
         "focus-up-left" => simple(Action::Grid(GridAction::new(true, false, false))),
         "focus-up-right" => simple(Action::Grid(GridAction::new(true, true, false))),
@@ -635,7 +635,7 @@ fn parse_known(name: &str, args: &[String], quoted: &[bool]) -> Option<Action> {
         "move-window-up-right" => simple(Action::Grid(GridAction::new(true, true, true))),
         "move-window-down-left" => simple(Action::Grid(GridAction::new(false, false, true))),
         "move-window-down-right" => simple(Action::Grid(GridAction::new(false, true, true))),
-        // wiri extension: the unified-grid diagonal pan (touchpad two-finger scroll or a
+        // panereel extension: the unified-grid diagonal pan (touchpad two-finger scroll or a
         // wheel that carries both axes).
         "pan-up-left" => simple(Action::GridPan(GridPan::new(false, false))),
         "pan-up-right" => simple(Action::GridPan(GridPan::new(true, false))),

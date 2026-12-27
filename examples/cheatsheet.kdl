@@ -1,4 +1,4 @@
-// Every wiri action bound to a memorable chord. Use this to learn the keymap;
+// Every panereel action bound to a memorable chord. Use this to learn the keymap;
 // strip the binds you don't want once you've internalised them.
 // The syntax is niri's (KDL): `Mod+Key { action; }`, with niri's bind properties.
 

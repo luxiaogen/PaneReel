@@ -1,4 +1,4 @@
-# Rebuild and restart wiri.
+# Rebuild and restart panereel.
 #
 # Usage:
 #   .\scripts\dev-restart.ps1            # release build, default config
@@ -18,14 +18,14 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
 # Stop any running daemon — graceful first, force-kill only if needed.
-$ctl = Join-Path $repoRoot 'target\release\wiri-ctl.exe'
+$ctl = Join-Path $repoRoot 'target\release\panereel-ctl.exe'
 if (Test-Path $ctl) {
     try {
         & $ctl quit 2>$null | Out-Null
         Start-Sleep -Seconds 1
     } catch { }
 }
-Get-Process wiri -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process panereel -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 # Build.
 $cargoArgs = if ($Debug) { @('build') } else { @('build', '--release') }
@@ -42,23 +42,23 @@ if ($proc.ExitCode -ne 0) {
 
 # Launch the fresh binary in the background; logs to dev-run.log.
 $binDir = if ($Debug) { 'target\debug' } else { 'target\release' }
-$wiri = Join-Path $repoRoot "$binDir\wiri.exe"
+$panereel = Join-Path $repoRoot "$binDir\panereel.exe"
 $runLog = Join-Path $repoRoot 'dev-run.log'
 
 $runArgs = @()
 if ($Verbose) { $runArgs += '-v' }
 
-$started = Start-Process -FilePath $wiri -ArgumentList $runArgs `
+$started = Start-Process -FilePath $panereel -ArgumentList $runArgs `
     -WorkingDirectory $repoRoot -NoNewWindow `
     -RedirectStandardError $runLog -PassThru
 
 Start-Sleep -Seconds 2
 
 if (Get-Process -Id $started.Id -ErrorAction SilentlyContinue) {
-    Write-Host "wiri running as PID $($started.Id). Log: $runLog"
-    Write-Host "Stop with: wiri-ctl quit"
+    Write-Host "panereel running as PID $($started.Id). Log: $runLog"
+    Write-Host "Stop with: panereel-ctl quit"
 } else {
-    Write-Host "wiri exited within 2s. Tail of $runLog`:"
+    Write-Host "panereel exited within 2s. Tail of $runLog`:"
     Get-Content $runLog -Tail 20
     exit 1
 }

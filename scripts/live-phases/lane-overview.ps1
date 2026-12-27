@@ -46,10 +46,10 @@ public static class H97Native {
 }
 '@
 }
-function H97Host { return [H97Native]::FindWindow('WiriThumbnailOverviewHost', $null) }
+function H97Host { return [H97Native]::FindWindow('PaneReelThumbnailOverviewHost', $null) }
 function H97Prop($h, [string]$name) {
     if ($h -eq [IntPtr]::Zero) { return -1 }
-    return [H97Native]::GetProp($h, ('WiriOverview' + $name)).ToInt64()
+    return [H97Native]::GetProp($h, ('PaneReelOverview' + $name)).ToInt64()
 }
 # The active workspace's rectangle in the stack (x/y/w/h) and its visible index.
 function H97Active($h) {
@@ -134,8 +134,8 @@ window-rule {
 }
 '@
 try {
-    if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count) { throw 'H97 refuses an existing daemon' }
-    $h97Daemon = Start-WiriWithConfig $h97Base (Join-Path $h97Dir 'wiri.stderr.log')
+    if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count) { throw 'H97 refuses an existing daemon' }
+    $h97Daemon = Start-PaneReelWithConfig $h97Base (Join-Path $h97Dir 'panereel.stderr.log')
     # 30 ordinary owned windows over 4 workspaces: 8 + 8 + 8 + 6. The first workspace keeps
     # eight columns so its strip is far wider than the screen.
     $h97Plan = @(1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4)
@@ -322,7 +322,7 @@ try {
 } catch { $h97Checks.error = $_ | Out-String } finally {
     $summary.h97_overview_geometry_cleans_up = $false
     if ($null -ne $h97Daemon) {
-        Stop-WiriGracefully $h97Daemon 'h97'
+        Stop-PaneReelGracefully $h97Daemon 'h97'
         $summary.h97_overview_geometry_cleans_up = (
             $h97Daemon.HasExited -and ((H97Host) -eq [IntPtr]::Zero) -and
             (-not (Get-Process -Id $h97Daemon.Id -ErrorAction SilentlyContinue)))

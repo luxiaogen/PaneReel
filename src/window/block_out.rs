@@ -1,4 +1,4 @@
-//! niri's `block-out-from` rule property, applied to wiri's own overlay windows.
+//! niri's `block-out-from` rule property, applied to panereel's own overlay windows.
 //!
 //! niri: `block-out-from "screencast"` keeps a window (or a layer surface) out of
 //! screencasts while normal screenshots still contain it, and
@@ -7,26 +7,26 @@
 //!
 //! Windows equivalent: `SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` (Windows
 //! 10 2004+).  The capture APIs — `Windows.Graphics.Capture`, DXGI Desktop Duplication and
-//! the GDI screen copy wiri's own screenshot code uses — leave such a window out.  Windows
+//! the GDI screen copy panereel's own screenshot code uses — leave such a window out.  Windows
 //! offers one affinity for both niri values, so `"screencast"` and `"screen-capture"` are
 //! both `WDA_EXCLUDEFROMCAPTURE` here (an approximation: a screencast and a screenshot are
 //! the same thing to that API).
 //!
 //! `SetWindowDisplayAffinity` only works for a window that belongs to the calling process,
-//! so wiri applies the rule to **its own** overlay windows — the workspace indicator, the
+//! so panereel applies the rule to **its own** overlay windows — the workspace indicator, the
 //! overview host and banner, the status bar, the hotkey list, the recent-windows switcher,
 //! the screenshot UI and the decoration layers.  Foreign application windows cannot be
-//! excluded from capture without injecting a DLL into every one of them, which wiri does
+//! excluded from capture without injecting a DLL into every one of them, which panereel does
 //! not do (so that half of the niri feature stays `partial`, and says so in the parity
 //! matrix).
 //!
-//! A rule reaches wiri's overlays through their synthetic identity: the window class
-//! `wiri-overlay` and a title naming the overlay (`workspace-indicator`,
+//! A rule reaches panereel's overlays through their synthetic identity: the window class
+//! `panereel-overlay` and a title naming the overlay (`workspace-indicator`,
 //! `overview-banner`, `overview`, `status-bar`, `hotkeys`, `recent-windows`,
 //! `screenshot-ui`, `decor`, `animation`).  So
 //!
 //! ```kdl
-//! // niri layer rules apply to layer surfaces, which Windows has none of; wiri's own
+//! // niri layer rules apply to layer surfaces, which Windows has none of; panereel's own
 //! // overlays are the closest thing, and a layer rule's namespace is their name.
 //! layer-rule {
 //!     match namespace="workspace-indicator"
@@ -85,7 +85,7 @@ impl BlockOutFrom {
     }
 }
 
-/// One of wiri's own overlay windows, as a rule can match it.
+/// One of panereel's own overlay windows, as a rule can match it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Overlay {
     WorkspaceIndicator,
@@ -100,7 +100,7 @@ pub enum Overlay {
 }
 
 /// The class name every overlay identity answers to in a rule matcher.
-pub const OVERLAY_CLASS: &str = "wiri-overlay";
+pub const OVERLAY_CLASS: &str = "panereel-overlay";
 
 impl Overlay {
     pub const ALL: [Overlay; 9] = [
@@ -133,19 +133,19 @@ impl Overlay {
     /// The window class the overlay's HWND is created with.
     pub fn class_name(self) -> &'static str {
         match self {
-            Self::WorkspaceIndicator => "WiriWorkspaceIndicator",
-            Self::OverviewBanner => "WiriOverviewBanner",
-            Self::OverviewHost => "WiriThumbnailOverviewHost",
-            Self::StatusBar => "WiriStatusBar",
-            Self::HotkeyList => "WiriBindingsCheatsheet",
-            Self::RecentWindows => "WiriRecentWindowsHost",
-            Self::ScreenshotUi => "WiriScreenshotUI",
-            Self::Decor => "WiriDecor",
-            Self::Animation => "WiriAnimationLayer",
+            Self::WorkspaceIndicator => "PaneReelWorkspaceIndicator",
+            Self::OverviewBanner => "PaneReelOverviewBanner",
+            Self::OverviewHost => "PaneReelThumbnailOverviewHost",
+            Self::StatusBar => "PaneReelStatusBar",
+            Self::HotkeyList => "PaneReelBindingsCheatsheet",
+            Self::RecentWindows => "PaneReelRecentWindowsHost",
+            Self::ScreenshotUi => "PaneReelScreenshotUI",
+            Self::Decor => "PaneReelDecor",
+            Self::Animation => "PaneReelAnimationLayer",
         }
     }
 
-    /// The overlay that owns `class_name`, when the class is one of wiri's overlays.
+    /// The overlay that owns `class_name`, when the class is one of panereel's overlays.
     pub fn from_class_name(class_name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -158,7 +158,7 @@ impl Overlay {
     }
 }
 
-/// The affinity the configured rules ask for on one of wiri's own overlays.
+/// The affinity the configured rules ask for on one of panereel's own overlays.
 ///
 /// Every matching layer rule is applied first and every matching window rule after it, so
 /// a later window rule wins, like every other window-rule property (last match wins).
@@ -281,9 +281,9 @@ pub fn install(layer_rules: &[WindowRule], window_rules: &[WindowRule]) {
         .any(|rule| rule.block_out_from.is_some())
     {
         // Said once per config load: the same affinity cannot be set on another process's
-        // window, so this rule reaches wiri's overlays and nothing else.
+        // window, so this rule reaches panereel's overlays and nothing else.
         tracing::info!(
-            "block-out-from applies to wiri's own overlay windows; \
+            "block-out-from applies to panereel's own overlay windows; \
              another process's windows cannot be excluded from screen capture"
         );
     }
@@ -494,7 +494,7 @@ mod tests {
             assert!(!overlay.name().is_empty());
             // The class names really are the ones the overlays create (see the modules
             // that own them); a mismatch would silently never apply the rule.
-            assert!(overlay.class_name().starts_with("Wiri"));
+            assert!(overlay.class_name().starts_with("PaneReel"));
         }
         assert_eq!(Overlay::from_class_name("Notepad"), None);
         assert_eq!(Overlay::from_class_name(""), None);
@@ -518,7 +518,7 @@ mod tests {
         // A rule on the synthetic class covers all of them.
         let all = vec![rule(
             vec![Matcher::ClassSearch(
-                crate::config::types::RegexPat::new("wiri-overlay").unwrap(),
+                crate::config::types::RegexPat::new("panereel-overlay").unwrap(),
             )],
             Some(BlockOutFrom::ScreenCapture),
         )];

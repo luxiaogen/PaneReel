@@ -133,7 +133,7 @@ pub struct ResolvedWindowRules {
     /// Open on the monitor with this device name (`\\.\DISPLAY1` or `DISPLAY1`); a name
     /// that no monitor has is ignored.
     pub open_on_output: Option<String>,
-    /// Open on the workspace at this 1-based position (wiri's `open-in-workspace 2`, and
+    /// Open on the workspace at this 1-based position (panereel's `open-in-workspace 2`, and
     /// `workspace "2"`).
     pub open_in_workspace: Option<i32>,
     /// Open on the workspace with this name (niri's `open-on-workspace "web"`, and
@@ -161,9 +161,9 @@ pub struct ResolvedWindowRules {
     pub default_column_width: Option<Option<crate::config::types::SizeSpec>>,
     /// `default-window-height`, the same forms.
     pub default_window_height: Option<Option<crate::config::types::SizeSpec>>,
-    /// wiri's older `default-width 800`: the width of the column in pixels.
+    /// panereel's older `default-width 800`: the width of the column in pixels.
     pub default_width_px: Option<u32>,
-    /// wiri's older `default-height 400`: the height of the tile in pixels.
+    /// panereel's older `default-height 400`: the height of the tile in pixels.
     pub default_height_px: Option<u32>,
 
     // ── size limits in pixels (the size of the window, without its border) ──────
@@ -527,9 +527,9 @@ pub struct SkipFacts {
     /// `SetWindowPos` on a child takes parent-relative coordinates, so tiling
     /// it with screen coordinates mangles the host window.
     pub child: bool,
-    /// The window belongs to wiri's own process (overlays, hotkey window).
+    /// The window belongs to panereel's own process (overlays, hotkey window).
     pub own_process: bool,
-    /// The console window (or the terminal that hosts it) that wiri created
+    /// The console window (or the terminal that hosts it) that panereel created
     /// for itself.
     pub own_console: bool,
     pub width: u32,
@@ -539,7 +539,7 @@ pub struct SkipFacts {
 
 /// Window classes that are never managed.  Compared case-insensitively.
 const SKIP_CLASSES: &[&str] = &[
-    "WiriSettingsWindow",
+    "PaneReelSettingsWindow",
     "Progman",
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
@@ -567,7 +567,7 @@ pub fn foreground_is_settings() -> bool {
         let mut name = [0u16; 64];
         let n = GetClassNameW(if root.is_invalid() { foreground } else { root }, &mut name);
         String::from_utf16_lossy(&name[..n.max(0) as usize])
-            .eq_ignore_ascii_case("WiriSettingsWindow")
+            .eq_ignore_ascii_case("PaneReelSettingsWindow")
     }
 }
 
@@ -575,10 +575,10 @@ pub fn foreground_is_settings() -> bool {
 /// must, `None` when it may be tiled.
 pub fn classify_skip(f: &SkipFacts) -> Option<&'static str> {
     if f.own_process {
-        return Some("belongs to wiri itself");
+        return Some("belongs to panereel itself");
     }
     if f.own_console {
-        return Some("wiri's own console window");
+        return Some("panereel's own console window");
     }
     if f.child {
         return Some("child window (not a top-level window)");
@@ -623,14 +623,14 @@ pub fn should_auto_float(facts: &SkipFacts) -> bool {
         && (facts.owned_popup || facts.class_name.eq_ignore_ascii_case("#32770"))
 }
 
-/// Console windows that only wiri is attached to, recorded once at startup.
+/// Console windows that only panereel is attached to, recorded once at startup.
 /// With the GUI-subsystem build this stays empty; it matters for a
 /// console-subsystem build (debug builds, `cargo run`), where Windows opens a
-/// console for wiri that must never end up as a tile.
+/// console for panereel that must never end up as a tile.
 static OWN_CONSOLE_WINDOWS: std::sync::OnceLock<Vec<isize>> = std::sync::OnceLock::new();
 
-/// Record the console window wiri owns, if it owns one.  A console counts as
-/// wiri's own when wiri is the only process attached to it; a console wiri
+/// Record the console window panereel owns, if it owns one.  A console counts as
+/// panereel's own when panereel is the only process attached to it; a console panereel
 /// merely inherited from the shell that launched it belongs to the user.
 /// Call once, after any `AttachConsole`, before the first window is tiled.
 pub fn init_own_console() {
@@ -1064,7 +1064,7 @@ mod tests {
     #[test]
     fn test_classify_skip_rejects_child_windows() {
         // The XAML island inside every Windows Terminal window: tiling it with
-        // screen coordinates moved it inside its host and made wiri fight the
+        // screen coordinates moved it inside its host and made panereel fight the
         // terminal for focus forever.
         let mut f = normal_window();
         f.child = true;
@@ -1076,7 +1076,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_skip_rejects_wiri_own_windows_and_console() {
+    fn test_classify_skip_rejects_panereel_own_windows_and_console() {
         let mut f = normal_window();
         f.own_process = true;
         assert!(classify_skip(&f).is_some());
@@ -1138,7 +1138,7 @@ mod tests {
     #[test]
     fn settings_companion_is_never_tiled() {
         let mut facts = normal_window();
-        facts.class_name = "WiriSettingsWindow".into();
+        facts.class_name = "PaneReelSettingsWindow".into();
         assert!(classify_skip(&facts).is_some());
     }
 }

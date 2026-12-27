@@ -27,7 +27,7 @@
     # Both planned sessions share only this private journal. A later startup
     # can consume an earlier session's record; never use the harness journal.
     $c2Local = Join-Path $c2Dir 'local'
-    $c2Journal = Join-Path $c2Local 'wiri\hidden.json'
+    $c2Journal = Join-Path $c2Local 'panereel\hidden.json'
     $c2Details['recovery_journal'] = $c2Journal
     $c2State = @{ owned=$null; rpc=$null; events=$null; pipe=$null; outTask=$null; errTask=$null; label=$null; terminationConfirmed=$true; stopRequested=$false }
     $c2Isolation = New-Object 'Collections.Generic.List[object]'
@@ -158,7 +158,7 @@ $path = [IO.Path]::Combine($dir, ([Guid]::NewGuid().ToString('N') + '.json'))
         # That reply explicitly leaves the request queued: observe this unique
         # invocation within the existing probe budget, without resending it.
         $queued = ($reply.success -eq $false -and
-            [string]$reply.error -ceq 'wiri is busy (the window layout is being updated); the request is queued and will be handled shortly')
+            [string]$reply.error -ceq 'panereel is busy (the window layout is being updated); the request is queued and will be handled shortly')
         if ($reply.success -ne $true -and -not $queued) { throw "H69 spawn failed: $($reply | ConvertTo-Json -Compress)" }
         $observed = C2ReadProbe $probe
         if ($observed.count -ne 1 -or [int]$observed.snapshot.pid -le 0 -or
@@ -183,12 +183,12 @@ $path = [IO.Path]::Combine($dir, ([Guid]::NewGuid().ToString('N') + '.json'))
     }
     function C2StartSession([string]$text, [bool]$noAutostart, [string]$label) {
         if ($null -ne $c2State.owned -or -not $c2State.terminationConfirmed) { throw 'H69 refused another session: prior daemon termination is unconfirmed' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H69 refused an existing unowned wiri process' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'H69 refused an existing unowned panereel process' }
         [IO.File]::WriteAllText($c2Cfg, $text, $c2Utf8)
         $c2State.label = $label
-        $c2State.pipe = '\\.\pipe\wiri_live_h69_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $c2State.pipe = '\\.\pipe\panereel_live_h69_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
         $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = $wiri
+        $psi.FileName = $panereel
         # --no-startup-overlay (lane P): a startup hotkey sheet must not take a scripted key press.
         $words = @('-v','--no-startup-overlay'); if ($noAutostart) { $words += '--no-autostart' }; $words += @('-c',(Q $c2Cfg))
         $psi.Arguments = $words -join ' '
@@ -200,9 +200,9 @@ $path = [IO.Path]::Combine($dir, ([Guid]::NewGuid().ToString('N') + '.json'))
         $psi.WorkingDirectory = $c2DaemonDirectory
         $psi.EnvironmentVariables['APPDATA'] = $c2Roaming; $psi.EnvironmentVariables['LOCALAPPDATA'] = $c2Local
         $psi.EnvironmentVariables['USERPROFILE'] = $c2ParentProfile
-        $psi.EnvironmentVariables['WIRI_PIPE'] = $c2State.pipe
-        $psi.EnvironmentVariables['WIRI_KEYBOARD_DRY_RUN'] = '1'
-        $psi.EnvironmentVariables['WIRI_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $c2Dir ($label + '-system-actions.ndjson')
+        $psi.EnvironmentVariables['PANEREEL_PIPE'] = $c2State.pipe
+        $psi.EnvironmentVariables['PANEREEL_KEYBOARD_DRY_RUN'] = '1'
+        $psi.EnvironmentVariables['PANEREEL_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $c2Dir ($label + '-system-actions.ndjson')
         foreach ($key in $c2Inherited.Keys) { $psi.EnvironmentVariables[$key] = $c2Inherited[$key] }
         $p = New-Object Diagnostics.Process; $p.StartInfo = $psi
         if (-not $p.Start()) { $p.Dispose(); throw 'H69 failed to start private daemon' }
@@ -288,7 +288,7 @@ $path = [IO.Path]::Combine($dir, ([Guid]::NewGuid().ToString('N') + '.json'))
         $c2PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         if (-not (Test-Path -LiteralPath $c2PowerShell -PathType Leaf)) { throw 'H69 Windows PowerShell probe executable is unavailable' }
         $null = New-Item -ItemType Directory -Force -ErrorAction Stop $c2ParentProfile,$c2ChildProfile,$c2DaemonDirectory,$c2Roaming,$c2Local
-        $prefix = 'WIRI_LIVE_H69_' + [Guid]::NewGuid().ToString('N').ToUpperInvariant() + '_'
+        $prefix = 'PANEREEL_LIVE_H69_' + [Guid]::NewGuid().ToString('N').ToUpperInvariant() + '_'
         $c2Names = [ordered]@{ override=($prefix+'SET'); removed=($prefix+'REMOVE'); empty=($prefix+'EMPTY'); stale=($prefix+'STALE'); case=($prefix+'CASE'); inherited=($prefix+'INHERIT'); added=($prefix+'ADDED'); profile='USERPROFILE' }
         $c2Inherited = @{}
         foreach ($key in @('override','removed','empty','stale','case','inherited')) { $c2Inherited[$c2Names[$key]] = 'parent-' + $key }
@@ -373,7 +373,7 @@ $path = [IO.Path]::Combine($dir, ([Guid]::NewGuid().ToString('N') + '.json'))
         }
         # Child USERPROFILE is overridden, but the spawner's cwd still comes
         # from the daemon's original USERPROFILE. This also detects mutating
-        # wiri's own process environment, not merely the harness environment.
+        # panereel's own process environment, not merely the harness environment.
         $daemonUnchanged = $c2Isolation.Count -ge 10
         foreach ($record in $c2Isolation) {
             if ($record.cwd -ine $c2ParentProfile -or $record.env.profile.value -cne $c2ChildProfile) { $daemonUnchanged = $false }

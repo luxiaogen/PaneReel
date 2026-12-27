@@ -113,7 +113,7 @@ fn rect_of(engine: &TilingEngine, output: OutputId, id: WindowId) -> Rect {
         .1
 }
 
-/// The rectangle wiri last handed to SetWindowPos for `id`.
+/// The rectangle panereel last handed to SetWindowPos for `id`.
 fn applied_rect(engine: &TilingEngine, id: WindowId) -> Rect {
     engine.applied_state[&id].rect
 }
@@ -174,7 +174,7 @@ fn single_column_keeps_the_size_the_window_chose() {
 
 #[test]
 fn the_windows_own_write_is_not_adopted_twice() {
-    // Only a size that differs from the rectangle wiri applied is the window's doing.
+    // Only a size that differs from the rectangle panereel applied is the window's doing.
     let (mut engine, _, _) = fixture(&[-9402]);
     let id = WindowId::new(-9402);
     let applied = applied_rect(&engine, id);
@@ -187,13 +187,13 @@ fn the_windows_own_write_is_not_adopted_twice() {
     );
     assert!(
         !engine.adopt_self_resize(id, jitter),
-        "one pixel of frame adjustment is still wiri's own write"
+        "one pixel of frame adjustment is still panereel's own write"
     );
 }
 
 #[test]
 fn an_in_flight_batch_is_never_mistaken_for_a_self_resize() {
-    // wiri's own SetWindowPos batch, and an animation frame, write the geometry themselves.
+    // panereel's own SetWindowPos batch, and an animation frame, write the geometry themselves.
     let (mut engine, _, output) = fixture(&[-9403]);
     let id = WindowId::new(-9403);
     let before = applied_rect(&engine, id);
@@ -487,10 +487,10 @@ fn repeated_self_resize_never_oscillates() {
 
 #[test]
 fn the_observed_rectangle_is_the_windows_visible_frame() {
-    // `resolved_window_geometry` shrinks the tile by the border inset, so the rectangle wiri
+    // `resolved_window_geometry` shrinks the tile by the border inset, so the rectangle panereel
     // records in `applied_state` is the *visible* frame of the window: the backend adds the
     // invisible DWM shadow margin on the way to SetWindowPos.  Adopting a raw `GetWindowRect`
-    // would therefore see that margin on every window and mistake wiri's own placement for
+    // would therefore see that margin on every window and mistake panereel's own placement for
     // the window's choice.
     let mut cfg = LayoutConfig {
         outer_gaps: (0, 0, 0, 0),

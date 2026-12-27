@@ -32,7 +32,7 @@ pub fn source(extra: usize) -> Option<Source> {
 /// Which niri `TabletStylusButtonN` a promoted pen mouse event carries, if it is a pen event at
 /// all.
 ///
-/// Windows has no global pen-button stream without UIAccess, so wiri only sees what the system
+/// Windows has no global pen-button stream without UIAccess, so panereel only sees what the system
 /// promotes to mouse input: the pen tip arrives as the left button, the barrel button as the
 /// right button, and a second barrel button or the eraser as the first X button.  Which
 /// physical button lands on which promoted button is the driver's choice, so this is an

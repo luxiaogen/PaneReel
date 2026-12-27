@@ -75,7 +75,7 @@ fn description(action: &OverlayAction) -> String {
     match action {
         OverlayAction::Typed(
             Action::Quit | Action::System(crate::input::system_actions::SystemAction::Quit { .. }),
-        ) => "Exit wiri".into(),
+        ) => "Exit PaneReel".into(),
         OverlayAction::Typed(Action::WorkspaceAction(WorkspaceAction::MoveColumnRelative {
             down,
             ..
@@ -223,11 +223,11 @@ pub fn curated_rows(
 /// What an unbound row shows in the chord column (niri prints "(not bound)").
 pub const NOT_BOUND: &str = "(not bound)";
 
-/// The actions every wiri install can do, in the order niri lists them, with the wording the
+/// The actions every panereel install can do, in the order niri lists them, with the wording the
 /// sheet uses.  A bind of one of these replaces the placeholder row.
 const ESSENTIALS: &[(&str, &str)] = &[
     ("ShowKeyBindings", "Show Important Hotkeys"),
-    ("Quit", "Exit wiri"),
+    ("Quit", "Exit PaneReel"),
     ("CloseWindow", "Close Focused Window"),
     ("FocusColumnLeft", "Focus Column to the Left"),
     ("FocusColumnRight", "Focus Column to the Right"),
@@ -308,7 +308,7 @@ mod tests {
         let rows = curated_rows(&[], 3, false);
         let expected = [
             "Show Important Hotkeys",
-            "Exit wiri",
+            "Exit PaneReel",
             "Close Focused Window",
             "Focus Column to the Left",
             "Focus Column to the Right",
@@ -599,7 +599,7 @@ mod tests {
         );
         assert_eq!(
             rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(),
-            vec!["Exit wiri", "Open the Overview", "Spawn start"]
+            vec!["Exit PaneReel", "Open the Overview", "Spawn start"]
         );
     }
 
@@ -722,12 +722,12 @@ mod tests {
     }
 
     // Pinned niri e19df12 ui/hotkey_overlay.rs:197-304 collect_actions (the 18 candidates, in
-    // this order) and :458-494 action_name (their titles; only "niri" reads "wiri" here).
+    // this order) and :458-494 action_name (their titles; only "niri" reads "panereel" here).
     #[test]
     fn pinned_hotkey_live_gate_binding_all_eighteen_curated_actions_lists_all_eighteen() {
         let curated: [(&str, &str); 18] = [
             ("show-hotkey-overlay", "Show Important Hotkeys"),
-            ("quit", "Exit wiri"),
+            ("quit", "Exit PaneReel"),
             ("close-window", "Close Focused Window"),
             ("focus-column-left", "Focus Column to the Left"),
             ("focus-column-right", "Focus Column to the Right"),

@@ -18,23 +18,23 @@ from pathlib import Path
 EXPECTED = {
     'settle_positioning_per_s': lambda v, s: v == 0,
     'terminals_settle_positioning_per_s': lambda v, s: v == 0,
-    'test_windows_moved_by_wiri': lambda v, s: v == 3,
+    'test_windows_moved_by_panereel': lambda v, s: v == 3,
     'ctl_timeouts': lambda v, s: v == 0,
     'unknown_key_warnings': lambda v, s: v == 0,
     'config_bind_warnings': lambda v, s: v == 0,
     'forms_overlapping_pairs': lambda v, s: v == 0,
     'activation_failure_lines': lambda v, s: v == 0,
     'ctl_failures_while_an_app_hung': lambda v, s: v == 0,
-    'wiri_new_console_windows_at_start': lambda v, s: v == 0,
-    'wiri_visible_windows_of_its_own': lambda v, s: v == 0,
+    'panereel_new_console_windows_at_start': lambda v, s: v == 0,
+    'panereel_visible_windows_of_its_own': lambda v, s: v == 0,
     'windows_visible_after_quit': lambda v, s: v == s.get('windows_expected_after_quit'),
-    'windows_visible_after_restart': lambda v, s: v == s.get('windows_hidden_while_wiri_dead', v),
+    'windows_visible_after_restart': lambda v, s: v == s.get('windows_hidden_while_panereel_dead', v),
     # The crash record is deleted once the windows are back, so False is the good value.
     'hidden_json_present_after_restart': lambda v, s: v is False,
 }
-INFO_ONLY = {'work_area', 'wiri_log_bytes', 'positioning_lines_total', 'ctl_max_ms',
+INFO_ONLY = {'work_area', 'panereel_log_bytes', 'positioning_lines_total', 'ctl_max_ms',
              'ctl_max_ms_while_an_app_hung', 'max_positioning_per_s', 'terminal_windows_seen',
-             'windows_expected_after_quit', 'wiri_subsystem', 'wiri_ctl_subsystem', 'forms_min_visible_width',
+             'windows_expected_after_quit', 'panereel_subsystem', 'panereel_ctl_subsystem', 'forms_min_visible_width',
              'foreground_after_open', 'activation_ok_lines', 'h1_unknown_modifier_warnings',
              'h1_unsupported_modifier_warnings'}
 
@@ -125,7 +125,7 @@ def build(runs, out):
                    f'{counts[i][0]} pass / {counts[i][1]} fail</span></th>' for i, r in enumerate(runs))
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>wiri live progress</title>
+<title>panereel live progress</title>
 <style>
 :root {{ --bg: #f6f5f2; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdad4; --card: #ffffff;
         --pass: #1f7a4d; --pass-bg: #e3f3ea; --fail: #a32020; --fail-bg: #fbe4e2; }}
@@ -152,7 +152,7 @@ figure img {{ display: block; width: 100%; height: auto; }}
 figcaption {{ padding: 6px 10px; font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }}
 video {{ width: 100%; max-width: 960px; border-radius: 8px; border: 1px solid var(--line); margin-top: 12px; }}
 </style></head><body><main>
-<h1>wiri live progress</h1>
+<h1>panereel live progress</h1>
 <p class="meta">Live desktop runs of scripts/live-test.ps1, oldest first. Green = expected value, red = regression or failure.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">gate</th>{head}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>

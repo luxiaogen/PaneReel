@@ -56,9 +56,9 @@ const PAGES: [&str; 6] = [
 const DESCRIPTIONS: [&str; 6] = [
     "Your windows, arranged your way.",
     "Spacing, column sizes and the details around each window.",
-    "How you move between windows, and every shortcut Wiri knows.",
+    "How you move between windows, and every shortcut PaneReel knows.",
     "Decide where applications open and how they are arranged.",
-    "Workspace defaults and the displays Wiri can see.",
+    "Workspace defaults and the displays PaneReel can see.",
     "Configuration health, installed build and useful locations.",
 ];
 const NAV: usize = 100;
@@ -448,7 +448,7 @@ impl Worker {
             .enable_all()
             .build()?;
         let thread = std::thread::Builder::new()
-            .name("wiri-settings-ipc".into())
+            .name("panereel-settings-ipc".into())
             .spawn(move || {
                 while let Ok(command) = commands.recv() {
                     let (status, snapshot) = runtime.block_on(async {
@@ -710,7 +710,7 @@ impl App {
                 message: if offline {
                     "Preview only. The window manager was not started.".into()
                 } else {
-                    "Checking Wiri…".into()
+                    "Checking PaneReel…".into()
                 },
                 ..Default::default()
             },
@@ -938,7 +938,7 @@ impl App {
         self.make_fonts();
         self.paint = Some(Paint::new(self.theme));
         self.theme.apply_titlebar(self.hwnd);
-        self.brand = self.control(self.hwnd, w!("STATIC"), "Wiri", WINDOW_STYLE(0), 0)?;
+        self.brand = self.control(self.hwnd, w!("STATIC"), "PaneReel", WINDOW_STYLE(0), 0)?;
         self.byline = self.control(
             self.hwnd,
             w!("STATIC"),
@@ -1002,7 +1002,7 @@ impl App {
         )?;
         self.panel = CreateWindowExW(
             WS_EX_CONTROLPARENT,
-            w!("WiriSettingsPanel"),
+            w!("PaneReelSettingsPanel"),
             w!(""),
             WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_CLIPCHILDREN,
             0,
@@ -1661,18 +1661,18 @@ impl App {
                 .as_ref()
                 .map(|id| format!("{}, process {}", id.version, id.pid))
                 .unwrap_or_else(|| s.message.clone());
-            ("Wiri is running".into(), detail, c.ok)
+            ("PaneReel is running".into(), detail, c.ok)
         } else if s.stopped {
             let detail = if self.offline {
                 s.message.clone()
             } else {
                 "Your windows stay where they are until you start it.".into()
             };
-            ("Wiri is stopped".into(), detail, c.muted)
+            ("PaneReel is stopped".into(), detail, c.muted)
         } else if self.busy {
-            ("Checking Wiri".into(), s.message.clone(), c.muted)
+            ("Checking PaneReel".into(), s.message.clone(), c.muted)
         } else {
-            ("Wiri needs attention".into(), s.message.clone(), c.warn)
+            ("PaneReel needs attention".into(), s.message.clone(), c.warn)
         }
     }
     unsafe fn build_home(&mut self) -> Result<()> {
@@ -1686,8 +1686,8 @@ impl App {
             (0, 0, -8, 140),
         )?;
         let running = self.snapshot.compatible && !self.snapshot.stopped;
-        self.button_right("&Start Wiri", START, INSET, 24, 128, true)?;
-        self.button_right("S&top Wiri", STOP, INSET, 24, 128, true)?;
+        self.button_right("&Start PaneReel", START, INSET, 24, 128, true)?;
+        self.button_right("S&top PaneReel", STOP, INSET, 24, 128, true)?;
         // One lifecycle button at a time: the one that makes sense now.
         let _ = ShowWindow(
             self.controls[&(if running { START } else { STOP })],
@@ -2069,7 +2069,7 @@ impl App {
         let staged = self.new_rules.len();
         self.note(
             &match staged {
-                0 => "Preview matches checks the windows Wiri saw last.".to_string(),
+                0 => "Preview matches checks the windows PaneReel saw last.".to_string(),
                 1 => "1 new rule added. Save changes applies it.".to_string(),
                 n => format!("{n} new rules added. Save changes applies them."),
             },
@@ -2079,7 +2079,7 @@ impl App {
     }
     unsafe fn build_displays(&mut self) -> Result<()> {
         let mut y = self.grouped_fields(4, 0)?;
-        self.heading("What Wiri sees now", y)?;
+        self.heading("What PaneReel sees now", y)?;
         y += 34;
         let observed = if self.snapshot.compatible {
             format!(
@@ -2089,7 +2089,7 @@ impl App {
             )
         } else {
             format!(
-                "{}\nStart Wiri, then refresh to see your displays and workspaces.",
+                "{}\nStart PaneReel, then refresh to see your displays and workspaces.",
                 self.snapshot.message
             )
         };
@@ -2124,7 +2124,7 @@ impl App {
                 document.warnings.join("\n")
             )
         } else {
-            "Valid. The root and included files passed Wiri’s decoder.".into()
+            "Valid. The root and included files passed PaneReel’s decoder.".into()
         };
         let running = self
             .snapshot
@@ -2445,9 +2445,9 @@ impl App {
         set_text(
             self.hwnd,
             if dirty {
-                "Wiri Settings (unsaved changes)"
+                "PaneReel Settings (unsaved changes)"
             } else {
-                "Wiri Settings"
+                "PaneReel Settings"
             },
         );
         for button in [self.save_button, self.revert_button, self.refresh_button] {
@@ -3189,7 +3189,7 @@ impl App {
         if let Some(worker) = &self.worker {
             if worker.tx.send(work).is_ok() {
                 self.busy = true;
-                self.status = "Contacting Wiri… Your drafts are kept.".into();
+                self.status = "Contacting PaneReel… Your drafts are kept.".into();
                 self.update_status();
             }
         }
@@ -3270,7 +3270,7 @@ impl App {
             }
             self.saved_startup = self.startup;
         }
-        self.status = "Saved. Wiri will use these settings the next time it starts.".into();
+        self.status = "Saved. PaneReel will use these settings the next time it starts.".into();
         if self.snapshot.compatible && !self.busy {
             if let Some(id) = &self.snapshot.identity {
                 self.queue(Work::Reload(id.pid));
@@ -3441,11 +3441,11 @@ impl App {
                         &std::env::var_os("LOCALAPPDATA")
                             .map(PathBuf::from)
                             .context("Local AppData is unavailable")?
-                            .join("wiri")
+                            .join("panereel")
                             .to_string_lossy(),
                     )?;
                 }
-                RELEASES => self.open("https://github.com/jolionlands/wiri/releases")?,
+                RELEASES => self.open("https://github.com/luxiaogen/PaneReel/releases")?,
                 STAGE => {
                     self.capture();
                     let mut config = self.document.as_ref().context("No config")?.config.clone();
@@ -3536,7 +3536,7 @@ impl App {
                     self.capture();
                     ensure!(
                         self.snapshot.compatible,
-                        "Start the matching Wiri manager and refresh to preview observed windows."
+                        "Start the matching PaneReel manager and refresh to preview observed windows."
                     );
                     ensure!(
                         !self.app_id.trim().is_empty(),
@@ -3730,7 +3730,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             MessageBoxW(
                 hwnd,
                 PCWSTR(wide(question).as_ptr()),
-                w!("Wiri Settings"),
+                w!("PaneReel Settings"),
                 MB_YESNOCANCEL | MB_ICONQUESTION,
             )
         }) {
@@ -3827,7 +3827,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 })
         }
         // The manager asks an open Settings to show a page (the shortcut guide's
-        // "Open Wiri Settings", the `open-settings` action); draft values are kept.
+        // "Open PaneReel Settings", the `open-settings` action); draft values are kept.
         super::launch::SHOW_PAGE => {
             let page = wp.0;
             if page < PAGES.len() && page != app.page {
@@ -3981,7 +3981,7 @@ impl Window {
             hCursor: cursor,
             hIcon: LoadIconW(None, IDI_APPLICATION)?,
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
-            lpszClassName: w!("WiriSettingsWindow"),
+            lpszClassName: w!("PaneReelSettingsWindow"),
             ..Default::default()
         });
         RegisterClassW(&WNDCLASSW {
@@ -3989,15 +3989,15 @@ impl Window {
             hInstance: instance.into(),
             hCursor: cursor,
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
-            lpszClassName: w!("WiriSettingsPanel"),
+            lpszClassName: w!("PaneReelSettingsPanel"),
             ..Default::default()
         });
         let state = Box::new(RefCell::new(App::new(o, offline)));
         let scale = o.dpi.max(96) as i32;
         let hwnd = CreateWindowExW(
             WS_EX_CONTROLPARENT,
-            w!("WiriSettingsWindow"),
-            w!("Wiri Settings"),
+            w!("PaneReelSettingsWindow"),
+            w!("PaneReel Settings"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             if offline { -30000 } else { CW_USEDEFAULT },
             if offline { -30000 } else { CW_USEDEFAULT },

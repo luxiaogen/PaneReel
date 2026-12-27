@@ -1,4 +1,4 @@
-//! Painted overlays for wiri (workspace indicator, overview banner, etc.)
+//! Painted overlays for panereel (workspace indicator, overview banner, etc.)
 pub mod bindings_cheatsheet;
 pub mod compositor;
 pub mod decor;

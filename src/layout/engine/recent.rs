@@ -358,7 +358,7 @@ mod tests {
         engine.announce_selection(Some(firefox));
         // A move announces the new window.
         engine.announce_selection(Some(terminal));
-        // A window wiri knows nothing about still gets an announcement.
+        // A window panereel knows nothing about still gets an announcement.
         engine.announce_selection(Some(WindowId::new(99)));
         // A session that ends (no selection) says nothing; the next one starts clean.
         engine.announce_selection(None);

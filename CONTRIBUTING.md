@@ -1,36 +1,33 @@
-# Contributing to wiri
+# Contributing to PaneReel
 
-PRs and issues welcome. This is a personal experiment that grew into a
-public project — expect rough edges and don't be surprised by big diffs.
+PaneReel builds on [Wiri 0.3.0](https://github.com/jolionlands/wiri/tree/f6c44cc4b39a2d1e552cc931cf0a4666c2b91084) and follows several [Defi](https://github.com/qeude/Defi) workflows. Please preserve the original [MIT notice](LICENSE). Use [PaneReel issues](https://github.com/luxiaogen/PaneReel/issues) for this fork.
 
 ## Quick orientation
 
-- `docs/SPEC.md` — full architecture
-- `docs/DOCUMENTATION.md` — module reference
-- `docs/PROGRESS.md` — implementation log
-- `docs/PARITY.md` — wiri vs niri, feature by feature
-- `docs/QUICKSTART.md` — 3-minute install + run
-- `docs/TROUBLESHOOTING.md` — common issues
-
-The repo layout is in `docs/SPEC.md` § Architecture.
+- [Build and run on Windows](docs/QUICKSTART.md)
+- [Shipped shortcuts and configuration](resources/panereel.kdl)
+- [Architecture](docs/SPEC.md) and [IPC](docs/IPC_PROTOCOL.md)
+- [CI, portable ZIP tests and draft releases](scripts/ci/README.md)
+- [Upstream history](docs/UPSTREAM.md)
 
 ## Development loop
 
 ```pwsh
-git clone https://github.com/jolionlands/wiri.git
-cd wiri
+git clone https://github.com/luxiaogen/PaneReel.git
+cd PaneReel
 
-cargo build --release
-cargo test --release --no-fail-fast
-cargo check --release --all-targets    # warnings are errors in CI
+cargo build --locked --release
+cargo test --locked --release --no-fail-fast
+cargo fmt --all -- --check
+cargo check --locked --release --all-targets    # warnings are errors in CI
 ```
 
 To iterate on a running daemon:
 
 ```pwsh
-wiri-ctl quit                          # stop the running instance (if any)
-cargo build --release
-.\target\release\wiri.exe -v 2>wiri.log
+.\target\release\panereel-ctl.exe quit                          # stop the running instance (if any)
+cargo build --locked --release
+.\target\release\panereel.exe -v 2>panereel.log
 ```
 
 There's a helper at `scripts/dev-restart.ps1` that wraps all three steps.
@@ -42,7 +39,7 @@ There's a helper at `scripts/dev-restart.ps1` that wraps all three steps.
 - **Logging** via `tracing`. Use `info!` for milestones, `debug!` for state
   transitions, `warn!` for recoverable surprises, `error!` for things that
   break user-visible behaviour.
-- **No `println!` in library code.** The `wiri-ctl` binary is the only place
+- **No `println!` in library code.** The `panereel-ctl` binary is the only place
   `println!` belongs (it prints to the user). Tests can use `println!` freely.
 - **No `dbg!` in committed code.** Use `tracing::debug!` instead.
 - **No new `unsafe` without a `SAFETY:` block comment** explaining why.
@@ -52,7 +49,7 @@ There's a helper at `scripts/dev-restart.ps1` that wraps all three steps.
   every `match action {…}` and add an arm — `cargo check` won't catch
   non-exhaustive matches that fall through with `_ => {}`.
 - **ARM64 quirks.** Don't use `MOD_NOREPEAT` — `RegisterHotKey` rejects it
-  on aarch64. wiri uses software debouncing at 125 ms instead.
+  on aarch64. PaneReel uses software debouncing at 125 ms instead.
 
 ## Tests
 
@@ -80,10 +77,9 @@ Closes #42.
 ## Reporting bugs
 
 Use the bug-report template at `.github/ISSUE_TEMPLATE/bug_report.md`.
-Especially helpful: the verbose log captured with `RUST_LOG=wiri=debug`
-and the output of `wiri-ctl list-monitors`.
+Especially helpful: the verbose log captured with `RUST_LOG=panereel=debug`
+and the output of `panereel-ctl list-monitors`.
 
 ## Suggesting features
 
-If it tightens niri parity, link the niri doc/commit. If it's wiri-original,
-explain the workflow you have in mind. See `.github/ISSUE_TEMPLATE/feature_request.md`.
+Describe the workflow and expected behavior. For a feature inspired by another manager, include a reference. See `.github/ISSUE_TEMPLATE/feature_request.md`.

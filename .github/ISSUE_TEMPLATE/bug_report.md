@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something wiri does (or doesn't do) that you think is wrong
+about: Something PaneReel does (or doesn't do) that you think is wrong
 title: ''
 labels: bug
 assignees: ''
@@ -8,7 +8,7 @@ assignees: ''
 
 **What happened**
 
-A clear description of what wiri did that surprised you.
+A clear description of what PaneReel did that surprised you.
 
 **What you expected**
 
@@ -16,7 +16,7 @@ What you thought should happen instead.
 
 **To reproduce**
 
-1. Start wiri with `…`
+1. Start PaneReel with `…`
 2. Open these windows: `…`
 3. Press `…`
 4. Observe `…`
@@ -24,9 +24,9 @@ What you thought should happen instead.
 **Environment**
 
 - Windows version (run `winver`):
-- wiri version (run `wiri --version`):
+- PaneReel version (run `panereel --version`):
 - Architecture: `x86_64` / `aarch64`
-- Active monitors (paste `wiri-ctl list-monitors` output):
+- Active monitors (paste `panereel-ctl list-monitors` output):
 
 ```
 <paste here>
@@ -43,10 +43,10 @@ the full one — but please redact anything personal.
 
 **Logs**
 
-Tail of `stderr` captured with verbose tracing:
+Share only relevant lines after redacting private paths and window titles.
 
-```
-RUST_LOG=wiri=debug .\wiri.exe -v 2>wiri.log
+```powershell
+Get-Content "$env:LOCALAPPDATA\panereel\panereel.log" -Tail 50
 ```
 
 ```

@@ -11,11 +11,11 @@ pub struct ConfigPath {
 
 pub fn select(
     cli: Option<PathBuf>,
-    wiri: Option<OsString>,
+    panereel: Option<OsString>,
     niri: Option<OsString>,
     appdata: Option<OsString>,
 ) -> ConfigPath {
-    let env = wiri
+    let env = panereel
         .filter(|v| !v.is_empty())
         .or_else(|| niri.filter(|v| !v.is_empty()));
     if let Some(path) = cli.or_else(|| env.map(PathBuf::from)) {
@@ -24,22 +24,31 @@ pub fn select(
             explicit: true,
         }
     } else {
+        let root = appdata.filter(|v| !v.is_empty()).map(PathBuf::from);
         ConfigPath {
-            path: appdata
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("."))
-                .join("Drift")
-                .join("config.kdl"),
+            path: profile_config(root.as_deref().unwrap_or(std::path::Path::new("."))),
             explicit: false,
         }
+    }
+}
+
+// Read an existing Drift profile in place so relative includes still resolve.
+pub(super) fn profile_config(root: &std::path::Path) -> PathBuf {
+    let current = root.join("PaneReel").join("config.kdl");
+    let legacy = root.join("Drift").join("config.kdl");
+    if !current.exists() && legacy.is_file() {
+        legacy
+    } else {
+        current
     }
 }
 
 pub fn resolve(cli: Option<PathBuf>) -> ConfigPath {
     select(
         cli,
-        std::env::var_os("WIRI_CONFIG"),
+        std::env::var_os("PANEREEL_CONFIG")
+            .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("WIRI_CONFIG")),
         std::env::var_os("NIRI_CONFIG"),
         std::env::var_os("APPDATA"),
     )
@@ -61,7 +70,7 @@ impl ConfigPath {
             .open(&self.path)
         {
             Ok(mut file) => {
-                file.write_all(include_bytes!("../../resources/drift.kdl"))?;
+                file.write_all(include_bytes!("../../resources/panereel.kdl"))?;
                 Ok(true)
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
@@ -80,12 +89,12 @@ mod tests {
     fn explicit_order_and_empty_environment() {
         let cli = Some(PathBuf::from("cli.kdl"));
         assert_eq!(
-            select(cli, env("wiri"), env("niri"), env("profile")).path,
+            select(cli, env("panereel"), env("niri"), env("profile")).path,
             PathBuf::from("cli.kdl")
         );
         assert_eq!(
-            select(None, env("wiri"), env("niri"), env("profile")).path,
-            PathBuf::from("wiri")
+            select(None, env("panereel"), env("niri"), env("profile")).path,
+            PathBuf::from("panereel")
         );
         assert_eq!(
             select(None, env(""), env("niri"), env("profile")).path,
@@ -95,9 +104,29 @@ mod tests {
         assert!(!regular.explicit);
         assert_eq!(
             regular.path,
-            PathBuf::from("profile").join("Drift/config.kdl")
+            PathBuf::from("profile").join("PaneReel/config.kdl")
         );
     }
+    #[test]
+    fn current_profile_wins_without_replacing_a_legacy_config() {
+        let root = std::env::temp_dir().join(format!("panereel-profile-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let current = root.join("PaneReel").join("config.kdl");
+        let legacy = root.join("Drift").join("config.kdl");
+        assert_eq!(profile_config(&root), current);
+        std::fs::create_dir(root.join("Drift")).unwrap();
+        std::fs::write(&legacy, "old profile").unwrap();
+        let selected = select(None, None, None, Some(root.clone().into_os_string()));
+        assert_eq!(selected.path, legacy);
+        assert!(!selected.create_default().unwrap());
+        assert!(!current.exists());
+        std::fs::create_dir(root.join("PaneReel")).unwrap();
+        std::fs::write(&current, "new profile").unwrap();
+        assert_eq!(profile_config(&root), current);
+        assert_eq!(std::fs::read_to_string(legacy).unwrap(), "old profile");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn explicit_missing_file_is_never_created() {
         let missing = ConfigPath {

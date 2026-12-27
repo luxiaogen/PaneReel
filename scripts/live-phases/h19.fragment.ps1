@@ -35,8 +35,8 @@ public static class H19Native {
 }
 '@
 }
-function H19Host { return [H19Native]::FindWindow('WiriThumbnailOverviewHost', $null) }
-function H19Prop($h, [string]$name) { return [H19Native]::GetProp($h, ('WiriOverview' + $name)).ToInt64() }
+function H19Host { return [H19Native]::FindWindow('PaneReelThumbnailOverviewHost', $null) }
+function H19Prop($h, [string]$name) { return [H19Native]::GetProp($h, ('PaneReelOverview' + $name)).ToInt64() }
 function H19Wait([bool]$open) {
     for ($i=0; $i -lt 40; $i++) {
         $h = H19Host
@@ -54,12 +54,12 @@ function H19Key([byte]$vk) {
 function H19Rect($h) { return @(H19Prop $h 'FocusX'; H19Prop $h 'FocusY'; H19Prop $h 'FocusW'; H19Prop $h 'FocusH') }
 $h19Proc = $null; $h19A = [IntPtr]::Zero; $h19B = [IntPtr]::Zero; $h19C = [IntPtr]::Zero
 try {
-    # Stop the wiri of the previous phase, if one still runs (a quit with none running is a failed step).
-    if (Get-Process wiri -ErrorAction SilentlyContinue) {
+    # Stop the panereel of the previous phase, if one still runs (a quit with none running is a failed step).
+    if (Get-Process panereel -ErrorAction SilentlyContinue) {
         $null = Ctl 'h19-preflight-quit' @('quit')
         Start-Sleep -Milliseconds 1200
     }
-    $h19Proc = Start-WiriWithConfig @'
+    $h19Proc = Start-PaneReelWithConfig @'
 input {
     mod-key "ctrl-alt"
 }
@@ -67,10 +67,10 @@ binds {
     Mod+F10 overview-right
     Mod+F11 overview-select
 }
-'@ (Join-Path $D 'h19-wiri.stderr.log')
-    $h19A = [TestForms]::Open('wiri-h19-red',212,46,73)
-    $h19B = [TestForms]::Open('wiri-h19-blue',31,133,217)
-    $h19C = [TestForms]::Open('wiri-h19-workspace-2',190,120,31)
+'@ (Join-Path $D 'h19-panereel.stderr.log')
+    $h19A = [TestForms]::Open('panereel-h19-red',212,46,73)
+    $h19B = [TestForms]::Open('panereel-h19-blue',31,133,217)
+    $h19C = [TestForms]::Open('panereel-h19-workspace-2',190,120,31)
     Start-Sleep -Milliseconds 1800
     FocusForm $h19C
     $null = Ctl 'h19-move-workspace-2' @('action','move-to-workspace','2')
@@ -124,7 +124,7 @@ binds {
 } catch {
     $_ | Out-String | Set-Content (Join-Path $D 'h19-error.txt')
 } finally {
-    if ($h19Proc) { Stop-WiriGracefully $h19Proc 'h19' }
+    if ($h19Proc) { Stop-PaneReelGracefully $h19Proc 'h19' }
     foreach ($h19Form in @($h19A,$h19B,$h19C)) {
         if ($h19Form -ne [IntPtr]::Zero) { [TestForms]::CloseForm($h19Form) }
     }

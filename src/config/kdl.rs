@@ -1,8 +1,8 @@
-//! A reader for the KDL documents wiri's configuration is written in.
+//! A reader for the KDL documents panereel's configuration is written in.
 //!
 //! Why not the `kdl` crate: niri's own config uses KDL v1 (`true`, `r#"raw"#`), the `kdl`
 //! crate 6.x reads KDL v2 (`#true`, `#"raw"#`) and carries `miette` and `winnow` along, and
-//! wiri's own older configs use spellings neither version accepts (bare words as values:
+//! panereel's own older configs use spellings neither version accepts (bare words as values:
 //! `hide-method hide`, `Ctrl+Alt+Left focus-column-left`; `key=value` as a whole line:
 //! `repeat_delay=600`).  This reader is a superset of both KDL versions where they agree
 //! and takes those two extras, has no dependency (Phase 4 counts weight), and reports every
@@ -19,12 +19,12 @@
 //!   annotations `(type)value`;
 //! * a byte-order mark anywhere is whitespace.
 //!
-//! wiri's two extras: a bare word that is not a keyword or a number is a string
+//! panereel's two extras: a bare word that is not a keyword or a number is a string
 //! (`Scalar::Str { quoted: false }`, so `focus-workspace 2` and `focus-workspace "2"` stay
 //! different), and `name=value` / `name = value` right after a node name is a node with one
 //! argument.
 //!
-//! One compatibility rule for backslashes: wiri's old format read `"C:\Program Files\x"`
+//! One compatibility rule for backslashes: panereel's old format read `"C:\Program Files\x"`
 //! literally, and Windows paths are the one place where KDL's escapes (`\P` is an error,
 //! `\t` is a tab) surprise people.  A quoted string that *starts* like a Windows path
 //! (`C:\...` or `\\server`) therefore keeps its backslashes as written, except that `\"`
@@ -516,7 +516,7 @@ impl Parser {
             children_pos: None,
         };
 
-        // wiri's older `name=value` line: a node with one argument.
+        // panereel's older `name=value` line: a node with one argument.
         if let Some(n) = self.eq_ahead() {
             for _ in 0..=n {
                 self.bump();
@@ -932,7 +932,7 @@ impl Parser {
     /// A UNC or device prefix is exactly two backslashes followed by a name (`\\server`,
     /// `\\.\DISPLAY1`). Three or more in a row (`"\\\\.\\DISPLAY1"`) cannot be a literal
     /// prefix; that is KDL's own spelling of one (`\\` is one backslash), which is what the
-    /// docs, niri and `wiri-ctl list-monitors` JSON all show, so it takes KDL's escapes.
+    /// docs, niri and `panereel-ctl list-monitors` JSON all show, so it takes KDL's escapes.
     fn path_like_ahead(&self) -> bool {
         match (self.peek(), self.peek_at(1), self.peek_at(2)) {
             (Some(d), Some(':'), Some('\\')) if d.is_ascii_alphabetic() => true,
@@ -1450,7 +1450,7 @@ mod tests {
     }
 
     #[test]
-    fn wiri_legacy_line_forms() {
+    fn panereel_legacy_line_forms() {
         // `key=value` as a whole line, with and without spaces.
         let d = doc("repeat_delay=600\nclass-name = \"Firefox\"\nborder_color=\"#333\"");
         assert_eq!(d.nodes[0].name, "repeat_delay");

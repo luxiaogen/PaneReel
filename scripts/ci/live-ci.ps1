@@ -31,14 +31,14 @@ $oldLocalAppData = $env:LOCALAPPDATA
 $failed = $false
 $wslGuard = $null
 try {
-    if (-not $ProbeOnly -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:WIRI_LIVE_CI -ne '1')) {
-        throw 'Run mode is restricted to disposable GitHub runners with WIRI_LIVE_CI=1. Use -ProbeOnly for a read-only desktop probe.'
+    if (-not $ProbeOnly -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:PANEREEL_LIVE_CI -ne '1')) {
+        throw 'Run mode is restricted to disposable GitHub runners with PANEREEL_LIVE_CI=1. Use -ProbeOnly for a read-only desktop probe.'
     }
     Add-Type -TypeDefinition @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class WiriCiDesktop {
+public static class PaneReelCiDesktop {
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -68,16 +68,16 @@ public static class WiriCiDesktop {
 }
 '@
     # The hosted windows-11-arm image (2026-10) boots into Windows' first-run privacy screen, which holds the
-    # foreground: every SetForegroundWindow, from wiri or the harness, is refused and about 60 focus gates fail.
+    # foreground: every SetForegroundWindow, from panereel or the harness, is refused and about 60 focus gates fail.
     function Get-ForegroundProcessName {
-        $fgPid = [WiriCiDesktop]::ForegroundPid()
+        $fgPid = [PaneReelCiDesktop]::ForegroundPid()
         if ($fgPid -eq 0) { return '' }
         $p = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
         if ($p) { $p.ProcessName } else { '' }
     }
     $firstRunProcesses = @('WWAHost', 'CloudExperienceHostBroker', 'UserOOBEBroker', 'msoobe')
-    $preflight.input_desktop = [WiriCiDesktop]::InputName()
-    $preflight.thread_desktop = [WiriCiDesktop]::ThreadName()
+    $preflight.input_desktop = [PaneReelCiDesktop]::InputName()
+    $preflight.thread_desktop = [PaneReelCiDesktop]::ThreadName()
     if (-not $preflight.user_interactive -or $preflight.session_id -eq 0 -or
         $preflight.input_desktop -ne 'Default' -or $preflight.thread_desktop -ne $preflight.input_desktop) {
         $preflight.reason = 'No accessible, unlocked interactive Default desktop in the runner session. No live phases ran (this is not a pass).'
@@ -104,7 +104,7 @@ public static class WiriCiDesktop {
                 New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' | Out-Null
                 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Name DisablePrivacyExperience -Value 1 -Type DWord
             } catch { Write-Warning "Could not set DisablePrivacyExperience: $($_.Exception.Message)" }
-            Stop-Process -Id ([WiriCiDesktop]::ForegroundPid()) -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id ([PaneReelCiDesktop]::ForegroundPid()) -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 3
             $after = Get-ForegroundProcessName
             $preflight.first_run_screen_dismissed = -not ($firstRunProcesses -contains $after)
@@ -129,7 +129,7 @@ public static class WiriCiDesktop {
         if ($preflight.interactive_desktop -and -not $ProbeOnly) {
             foreach ($i in 1..5) {
                 if (@('SearchHost', 'StartMenuExperienceHost') -notcontains (Get-ForegroundProcessName)) { break }
-                [WiriCiDesktop]::PressEscape()
+                [PaneReelCiDesktop]::PressEscape()
                 Start-Sleep -Milliseconds 700
             }
             $preflight.foreground_process = "$($preflight.foreground_process) -> $(Get-ForegroundProcessName)"
@@ -137,13 +137,13 @@ public static class WiriCiDesktop {
     }
     if ($ProbeOnly) {
         $summary.status = 'probe-only'
-        $preflight.reason += ' Probe only: no wiri, windows or key presses were started.'
+        $preflight.reason += ' Probe only: no panereel, windows or key presses were started.'
     } elseif ($preflight.interactive_desktop) {
-        foreach ($exe in 'wiri.exe', 'wiri-ctl.exe') {
+        foreach ($exe in 'panereel.exe', 'panereel-ctl.exe') {
             if (-not (Test-Path (Join-Path $Bin $exe) -PathType Leaf)) { throw "Missing live-test binary: $exe" }
         }
         # The original harness has a clean-slate process stop. Refuse rather than let it stop an unrelated instance.
-        if (Get-Process wiri -ErrorAction SilentlyContinue) { throw 'A wiri process already exists; refusing to disturb it.' }
+        if (Get-Process panereel -ErrorAction SilentlyContinue) { throw 'A panereel process already exists; refusing to disturb it.' }
         # Keep the harness config/log/hidden-window records inside the disposable checkout too.
         $env:APPDATA = Join-Path $root '.scratch\live-profile\Roaming'
         $env:LOCALAPPDATA = Join-Path $root '.scratch\live-profile\Local'
@@ -161,7 +161,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Runtime.InteropServices;
-public static class WiriCiNoise {
+public static class PaneReelCiNoise {
     delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lParam);
@@ -186,12 +186,12 @@ public static class WiriCiNoise {
     }
 }
 '@
-            # The prompt comes back every 30 s and wiri tiles and activates it within about 70 ms, faster than
+            # The prompt comes back every 30 s and panereel tiles and activates it within about 70 ms, faster than
             # any poll: stop it when the process starts (WMI process-start trace), and poll as a fallback.
             # The parent is recorded to find what relaunches it.
             $traced = $true
             try {
-                Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE ProcessName='wsl.exe'" -SourceIdentifier WiriWslStart -ErrorAction Stop
+                Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE ProcessName='wsl.exe'" -SourceIdentifier PaneReelWslStart -ErrorAction Stop
             } catch { $traced = $false; "process-start trace unavailable: $($_.Exception.Message)" }
             function Parent([int]$parentId) {
                 $p = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId" -ErrorAction SilentlyContinue
@@ -199,7 +199,7 @@ public static class WiriCiNoise {
             }
             while ($true) {
                 if ($traced) {
-                    $e = Wait-Event -SourceIdentifier WiriWslStart -Timeout 1
+                    $e = Wait-Event -SourceIdentifier PaneReelWslStart -Timeout 1
                     if ($e) {
                         $n = $e.SourceEventArgs.NewEvent
                         Stop-Process -Id $n.ProcessID -Force -ErrorAction SilentlyContinue
@@ -213,7 +213,7 @@ public static class WiriCiNoise {
                     Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
                     "stopped wsl.exe pid $($p.ProcessId) by poll at $(Get-Date -Format HH:mm:ss.fff); parent $(Parent $p.ParentProcessId)"
                 }
-                $closed = [WiriCiNoise]::ClosePagingFileNotices()
+                $closed = [PaneReelCiNoise]::ClosePagingFileNotices()
                 if ($closed -gt 0) { "closed $closed paging-file notice(s) at $(Get-Date -Format HH:mm:ss.fff)" }
             }
         }
@@ -222,8 +222,8 @@ public static class WiriCiNoise {
         if (-not (Test-Path (Join-Path $evidence 'DONE'))) { throw 'Live harness did not finish; no DONE marker.' }
         $summary = Get-Content (Join-Path $evidence 'summary.json') -Raw | ConvertFrom-Json
         . (Join-Path $PSScriptRoot 'live-summary.ps1')
-        $keys = @(Get-WiriLiveSummaryKeys -Harness (Join-Path $root 'scripts\live-test.ps1'))
-        $failures = @(Get-WiriLiveSummaryFailures -Summary $summary -Keys $keys)
+        $keys = @(Get-PaneReelLiveSummaryKeys -Harness (Join-Path $root 'scripts\live-test.ps1'))
+        $failures = @(Get-PaneReelLiveSummaryFailures -Summary $summary -Keys $keys)
         $failed = $failures.Count -gt 0
         $status = if ($failed) { 'failed' } elseif (@($summary.ci_skips).Count) { 'passed-with-skips' } else { 'passed' }
         if ($failed) {

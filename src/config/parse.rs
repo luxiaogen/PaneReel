@@ -2,7 +2,7 @@
 //!
 //! The text is read by [`super::kdl`] and mapped onto [`Config`] by [`super::decode`],
 //! which also collects every problem it finds with `line:column`.  This module keeps the
-//! names the rest of the code (and `wiri-ctl validate-config`) uses.
+//! names the rest of the code (and `panereel-ctl validate-config`) uses.
 
 use std::path::Path;
 
@@ -203,7 +203,7 @@ mod tests {
         assert!(!cfg.layout.shadow_enable);
     }
 
-    /// A decoded `binds {}` block counts alone (no hidden built-ins), so the configs wiri
+    /// A decoded `binds {}` block counts alone (no hidden built-ins), so the configs panereel
     /// ships must opt in to the built-in keymap explicitly; otherwise a first run would
     /// register only the written binds (53 of the 70 chords) and the minimal example none.
     #[test]
@@ -322,7 +322,7 @@ mod tests {
             config.binds.hotkeys[1].resolve_modifiers(mod_key),
             Ok(crate::input::MOD_WIN | crate::input::MOD_SHIFT)
         );
-        // Without a mod-key the prefix is wiri's long-standing Ctrl+Alt.
+        // Without a mod-key the prefix is panereel's long-standing Ctrl+Alt.
         let plain = parse_kdl_config("binds {\n  Mod+T toggle-floating\n}\n").unwrap();
         assert_eq!(
             plain.binds.hotkeys[0]

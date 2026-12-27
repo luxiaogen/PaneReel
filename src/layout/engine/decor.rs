@@ -129,7 +129,7 @@ pub(super) fn frame_specs(
     out
 }
 
-/// wiri's `depth {}`: every window floats on a soft shadow and the focused one floats higher
+/// panereel's `depth {}`: every window floats on a soft shadow and the focused one floats higher
 /// (a larger, lower, darker shadow).  A configured `shadow {}` is the inactive look; without
 /// one, a built-in pair is used.  `lift` scales the softness and the drop.
 fn depth_shadow(

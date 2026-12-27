@@ -14,7 +14,7 @@ pub(super) struct LiveFocusNotice {
 }
 
 impl TilingEngine {
-    /// After wiri's own activation request succeeded for `window`, make the live engine
+    /// After panereel's own activation request succeeded for `window`, make the live engine
     /// and IPC focus follow when a fresh native query says the window now is the
     /// foreground window, instead of waiting for an EVENT_SYSTEM_FOREGROUND that Windows
     /// does not always raise (it raised none for a successful `SetForegroundWindow` in
@@ -153,7 +153,7 @@ impl TilingEngine {
         }
 
         let window = managed.unwrap_or_else(|| WindowId::new(hwnd));
-        // The window's live-focus broadcast was already made when wiri's own request
+        // The window's live-focus broadcast was already made when panereel's own request
         // converged on it: this notice still updates the state, but is not told twice.
         let already_broadcast = self.converged_broadcast.take() == Some(window);
         let location = self.sync_os_foreground(window, backend);

@@ -3,8 +3,8 @@
 # last lane include; runs only under its desktop lock.
 #
 # SAFETY: nothing in this lane may change the machine's real pointer or touchpad
-# settings.  Every daemon it starts has WIRI_POINTER_SETTINGS_DRY_RUN set, which
-# swaps wiri's real pointer backend for an Audited one that *records* the writes
+# settings.  Every daemon it starts has PANEREEL_POINTER_SETTINGS_DRY_RUN set, which
+# swaps panereel's real pointer backend for an Audited one that *records* the writes
 # it would make instead of making them (reads still go to the OS).  The real
 # values — SPI_GETMOUSE's three thresholds, SM_SWAPBUTTON and the two precision
 # touchpad registry values — are snapshotted before the first daemon and after
@@ -107,15 +107,15 @@
             Stderr  = Join-Path $pDir ($name + '.stderr')
             Stdout  = Join-Path $pDir ($name + '.stdout')
             Audit   = $audit
-            Pipe    = '\\.\pipe\wiri_live_p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+            Pipe    = '\\.\pipe\panereel_live_p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
             Process = $null
         }
-        $savedDry = $env:WIRI_POINTER_SETTINGS_DRY_RUN
+        $savedDry = $env:PANEREEL_POINTER_SETTINGS_DRY_RUN
         $savedRoaming = $env:APPDATA
         $savedLocal = $env:LOCALAPPDATA
         $savedProfile = $env:USERPROFILE
-        $env:WIRI_PIPE = $daemon.Pipe
-        $env:WIRI_POINTER_SETTINGS_DRY_RUN = $audit
+        $env:PANEREEL_PIPE = $daemon.Pipe
+        $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $audit
         $arguments = @('-v')
         if ($NoAutostart) { $arguments += '--no-autostart' }
         $arguments += @('-c', ('"' + $configPath + '"'))
@@ -123,7 +123,7 @@
             $env:APPDATA = Join-Path $pDir 'roaming'
             $env:LOCALAPPDATA = Join-Path $pDir 'local'
             $env:USERPROFILE = $pDir
-            $daemon.Process = Start-Process -FilePath $wiri -ArgumentList $arguments -PassThru `
+            $daemon.Process = Start-Process -FilePath $panereel -ArgumentList $arguments -PassThru `
                 -RedirectStandardError $daemon.Stderr -RedirectStandardOutput $daemon.Stdout
             $null = $daemon.Process.Handle
         } finally {
@@ -132,12 +132,12 @@
             $env:USERPROFILE = $savedProfile
             # The pipe name stays set for this daemon's connections; the dry-run
             # switch is only for the child, never for later code of this run.
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = $savedDry
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $savedDry
         }
         # Owned from the moment it exists: whatever happens below (the record, the pipe wait),
         # the lane's `finally` stops it.  A daemon that was only registered after PStartDaemon
         # had returned leaked when this function threw, and the next lane then refused to run
-        # next to an unowned wiri process.
+        # next to an unowned panereel process.
         $pDaemons.Add($daemon)
         $pDaemonRecords.Add([ordered]@{
                 name = $name; pid = $daemon.Process.Id; pipe = $daemon.Pipe; config = $configPath; audit = $audit
@@ -208,14 +208,14 @@
     function PContentProbe([string]$name, [string]$configText, $expectedTitles, [int]$expectedRows) {
         $stderr = Join-Path $pDir ($name + '.stderr')
         [IO.File]::WriteAllText((Join-Path $pDir ($name + '.kdl')), $configText)
-        $env:WIRI_PIPE = '\\.\pipe\wiri_live_p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
-        $savedDry = $env:WIRI_POINTER_SETTINGS_DRY_RUN
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_live_p_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $savedDry = $env:PANEREEL_POINTER_SETTINGS_DRY_RUN
         $audit = Join-Path $pDir ($name + '-pointer-audit.ndjson')
         try {
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = $audit
-            $process = Start-WiriWithConfig $configText $stderr -NoDefaultBinds
-        } finally { $env:WIRI_POINTER_SETTINGS_DRY_RUN = $savedDry }
-        $daemon = [pscustomobject]@{ Name = $name; Process = $process; Pipe = $env:WIRI_PIPE; Stderr = $stderr }
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $audit
+            $process = Start-PaneReelWithConfig $configText $stderr -NoDefaultBinds
+        } finally { $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $savedDry }
+        $daemon = [pscustomobject]@{ Name = $name; Process = $process; Pipe = $env:PANEREEL_PIPE; Stderr = $stderr }
         $pDaemons.Add($daemon)
         $pDaemonRecords.Add([ordered]@{ name = $name; pid = $process.Id; pipe = $daemon.Pipe; audit = $audit })
         $pDetails['daemons'] = $pDaemonRecords.ToArray()
@@ -241,7 +241,7 @@
                 $hits = [regex]::Matches($log, 'toggling cheatsheet with (\d+) rows \(hide-not-bound true\)')
                 if ($hits.Count -gt 0) { $rows = [int]$hits[$hits.Count - 1].Groups[1].Value }
                 # Find belongs INSIDE the poll: the log can precede HWND creation.
-                $window = [LanePNative]::Find($process.Id, 'WiriBindingsCheatsheet')
+                $window = [LanePNative]::Find($process.Id, 'PaneReelBindingsCheatsheet')
                 if ($window -ne [IntPtr]::Zero -and $rows -eq $expectedRows) {
                     try {
                         $text = POverlayText $window $capture $deadline
@@ -301,7 +301,7 @@
 
     $pDaemons = New-Object System.Collections.Generic.List[object]
     $pDaemonRecords = New-Object System.Collections.Generic.List[object]
-    $pSavedPipe = $env:WIRI_PIPE
+    $pSavedPipe = $env:PANEREEL_PIPE
     $pBefore = $null
     $pAfter = $null
     $pRpc = $null
@@ -370,7 +370,7 @@ binds {
         $pOverlay = [IntPtr]::Zero
         $pOverlayClock = [Diagnostics.Stopwatch]::StartNew()
         do {
-            $pOverlay = [LanePNative]::Find($pShown.Process.Id, 'WiriBindingsCheatsheet')
+            $pOverlay = [LanePNative]::Find($pShown.Process.Id, 'PaneReelBindingsCheatsheet')
             if ($pOverlay -ne [IntPtr]::Zero) { break }
             Start-Sleep -Milliseconds 100
         } while ($pOverlayClock.ElapsedMilliseconds -lt 10000)
@@ -413,7 +413,7 @@ input {
         $pSkipLog = PWaitLog $pSkip 'Hotkey overlay: skipped at startup' 8000
         # Nothing should appear at startup: give a stray sheet the same grace the shown run had.
         Start-Sleep -Milliseconds 1500
-        $pStartupWindow = [LanePNative]::Find($pSkip.Process.Id, 'WiriBindingsCheatsheet')
+        $pStartupWindow = [LanePNative]::Find($pSkip.Process.Id, 'PaneReelBindingsCheatsheet')
         PGate 'h75_hotkey_overlay_skip_at_startup' ($pStartupWindow -eq [IntPtr]::Zero -and
             $pSkipLog -match 'Hotkey overlay: skipped at startup \(hotkey-overlay \{ skip-at-startup \}\)') ([ordered]@{
                 window = $pStartupWindow.ToInt64()
@@ -432,7 +432,7 @@ input {
                 # hold an earlier daemon's 17-row line, and -match pins
                 # $Matches to the first occurrence.
                 $pHiddenRows = [int]([regex]::Matches($pHiddenLog, 'toggling cheatsheet with (\d+) rows \(hide-not-bound true\)') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value })
-                $pOpenedWindow = [LanePNative]::Find($pSkip.Process.Id, 'WiriBindingsCheatsheet')
+                $pOpenedWindow = [LanePNative]::Find($pSkip.Process.Id, 'PaneReelBindingsCheatsheet')
                 if ($pOpenedWindow -ne [IntPtr]::Zero) { break }
             }
             Start-Sleep -Milliseconds 100
@@ -490,7 +490,7 @@ input {
         PCheckpoint 'quitting-the-pointer-daemon'
         PStopDaemon $pSkip
         $pRestores = @(PAuditLines $pSkip.Audit | Where-Object { $_.action -eq 'write' -or $_.action -eq 'remove' })
-        # Every setting wiri wrote is put back: the two system-wide ones by writing the value
+        # Every setting panereel wrote is put back: the two system-wide ones by writing the value
         # they had, the registry ones by writing it or by removing the value again.
         $pWas = [ordered]@{
             'enhanced-pointer-precision'   = $pBefore.Mouse
@@ -546,7 +546,7 @@ input {
         )
         $pGuideRows = 16
         $pGuideWords = @(
-            'Keyboard shortcuts', 'Show shortcut guide', 'Quit Wiri', 'Close window',
+            'Keyboard shortcuts', 'Show shortcut guide', 'Quit PaneReel', 'Close window',
             'Focus left', 'Move column left', 'Workspace up', 'Column to workspace up',
             'Cycle column widths', 'Full-width column', 'Window into column left',
             'Float or tile', 'Switch floating', 'Overview', 'Open Notepad', 'Focus up', 'Fullscreen'
@@ -603,15 +603,15 @@ binds {
         if ($pRpc) { $pRpc.Dispose(); $pRpc = $null }
         foreach ($daemon in $pDaemons) { PStopDaemon $daemon }
         # Nothing this lane started may outlive it: the next lane refuses to run next to a
-        # wiri process it does not own.  Only the PIDs recorded above are ever touched.
+        # panereel process it does not own.  Only the PIDs recorded above are ever touched.
         foreach ($record in $pDaemonRecords.ToArray()) {
             $left = Get-Process -Id $record.pid -ErrorAction SilentlyContinue
-            if ($null -ne $left -and $left.ProcessName -eq 'wiri') {
+            if ($null -ne $left -and $left.ProcessName -eq 'panereel') {
                 $pDetails[($record.name + '-left-running')] = $true
                 Stop-Process -Id $record.pid -Force -ErrorAction SilentlyContinue
             }
         }
-        $env:WIRI_PIPE = $pSavedPipe
+        $env:PANEREEL_PIPE = $pSavedPipe
         PCheckpoint 'snapshotting-real-pointer-settings-again'
         $pAfter = PRealSettings
         $pDetails['real-settings-after'] = $pAfter.Text

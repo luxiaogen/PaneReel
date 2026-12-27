@@ -25,7 +25,7 @@
 //!   relocated to its `workspaces_render_geo` rectangle and rescaled by the zoom, so
 //!   a window is drawn at `zoom * tile size`.
 //!
-//! Windows cannot rescale a live HWND, so wiri draws the same rectangles out of
+//! Windows cannot rescale a live HWND, so panereel draws the same rectangles out of
 //! DWM thumbnails and crops each one to its workspace rectangle, exactly like the
 //! monitor bounds crop already implemented in `overlay::thumbnail_overview`.
 
@@ -144,7 +144,7 @@ pub fn workspace_rects(view: Rect, count: usize, render_index: f64, zoom: f64) -
         .collect()
 }
 
-/// wiri `depth { overview }`: workspace rows away from the current one recede.  A row
+/// panereel `depth { overview }`: workspace rows away from the current one recede.  A row
 /// `distance` rows away is drawn at this share of its size (1 for the current row).
 pub fn depth_scale(distance: f64) -> f64 {
     let d = if distance.is_finite() {
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(rects[2], Rect::new(342, 192 + stride, 683, 384));
     }
 
-    /// wiri `unified-grid` in the overview: with the monitor's one camera, a column at
+    /// panereel `unified-grid` in the overview: with the monitor's one camera, a column at
     /// strip x `k * 416` is drawn at the same screen x in every row, whatever each row's
     /// own remembered offset is (three rows of 4, 2 and 6 equal columns). With the mode
     /// off every row keeps its own camera, which is niri's behaviour, unchanged.

@@ -11,7 +11,7 @@
 function H20RHosts {
     if ($h20rProcId -le 0) { return }
     foreach ($h in [LT]::TopLevel()) {
-        if ([LT]::Class($h) -eq 'WiriRecentWindowsHost' -and [LT]::Pid($h) -eq $h20rProcId) { $h }
+        if ([LT]::Class($h) -eq 'PaneReelRecentWindowsHost' -and [LT]::Pid($h) -eq $h20rProcId) { $h }
     }
 }
 function H20RHost {
@@ -76,8 +76,8 @@ function H20RRelease {
 function H20RShown {
     $hostWindow = H20RHost
     return ($hostWindow -ne [IntPtr]::Zero -and [LT]::IsWindowVisible($hostWindow) -and
-        [LT]::Cloaked($hostWindow) -eq 0 -and (H20RProp 'WiriRecentThumbnailCount') -gt 0 -and
-        (H20RProp 'WiriRecentSelectedWindow') -ne 0)
+        [LT]::Cloaked($hostWindow) -eq 0 -and (H20RProp 'PaneReelRecentThumbnailCount') -gt 0 -and
+        (H20RProp 'PaneReelRecentSelectedWindow') -ne 0)
 }
 function H20ROpen([byte]$trigger = 0x09) {
     [LT]::Key(0x12, $false)
@@ -85,7 +85,7 @@ function H20ROpen([byte]$trigger = 0x09) {
     return (H20RWait { H20RShown })
 }
 function H20RSelected([long]$hwnd) {
-    return (H20RWait { (H20RShown) -and (H20RProp 'WiriRecentSelectedWindow') -eq $hwnd })
+    return (H20RWait { (H20RShown) -and (H20RProp 'PaneReelRecentSelectedWindow') -eq $hwnd })
 }
 function H20RGone { return (H20RWait { @(H20RHosts).Count -eq 0 }) }
 function H20REndSession {
@@ -100,7 +100,7 @@ function H20RHold([int]$durationMs, [IntPtr]$origin, [long]$selected, [string]$h
     do {
         H20RObserve
         $shown = H20RShown; $foreground = [LT]::GetForegroundWindow()
-        $actualSelection = H20RProp 'WiriRecentSelectedWindow'
+        $actualSelection = H20RProp 'PaneReelRecentSelectedWindow'
         if (-not $shown -or $foreground -ne $origin -or $actualSelection -ne $selected) {
             $ok = $false
             if ($null -eq $firstFailure) {
@@ -151,7 +151,7 @@ function H20RFastFocus([IntPtr]$h, [string]$tag, $clock, [int]$deadlineMs) {
 }
 function H20RScope([byte]$key, [long]$scope) {
     H20RTap $key
-    return (H20RWait { (H20RShown) -and (H20RProp 'WiriRecentScope') -eq $scope })
+    return (H20RWait { (H20RShown) -and (H20RProp 'PaneReelRecentScope') -eq $scope })
 }
 
 function H20RReloadConfig([string]$text, [string]$tag) {
@@ -266,15 +266,15 @@ public static class H20RecentNative {
     }
     $h20rOldDpi = [H20RecentNative]::SetThreadDpiAwarenessContext([IntPtr](-4))
     H20RRequire ($h20rOldDpi -ne [IntPtr]::Zero) 'Cannot establish physical-pixel, per-monitor-v2 observation context.'
-    $h20rProc = Start-WiriWithConfig $h20rConfig $h20rLog
+    $h20rProc = Start-PaneReelWithConfig $h20rConfig $h20rLog
     $h20rProcId = $h20rProc.Id
     H20RRequire (-not $h20rProc.HasExited) 'H20 daemon exited during startup.'
     # Cache the live process handle, as Ctl does: otherwise Start-Process's object
     # can report an empty ExitCode after exit even when WaitForExit succeeds.
     $null = $h20rProc.Handle
-    $h20rForms += [TestForms]::OpenKeys('wiri-h20-title-alpha-key-recorder')
-    $h20rForms += [TestForms]::Open('wiri-h20-title-bravo', 130, 90, 120)
-    $h20rForms += [TestForms]::Open('wiri-h20-title-charlie', 70, 150, 120)
+    $h20rForms += [TestForms]::OpenKeys('panereel-h20-title-alpha-key-recorder')
+    $h20rForms += [TestForms]::Open('panereel-h20-title-bravo', 130, 90, 120)
+    $h20rForms += [TestForms]::Open('panereel-h20-title-charlie', 70, 150, 120)
     foreach ($h in $h20rForms) { H20RRequire ($h -ne [IntPtr]::Zero -and [LT]::IsWindow($h)) 'H20 fixture creation failed.' }
     H20RRequire (H20RWait {
         $h20rState.sequence++
@@ -291,9 +291,9 @@ public static class H20RecentNative {
     $h20rEvidence['source_watch'] = $h20rWatch
     try {
         H20RRequire (H20ROpen) 'No visible live recent-windows host after Alt+Tab.'
-        $summary.h20_real_dwm_previews = H20RWait { (H20RShown) -and (H20RProp 'WiriRecentThumbnailCount') -ge 2 }
+        $summary.h20_real_dwm_previews = H20RWait { (H20RShown) -and (H20RProp 'PaneReelRecentThumbnailCount') -ge 2 }
         # Thumbnail count is successful DWM registrations, NEVER the candidate-list length.
-        $h20rEvidence['registered_thumbnails'] = H20RProp 'WiriRecentThumbnailCount'
+        $h20rEvidence['registered_thumbnails'] = H20RProp 'PaneReelRecentThumbnailCount'
         $cycle1 = H20RSelected ([int64]$h20rForms[1])
         H20RTap 0x09; $cycle2 = H20RSelected ([int64]$h20rForms[0])
         try {
@@ -314,8 +314,8 @@ public static class H20RecentNative {
         $scale = $dpiX / 96.0
         $pad = [Math]::Floor(30 * $scale + 0.5)
         $cap = [Math]::Min(96 * $scale, [Math]::Min($mh * 0.5, [Math]::Max(1, $mh - 2 * $pad - 70)))
-        $previewHeight = H20RProp 'WiriRecentPreviewHeight'
-        $source = [LT]::Visible([IntPtr](H20RProp 'WiriRecentSelectedWindow'))
+        $previewHeight = H20RProp 'PaneReelRecentPreviewHeight'
+        $source = [LT]::Visible([IntPtr](H20RProp 'PaneReelRecentSelectedWindow'))
         $sw = [Math]::Max(1, $source.R - $source.L); $sh = [Math]::Max(1, $source.B - $source.T)
         # Require the height limit to bind, so a small source cannot accidentally mask a broken cap.
         $capBinds = ($cap -lt $sh * 0.5 -and $cap -lt $sh * [Math]::Max(1, $mw - 2 * $pad) / $sw)
@@ -489,7 +489,7 @@ recent-windows {
         $h20rOffEvidence.key_log_while_off = [TestForms]::KeyLog()
         $h20rOffEvidence.chord_passed_through = ([TestForms]::KeyLog() -match '(^|,)F8(,|$)')
         # Open and close an owned window while the switcher is off: neither may make a host.
-        $opened = [TestForms]::Open('wiri-h20-off-window', 120, 60, 150)
+        $opened = [TestForms]::Open('panereel-h20-off-window', 120, 60, 150)
         $h20rForms += $opened
         $null = Ctl 'h20-off-focus-new' @('focus-window', [string][int64]$opened)
         $null = H20RWait { [LT]::GetForegroundWindow() -eq $opened } 3000
@@ -576,7 +576,7 @@ recent-windows {
     $h20rWatch = $null
     H20RRelease
     try {
-        if ($null -ne $h20rProc -and -not $h20rProc.HasExited) { Stop-WiriGracefully $h20rProc 'h20-cleanup' }
+        if ($null -ne $h20rProc -and -not $h20rProc.HasExited) { Stop-PaneReelGracefully $h20rProc 'h20-cleanup' }
         $summary['h20_cleanup_no_hosts'] = H20RGone
     } catch { $h20rIssues.Add("Daemon cleanup: $($_.Exception.Message)") }
     finally { if ($null -ne $h20rProc) { $h20rProc.Dispose() } }

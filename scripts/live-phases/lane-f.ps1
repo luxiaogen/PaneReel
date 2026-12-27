@@ -14,13 +14,13 @@
     # Functions mutate this object rather than assigning caller-scoped scalars.
     $fRuntime = @{ serial=0; current=$null; subscriber=$null; events=$null }
     $fSavedEnvironment = @{}
-    foreach ($fKey in @('APPDATA','LOCALAPPDATA','WIRI_PIPE','WIRI_SNAPSHOT_DIR')) {
+    foreach ($fKey in @('APPDATA','LOCALAPPDATA','PANEREEL_PIPE','PANEREEL_SNAPSHOT_DIR')) {
         $fSavedEnvironment[$fKey] = [Environment]::GetEnvironmentVariable($fKey, 'Process')
     }
     # Local scope shadows these harness paths; the caller's config is never written.
     $testRoaming = Join-Path $fDir 'roaming'
     $testLocal = Join-Path $fDir 'local'
-    $cfg = Join-Path $testRoaming 'wiri\config.kdl'
+    $cfg = Join-Path $testRoaming 'panereel\config.kdl'
     $fSnapshots = Join-Path $fDir 'snapshots'
     foreach ($fPath in @((Split-Path $cfg),$testLocal,$fSnapshots)) {
         $null = New-Item -ItemType Directory -Force -Path $fPath
@@ -267,11 +267,11 @@
     function FBegin([string]$phase) {
         FStopSubscriber
         FStop $fRuntime.current $phase
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'Lane F refuses to start while ANY wiri process exists'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'Lane F refuses to start while ANY panereel process exists'
         }
         [IO.File]::WriteAllText($cfg,$fConfig,(New-Object Text.UTF8Encoding($false)))
-        $process = Start-Wiri (Join-Path $fDir "$phase.stderr.log") (Join-Path $fDir "$phase.stdout.log")
+        $process = Start-PaneReel (Join-Path $fDir "$phase.stderr.log") (Join-Path $fDir "$phase.stdout.log")
         [void]$fOwned.Add($process)
         $null = $process.Handle # Retain before any wait or check can fail.
         $fRuntime.current = $process
@@ -414,7 +414,7 @@ public static class LaneFNative {
             foreach (char ch in user.ToString()) safe.Append((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
                 (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-' ? ch : '_');
             if (safe.Length == 0) safe.Append("user");
-            name = "wiri_control_" + safe + "_" + session;
+            name = "panereel_control_" + safe + "_" + session;
         }
         const string prefix = @"\\.\pipe\";
         return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? name.Substring(prefix.Length) : name;
@@ -451,12 +451,12 @@ public static class LaneFNative {
     }
 }
 '@
-        $fPipeName = [LaneFNative]::PipeName($fSavedEnvironment['WIRI_PIPE'])
+        $fPipeName = [LaneFNative]::PipeName($fSavedEnvironment['PANEREEL_PIPE'])
         # Canonicalize only in this lane, then restore the original value verbatim.
-        $env:WIRI_PIPE = '\\.\pipe\' + $fPipeName
+        $env:PANEREEL_PIPE = '\\.\pipe\' + $fPipeName
         # Do not read, overwrite or delete the real snapshot directory, whether
-        # selected by override, APPDATA\wiri\snapshots or USERPROFILE\.wiri\snapshots.
-        $env:WIRI_SNAPSHOT_DIR = $fSnapshots
+        # selected by override, APPDATA\panereel\snapshots or USERPROFILE\.panereel\snapshots.
+        $env:PANEREEL_SNAPSHOT_DIR = $fSnapshots
         $fHome = [Windows.Forms.Screen]::PrimaryScreen.DeviceName
         $fConfig = @'
 animations { off }

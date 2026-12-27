@@ -56,10 +56,10 @@ impl SystemIntegration {
             match action {
                 TrayAction::About => {
                     let _ = self.tray.show_balloon(
-                        "Wiri",
+                        "PaneReel",
                         &format!(
                             "Version {}\nA scrollable tiling window manager for Windows.\n\
-                             https://github.com/jolionlands/wiri",
+                             https://github.com/luxiaogen/PaneReel",
                             env!("CARGO_PKG_VERSION"),
                         ),
                     );
@@ -77,7 +77,7 @@ impl SystemIntegration {
                             tracing::warn!("Tray: screenshot failed: {}", e);
                             let _ = self
                                 .tray
-                                .show_balloon("wiri — screenshot failed", &e.to_string());
+                                .show_balloon("PaneReel — screenshot failed", &e.to_string());
                         }
                     }
                     continue;

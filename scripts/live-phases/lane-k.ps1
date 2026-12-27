@@ -77,11 +77,11 @@ public static class LaneKNative {
         EnumWindows(delegate(IntPtr h,IntPtr unused) {
             uint owner; GetWindowThreadProcessId(h,out owner);
             var cls = new StringBuilder(256); GetClassName(h,cls,256);
-            if (owner==(uint)pid && cls.ToString()=="WiriAnimationLayer" && IsWindowVisible(h))
-            found.Add(new Layer {Hwnd=h.ToInt64(),Source=GetProp(h,"WiriAnimationSource").ToInt64(),
-                Frames=GetProp(h,"WiriAnimationFrames").ToInt64(),Thumbnails=GetProp(h,"WiriAnimationThumbnailCount").ToInt64(),
-                IncomingY=GetProp(h,"WiriAnimationIncomingY").ToInt64(),OutgoingY=GetProp(h,"WiriAnimationOutgoingY").ToInt64(),
-                Kind=(int)GetProp(h,"WiriAnimationKind").ToInt64(),Style=GetLong(h,-20)});
+            if (owner==(uint)pid && cls.ToString()=="PaneReelAnimationLayer" && IsWindowVisible(h))
+            found.Add(new Layer {Hwnd=h.ToInt64(),Source=GetProp(h,"PaneReelAnimationSource").ToInt64(),
+                Frames=GetProp(h,"PaneReelAnimationFrames").ToInt64(),Thumbnails=GetProp(h,"PaneReelAnimationThumbnailCount").ToInt64(),
+                IncomingY=GetProp(h,"PaneReelAnimationIncomingY").ToInt64(),OutgoingY=GetProp(h,"PaneReelAnimationOutgoingY").ToInt64(),
+                Kind=(int)GetProp(h,"PaneReelAnimationKind").ToInt64(),Style=GetLong(h,-20)});
             return true;
         },IntPtr.Zero);
         return found.ToArray();
@@ -99,9 +99,9 @@ public static class LaneKNative {
 }
 '@
         if (-not ('LaneE.Native' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot '..\perf\Native.cs') }
-        if (@(Get-Process wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane K refuses an existing daemon' }
-        $kLog = Join-Path $kDir 'wiri.stderr.log'
-        $kDaemon = Start-WiriWithConfig (KConfig '') $kLog
+        if (@(Get-Process panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Lane K refuses an existing daemon' }
+        $kLog = Join-Path $kDir 'panereel.stderr.log'
+        $kDaemon = Start-PaneReelWithConfig (KConfig '') $kLog
         $null = KCtl 'k-workspace-one' @('action','focus-workspace','2')
         Start-Sleep -Seconds 2
         # Before endpoint: same enabled process, before this lane's transition sequence.
@@ -199,7 +199,7 @@ public static class LaneKNative {
         $kEvidence.resources_after = [LaneE.Native]::ReadResources($kDaemon.Id)
         $kEvidence.idle_after = [LaneE.Native]::Idle($kDaemon.Id,30000)
         $kEvidence.transition_log = @([LaneE.Native]::ReadSharedText($kLog) -split "`n" | Where-Object { $_ -match 'compositor transition' })
-        $kEvidence.binary_sha256 = (Get-FileHash $wiri -Algorithm SHA256).Hash
+        $kEvidence.binary_sha256 = (Get-FileHash $panereel -Algorithm SHA256).Hash
         $kEvidence.measuring_note = 'cpu_ms is whole-process kernel+user delta; not isolated renderer CPU. Idle is one input/IPC-free 30s sleep at each endpoint; context switches are endpoint lower bounds. Shared desktop noise is uncontrolled.'
     } catch { $_ | Out-String | Set-Content (Join-Path $kDir 'error.txt') }
     finally {
@@ -207,7 +207,7 @@ public static class LaneKNative {
             foreach ($kHandle in $kForms) {
                 if ([LT]::IsWindow($kHandle)) { FocusForm $kHandle; $null = CloseFocused $kHandle 'k-cleanup'; Start-Sleep -Milliseconds 350 }
             }
-            Stop-WiriGracefully $kDaemon 'k'
+            Stop-PaneReelGracefully $kDaemon 'k'
         }
         foreach ($kHandle in $kForms) { if ([LT]::IsWindow($kHandle)) { [TestForms]::CloseForm($kHandle) } }
         $kEvidence | ConvertTo-Json -Depth 9 | Set-Content (Join-Path $kDir 'measurement.json')

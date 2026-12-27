@@ -11,15 +11,15 @@
     $hOwned = $null
     $hClients = New-Object 'System.Collections.Generic.List[System.IDisposable]'
     $hSavedConfig = [IO.File]::ReadAllText($cfg)
-    $hSavedPipe = $env:WIRI_PIPE
+    $hSavedPipe = $env:PANEREEL_PIPE
     $hGates = @(
         'h35_json_lines_persistent', 'h35_return_error_then_valid',
-        'h35_unknown_then_valid', 'h35_legacy_wiri_undelimited',
+        'h35_unknown_then_valid', 'h35_legacy_panereel_undelimited',
         'h35_niri_external_requests', 'h35_cli_print_request_offline',
         'h35_cli_raw_request_argument', 'h35_cli_raw_request_stdin',
         'h36_outputs_structure', 'h36_focused_output_structure',
         'h36_keyboard_layouts_structure', 'h36_outputs_read_only',
-        'h37_wiri_event_envelope', 'h37_niri_event_envelope',
+        'h37_panereel_event_envelope', 'h37_niri_event_envelope',
         'h37_focus_timestamp_event', 'h37_window_layout_event',
         'h37_keyboard_layout_event',
         'h38_pick_window_next_click_hwnd', 'h38_pick_window_does_not_activate',
@@ -52,7 +52,7 @@
             ConvertTo-Json -Compress | Add-Content -Encoding UTF8 (Join-Path $hDir 'wire.ndjson')
     }
     function HConnect {
-        $c = New-Object LaneHConnection $env:WIRI_PIPE, $hOwned.Id
+        $c = New-Object LaneHConnection $env:PANEREEL_PIPE, $hOwned.Id
         $hClients.Add($c)
         return $c
     }
@@ -67,7 +67,7 @@
         $c.Send($text + "`n")
         return (HRead $c $label)
     }
-    function HWiriOK($reply) {
+    function HPaneReelOK($reply) {
         return ((HFields $reply @('success', 'schema_version')) -and
             $reply.success -is [bool] -and $reply.success -and $reply.schema_version -eq '1.3')
     }
@@ -145,7 +145,7 @@
     function HFocus([IntPtr]$hwnd, [string]$label) {
         $req = '{"type":"focus_window","data":{"window_hwnd":' + $hwnd.ToInt64() + '}}'
         $r = HRequest $hRpc $label $req
-        if (-not (HWiriOK $r)) { throw "$label failed: $($r | ConvertTo-Json -Compress)" }
+        if (-not (HPaneReelOK $r)) { throw "$label failed: $($r | ConvertTo-Json -Compress)" }
         Start-Sleep -Milliseconds 1400
         if ([LT]::GetForegroundWindow() -ne $hwnd) { throw "$label did not focus the owned probe" }
     }
@@ -312,7 +312,7 @@ public static class LaneHNative {
         ui = new Thread(delegate() {
             try {
                 a = new Form(); b = new Form();
-                a.Text = "wiri-lane-h-focus-anchor"; b.Text = "wiri-lane-h-pick-target (blue client)";
+                a.Text = "panereel-lane-h-focus-anchor"; b.Text = "panereel-lane-h-pick-target (blue client)";
                 foreach (Form f in new Form[] { a, b }) {
                     f.Width = 500; f.Height = 360; f.BackColor = Color.FromArgb(48,136,216);
                     f.StartPosition = FormStartPosition.WindowsDefaultLocation;
@@ -322,7 +322,7 @@ public static class LaneHNative {
                 Application.AddMessageFilter(new ProbeInputFilter());
                 a.Show(); b.Show(); A = a.Handle; B = b.Handle;
                 // Installed after the daemon: newest low-level hooks run first,
-                // so we see both halves even when wiri consumes the pair.
+                // so we see both halves even when panereel consumes the pair.
                 mouseHook = SetWindowsHookEx(14, mouseProc, GetModuleHandle(null), 0);
                 keyHook = SetWindowsHookEx(13, keyProc, GetModuleHandle(null), 0);
                 if (mouseHook == IntPtr.Zero || keyHook == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -459,10 +459,10 @@ public static class LaneHNative {
 '@
         # Offline print-request must work without any daemon at the chosen pipe.
         # --print-request is tested before starting this lane's daemon.
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'Lane H refuses to run while an existing wiri instance is present'
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'Lane H refuses to run while an existing panereel instance is present'
         }
-        $env:WIRI_PIPE = '\\.\pipe\wiri_live_h_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+        $env:PANEREEL_PIPE = '\\.\pipe\panereel_live_h_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
         $hPrint = HCLI 'print-request-offline' @('--print-request', 'msg', 'outputs')
         $hPrinted = $hPrint.Out | ConvertFrom-Json
         $hPrintRaw = HCLI 'print-raw-offline' @('raw-request', '"KeyboardLayouts"', '--print-request')
@@ -472,7 +472,7 @@ public static class LaneHNative {
         # Empty/minimal isolated configuration: no output block, no display
         # actions, no pointer-follow or warp, and no test binds are needed.
         [IO.File]::WriteAllText($cfg, "input {`n    mod-key `"ctrl-alt`"`n}`n", (New-Object Text.UTF8Encoding($false)))
-        $hOwned = Start-Wiri (Join-Path $hDir 'wiri.stderr.log') (Join-Path $hDir 'wiri.stdout.log')
+        $hOwned = Start-PaneReel (Join-Path $hDir 'panereel.stderr.log') (Join-Path $hDir 'panereel.stdout.log')
         $null = $hOwned.Handle # Retain immediately; never rediscover by PID/name.
         Start-Sleep -Seconds 4
         if ($hOwned.HasExited) { throw "Lane H daemon exited (PID $($hOwned.Id))" }
@@ -484,22 +484,22 @@ public static class LaneHNative {
             HWire 'pipeline' 'request' '{"type":"version"}\n{"type":"windows"}\n'
             $hVersion = HRead $hRpc 'pipeline-version'
             $hWindows = HRead $hRpc 'pipeline-windows'
-            HGate 'h35_json_lines_persistent' ((HWiriOK $hVersion) -and (HWiriOK $hWindows) -and
+            HGate 'h35_json_lines_persistent' ((HPaneReelOK $hVersion) -and (HPaneReelOK $hWindows) -and
                 $hVersion.result.version -is [string] -and $hWindows.result.windows -is [Array]) @($hVersion, $hWindows)
             $hErrorReply = HRequest $hRpc 'return-error' '{"type":"return_error"}'
             $hAfter = HRequest $hRpc 'after-return-error' '{"type":"version"}'
             HGate 'h35_return_error_then_valid' ($hErrorReply.success -eq $false -and
-                $hErrorReply.schema_version -eq '1.3' -and $hErrorReply.error -ceq 'example error requested by ReturnError' -and (HWiriOK $hAfter)) @($hErrorReply, $hAfter)
+                $hErrorReply.schema_version -eq '1.3' -and $hErrorReply.error -ceq 'example error requested by ReturnError' -and (HPaneReelOK $hAfter)) @($hErrorReply, $hAfter)
             $hUnknown = HRequest $hRpc 'unknown' '{"type":"lane_h_unknown_request"}'
             $hAfter = HRequest $hRpc 'after-unknown' '{"type":"windows"}'
             HGate 'h35_unknown_then_valid' ($hUnknown.success -eq $false -and $hUnknown.error -is [string] -and
-                $hUnknown.schema_version -eq '1.3' -and (HWiriOK $hAfter)) @($hUnknown, $hAfter)
+                $hUnknown.schema_version -eq '1.3' -and (HPaneReelOK $hAfter)) @($hUnknown, $hAfter)
             $hLegacy = HConnect
             try {
                 HWire 'legacy' 'request' '{"type":"version"}'
-                $hLegacy.Send('{"type":"version"}') # deliberately NO LF; wiri legacy only
+                $hLegacy.Send('{"type":"version"}') # deliberately NO LF; panereel legacy only
                 $hLegacyReply = HRead $hLegacy 'legacy'
-                HGate 'h35_legacy_wiri_undelimited' (HWiriOK $hLegacyReply) $hLegacyReply
+                HGate 'h35_legacy_panereel_undelimited' (HPaneReelOK $hLegacyReply) $hLegacyReply
             } finally { $hLegacy.Dispose() }
             $hNiriVersion = HRequest $hRpc 'niri-string' '"Version"'
             $hNiriWindows = HRequest $hRpc 'niri-object' '{"Windows":null}'
@@ -521,7 +521,7 @@ public static class LaneHNative {
             $hStdinOmitted = HCLI 'raw-stdin-omitted' @('raw-request') '{"type":"version"}'
             $hOmittedReply = $hStdinOmitted.Out | ConvertFrom-Json
             HGate 'h35_cli_raw_request_stdin' ($hStdin.Rc -eq '0' -and (HNiriOK $hStdinReply 'KeyboardLayouts') -and
-                $hStdinOmitted.Rc -eq '0' -and (HWiriOK $hOmittedReply)) @($hStdinReply, $hOmittedReply)
+                $hStdinOmitted.Rc -eq '0' -and (HPaneReelOK $hOmittedReply)) @($hStdinReply, $hOmittedReply)
         } catch { HError 'h35-cli' $_ }
 
         try {
@@ -529,23 +529,23 @@ public static class LaneHNative {
             $hOutputs = HRequest $hRpc 'outputs' '"Outputs"'
             $hFocusedOutput = HRequest $hRpc 'focused-output' '"FocusedOutput"'
             $hKeyboard = HRequest $hRpc 'keyboard-layouts' '"KeyboardLayouts"'
-            $hWiriOutputs = HRequest $hRpc 'wiri-outputs' '{"type":"outputs"}'
-            $hWiriFocused = HRequest $hRpc 'wiri-focused-output' '{"type":"focused_output"}'
-            $hWiriKeyboard = HRequest $hRpc 'wiri-keyboard-layouts' '{"type":"keyboard_layouts"}'
+            $hPaneReelOutputs = HRequest $hRpc 'panereel-outputs' '{"type":"outputs"}'
+            $hPaneReelFocused = HRequest $hRpc 'panereel-focused-output' '{"type":"focused_output"}'
+            $hPaneReelKeyboard = HRequest $hRpc 'panereel-keyboard-layouts' '{"type":"keyboard_layouts"}'
             $hOutputProps = @($hOutputs.Ok.Outputs.PSObject.Properties)
             $hOutputValid = (HNiriOK $hOutputs 'Outputs') -and $hOutputProps.Count -gt 0
             foreach ($hOutputProp in $hOutputProps) {
                 $hOutputValid = $hOutputValid -and (HOutput $hOutputProp.Value) -and $hOutputProp.Name -ceq $hOutputProp.Value.name
             }
-            HGate 'h36_outputs_structure' ($hOutputValid -and (HWiriOK $hWiriOutputs) -and
-                (($hWiriOutputs.result.outputs | ConvertTo-Json -Depth 12 -Compress) -ceq ($hOutputs.Ok.Outputs | ConvertTo-Json -Depth 12 -Compress))) @($hOutputs, $hWiriOutputs)
+            HGate 'h36_outputs_structure' ($hOutputValid -and (HPaneReelOK $hPaneReelOutputs) -and
+                (($hPaneReelOutputs.result.outputs | ConvertTo-Json -Depth 12 -Compress) -ceq ($hOutputs.Ok.Outputs | ConvertTo-Json -Depth 12 -Compress))) @($hOutputs, $hPaneReelOutputs)
             $hFO = $hFocusedOutput.Ok.FocusedOutput
             HGate 'h36_focused_output_structure' ((HNiriOK $hFocusedOutput 'FocusedOutput') -and
                 ($null -eq $hFO -or ((HOutput $hFO) -and (HHas $hOutputs.Ok.Outputs $hFO.name))) -and
-                (HWiriOK $hWiriFocused) -and (HHas $hWiriFocused.result 'focused_output')) @($hFocusedOutput, $hWiriFocused)
+                (HPaneReelOK $hPaneReelFocused) -and (HHas $hPaneReelFocused.result 'focused_output')) @($hFocusedOutput, $hPaneReelFocused)
             HGate 'h36_keyboard_layouts_structure' ((HNiriOK $hKeyboard 'KeyboardLayouts') -and
-                (HKeyboard $hKeyboard.Ok.KeyboardLayouts) -and (HWiriOK $hWiriKeyboard) -and
-                (HKeyboard $hWiriKeyboard.result.keyboard_layouts)) @($hKeyboard, $hWiriKeyboard)
+                (HKeyboard $hKeyboard.Ok.KeyboardLayouts) -and (HPaneReelOK $hPaneReelKeyboard) -and
+                (HKeyboard $hPaneReelKeyboard.result.keyboard_layouts)) @($hKeyboard, $hPaneReelKeyboard)
             $hDisplayAfter = [LaneHNative]::DisplayFingerprint()
             HGate 'h36_outputs_read_only' ($hDisplayBefore -ceq $hDisplayAfter) @($hDisplayBefore, $hDisplayAfter, 'Only Outputs/FocusedOutput/KeyboardLayouts queries; no Output action sent')
         } catch { HError 'h36' $_ }
@@ -555,36 +555,36 @@ public static class LaneHNative {
         HFocus ([LaneHNative]::A) 'probe-focus'
         $hEventsNiri = HConnect
         $hNiriAck = HRequest $hEventsNiri 'niri-subscribe' '"EventStream"'
-        $hEventsWiri = HConnect
-        $hWiriAck = HRequest $hEventsWiri 'wiri-subscribe' '{"type":"subscribe_events","data":{"event_types":[]}}'
+        $hEventsPaneReel = HConnect
+        $hPaneReelAck = HRequest $hEventsPaneReel 'panereel-subscribe' '{"type":"subscribe_events","data":{"event_types":[]}}'
         $hReplayNiri = HEvents $hEventsNiri 'niri-replay'
-        $hReplayWiri = HEvents $hEventsWiri 'wiri-replay'
+        $hReplayPaneReel = HEvents $hEventsPaneReel 'panereel-replay'
         HGate 'h37_niri_event_envelope' ($hNiriAck.Ok -ceq 'Handled' -and
             @($hReplayNiri | Where-Object { (HHas $_ 'WindowsChanged') -and (HHas $_.WindowsChanged 'windows') -and -not (HHas $_ 'type') }).Count -eq 1) $hReplayNiri
-        HGate 'h37_wiri_event_envelope' ((HWiriOK $hWiriAck) -and
-            @($hReplayWiri | Where-Object { $_.type -ceq 'windows_changed' -and (HHas $_.data 'windows') }).Count -eq 1) $hReplayWiri
+        HGate 'h37_panereel_event_envelope' ((HPaneReelOK $hPaneReelAck) -and
+            @($hReplayPaneReel | Where-Object { $_.type -ceq 'windows_changed' -and (HHas $_.data 'windows') }).Count -eq 1) $hReplayPaneReel
         try {
             $hBeforeFocus = HRequest $hRpc 'focus-baseline' '"Windows"'
             HFocus ([LaneHNative]::B) 'focus-b'
             HFocus ([LaneHNative]::A) 'focus-a'
             $hAfterFocus = HRequest $hRpc 'focus-final' '"Windows"'
             $hFocusNiri = HEvents $hEventsNiri 'focus-niri'
-            $hFocusWiri = HEvents $hEventsWiri 'focus-wiri'
+            $hFocusPaneReel = HEvents $hEventsPaneReel 'focus-panereel'
             $hAId = [LaneHNative]::A.ToInt64()
             $hOldA = @($hBeforeFocus.Ok.Windows | Where-Object { $_.id -eq $hAId })
             $hNewA = @($hAfterFocus.Ok.Windows | Where-Object { $_.id -eq $hAId })
             $hTimestampNiri = @($hFocusNiri | Where-Object { (HHas $_ 'WindowFocusTimestampChanged') -and $_.WindowFocusTimestampChanged.id -eq $hAId })
-            $hTimestampWiri = @($hFocusWiri | Where-Object { $_.type -ceq 'window_focus_timestamp_changed' -and $_.data.id -eq $hAId })
-            $hFocusValid = $hOldA.Count -eq 1 -and $hNewA.Count -eq 1 -and $hTimestampNiri.Count -gt 0 -and $hTimestampWiri.Count -gt 0
+            $hTimestampPaneReel = @($hFocusPaneReel | Where-Object { $_.type -ceq 'window_focus_timestamp_changed' -and $_.data.id -eq $hAId })
+            $hFocusValid = $hOldA.Count -eq 1 -and $hNewA.Count -eq 1 -and $hTimestampNiri.Count -gt 0 -and $hTimestampPaneReel.Count -gt 0
             if ($hFocusValid) {
                 $hStamp = $hNewA[0].focus_timestamp
                 $hOldStamp = $hOldA[0].focus_timestamp
                 $hFocusValid = (HTimestamp $hStamp) -and (HTimestamp $hOldStamp) -and
                     ($hStamp.secs -gt $hOldStamp.secs -or ($hStamp.secs -eq $hOldStamp.secs -and $hStamp.nanos -gt $hOldStamp.nanos)) -and
                     (($hTimestampNiri[-1].WindowFocusTimestampChanged.focus_timestamp | ConvertTo-Json -Compress) -ceq ($hStamp | ConvertTo-Json -Compress)) -and
-                    (($hTimestampWiri[-1].data.focus_timestamp | ConvertTo-Json -Compress) -ceq ($hStamp | ConvertTo-Json -Compress))
+                    (($hTimestampPaneReel[-1].data.focus_timestamp | ConvertTo-Json -Compress) -ceq ($hStamp | ConvertTo-Json -Compress))
             }
-            HGate 'h37_focus_timestamp_event' $hFocusValid @($hBeforeFocus, $hAfterFocus, $hFocusNiri, $hFocusWiri)
+            HGate 'h37_focus_timestamp_event' $hFocusValid @($hBeforeFocus, $hAfterFocus, $hFocusNiri, $hFocusPaneReel)
         } catch { HError 'h37-focus' $_ }
         try {
             HFocus ([LaneHNative]::A) 'layout-focus'
@@ -592,15 +592,15 @@ public static class LaneHNative {
             Start-Sleep -Milliseconds 1200
             $hLayoutBefore = HRequest $hRpc 'layout-before' '"Windows"'
             $null = HEvents $hEventsNiri 'layout-drain-niri' 300
-            $null = HEvents $hEventsWiri 'layout-drain-wiri' 300
+            $null = HEvents $hEventsPaneReel 'layout-drain-panereel' 300
             $hResize = HRequest $hRpc 'layout-width-change' '{"type":"set_column_width","data":{"preset":"65%"}}'
             Start-Sleep -Milliseconds 1200
             $hLayoutAfter = HRequest $hRpc 'layout-after' '"Windows"'
             $hLayoutNiri = HEvents $hEventsNiri 'layout-niri'
-            $hLayoutWiri = HEvents $hEventsWiri 'layout-wiri'
+            $hLayoutPaneReel = HEvents $hEventsPaneReel 'layout-panereel'
             $hBeforeA = @($hLayoutBefore.Ok.Windows | Where-Object { $_.id -eq [LaneHNative]::A.ToInt64() })
             $hAfterA = @($hLayoutAfter.Ok.Windows | Where-Object { $_.id -eq [LaneHNative]::A.ToInt64() })
-            $hNiriMatch = $false; $hWiriMatch = $false
+            $hNiriMatch = $false; $hPaneReelMatch = $false
             foreach ($hEvent in $hLayoutNiri) {
                 if (HHas $hEvent 'WindowLayoutsChanged') {
                     foreach ($hChange in $hEvent.WindowLayoutsChanged.changes) {
@@ -608,15 +608,15 @@ public static class LaneHNative {
                     }
                 }
             }
-            foreach ($hEvent in $hLayoutWiri) {
+            foreach ($hEvent in $hLayoutPaneReel) {
                 if ($hEvent.type -ceq 'window_layouts_changed') {
                     foreach ($hChange in $hEvent.data.changes) {
-                        if ($hChange.Count -eq 2 -and $hChange[0] -eq [LaneHNative]::A.ToInt64() -and (HLayout $hChange[1])) { $hWiriMatch = $true }
+                        if ($hChange.Count -eq 2 -and $hChange[0] -eq [LaneHNative]::A.ToInt64() -and (HLayout $hChange[1])) { $hPaneReelMatch = $true }
                     }
                 }
             }
-            HGate 'h37_window_layout_event' ((HWiriOK $hResize) -and $hBeforeA.Count -eq 1 -and $hAfterA.Count -eq 1 -and
-                $hBeforeA[0].layout.tile_size[0] -ne $hAfterA[0].layout.tile_size[0] -and $hNiriMatch -and $hWiriMatch) @($hLayoutBefore, $hLayoutAfter, $hLayoutNiri, $hLayoutWiri)
+            HGate 'h37_window_layout_event' ((HPaneReelOK $hResize) -and $hBeforeA.Count -eq 1 -and $hAfterA.Count -eq 1 -and
+                $hBeforeA[0].layout.tile_size[0] -ne $hAfterA[0].layout.tile_size[0] -and $hNiriMatch -and $hPaneReelMatch) @($hLayoutBefore, $hLayoutAfter, $hLayoutNiri, $hLayoutPaneReel)
         } catch { HError 'h37-layout' $_ }
         try {
             HFocus ([LaneHNative]::A) 'keyboard-focus'
@@ -632,16 +632,16 @@ public static class LaneHNative {
                 try {
                     $hKBefore = HRequest $hRpc 'keyboard-before' '"KeyboardLayouts"'
                     $null = HEvents $hEventsNiri 'keyboard-drain-niri' 300
-                    $null = HEvents $hEventsWiri 'keyboard-drain-wiri' 300
+                    $null = HEvents $hEventsPaneReel 'keyboard-drain-panereel' 300
                     [LaneHNative]::SetLayout($hOtherLayout[0])
                     Start-Sleep -Milliseconds 1200
                     $hKAfter = HRequest $hRpc 'keyboard-after' '"KeyboardLayouts"'
                     $hKNiri = HEvents $hEventsNiri 'keyboard-niri'
-                    $hKWiri = HEvents $hEventsWiri 'keyboard-wiri'
+                    $hKPaneReel = HEvents $hEventsPaneReel 'keyboard-panereel'
                     $hKN = @($hKNiri | Where-Object { (HHas $_ 'KeyboardLayoutSwitched') -and $_.KeyboardLayoutSwitched.idx -eq $hKAfter.Ok.KeyboardLayouts.current_idx })
-                    $hKW = @($hKWiri | Where-Object { $_.type -ceq 'keyboard_layout_switched' -and $_.data.idx -eq $hKAfter.Ok.KeyboardLayouts.current_idx })
+                    $hKW = @($hKPaneReel | Where-Object { $_.type -ceq 'keyboard_layout_switched' -and $_.data.idx -eq $hKAfter.Ok.KeyboardLayouts.current_idx })
                     HGate 'h37_keyboard_layout_event' ((HKeyboard $hKAfter.Ok.KeyboardLayouts) -and
-                        $hKBefore.Ok.KeyboardLayouts.current_idx -ne $hKAfter.Ok.KeyboardLayouts.current_idx -and $hKN.Count -gt 0 -and $hKW.Count -gt 0) @($hKBefore, $hKAfter, $hKNiri, $hKWiri)
+                        $hKBefore.Ok.KeyboardLayouts.current_idx -ne $hKAfter.Ok.KeyboardLayouts.current_idx -and $hKN.Count -gt 0 -and $hKW.Count -gt 0) @($hKBefore, $hKAfter, $hKNiri, $hKPaneReel)
                 } finally {
                     HFocus ([LaneHNative]::A) 'keyboard-restore-focus'
                     [LaneHNative]::SetLayout($hOriginalLayout)
@@ -730,14 +730,14 @@ public static class LaneHNative {
             $hOldReply = $hOldCli.Out | ConvertFrom-Json
             $hNewReply = $hNewCli.Out | ConvertFrom-Json
             $hOldRows = @($hOldReply.result | Where-Object { $_.hwnd -eq [LaneHNative]::A.ToInt64() -or $_.hwnd -eq [LaneHNative]::B.ToInt64() })
-            $hOldValid = $hOldCli.Rc -eq '0' -and (HWiriOK $hOldReply) -and $hOldReply.result -is [Array] -and $hOldRows.Count -eq 2
+            $hOldValid = $hOldCli.Rc -eq '0' -and (HPaneReelOK $hOldReply) -and $hOldReply.result -is [Array] -and $hOldRows.Count -eq 2
             foreach ($hRow in $hOldRows) {
                 $hOldValid = $hOldValid -and (HFields $hRow @('hwnd', 'title', 'class_name', 'process_id', 'x', 'y', 'width', 'height')) -and
                     -not (HHas $hRow 'id') -and $hRow.process_id -eq $PID -and $hRow.width -gt 0 -and $hRow.height -gt 0
             }
             HGate 'h39_cli_window_list_legacy_shape' $hOldValid $hOldReply
             $hNewRows = @($hNewReply.result.windows | Where-Object { $_.id -eq [LaneHNative]::A.ToInt64() -or $_.id -eq [LaneHNative]::B.ToInt64() })
-            $hNewValid = $hNewCli.Rc -eq '0' -and (HWiriOK $hNewReply) -and $hNewReply.result.windows -is [Array] -and $hNewRows.Count -eq 2
+            $hNewValid = $hNewCli.Rc -eq '0' -and (HPaneReelOK $hNewReply) -and $hNewReply.result.windows -is [Array] -and $hNewRows.Count -eq 2
             foreach ($hRow in $hNewRows) { $hNewValid = $hNewValid -and (HWindow $hRow) -and -not (HHas $hRow 'hwnd') -and $hRow.pid -eq $PID }
             HGate 'h39_cli_windows_niri_shape' $hNewValid $hNewReply
         } catch { HError 'h39-cli-shapes' $_ }
@@ -753,7 +753,7 @@ public static class LaneHNative {
             try {
                 # Verify server PID and quit on that exact connected handle.
                 # An inherited pipe override is never used for blind shutdown.
-                $hQuit = New-Object LaneHConnection $env:WIRI_PIPE, $hOwned.Id
+                $hQuit = New-Object LaneHConnection $env:PANEREEL_PIPE, $hOwned.Id
                 try { $hQuit.Send("{`"type`":`"quit`"}`n") } finally { $hQuit.Dispose() }
             } catch { HError 'cleanup-quit' $_ }
             if (-not $hOwned.WaitForExit(2500)) {
@@ -763,11 +763,11 @@ public static class LaneHNative {
         }
         try { [IO.File]::WriteAllText($cfg, $hSavedConfig, (New-Object Text.UTF8Encoding($false))) }
         catch { HError 'cleanup-config-restore' $_ }
-        finally { $env:WIRI_PIPE = $hSavedPipe }
-        $hDetails['assumptions'] = @('IPC schema 1.3; user/session pipe or WIRI_PIPE; every connection verifies retained daemon PID',
-            'niri requests are LF-delimited; only legacy wiri is tested without LF',
+        finally { $env:PANEREEL_PIPE = $hSavedPipe }
+        $hDetails['assumptions'] = @('IPC schema 1.3; user/session pipe or PANEREEL_PIPE; every connection verifies retained daemon PID',
+            'niri requests are LF-delimited; only legacy panereel is tested without LF',
             'No display/output setting request, layout install, network, load or unrelated process shutdown',
-            'Picks use SendInput with owned A foreground/B client guards; observer hooks see injected down/up before wiri; app message filters require zero leaked down/up messages',
+            'Picks use SendInput with owned A foreground/B client guards; observer hooks see injected down/up before panereel; app message filters require zero leaked down/up messages',
             'Bounded registration/input/drain sleeps (500/80/350ms), 3500ms reply budget; disconnect cancels input-free picks pending beyond 1500ms',
             'Interactive unlocked SDR desktop with visible blue probe client; no display settings changed; keyboard-only unsupported-host skip is null')
         $hDetails | ConvertTo-Json -Depth 16 | Set-Content -Encoding UTF8 (Join-Path $hDir 'evidence.json')

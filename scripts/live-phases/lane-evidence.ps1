@@ -1,26 +1,26 @@
 # Lane EVIDENCE (H95): the precise desktop checks that were missing for parity rows whose
 # behaviour exists and is unit-tested but had no live observation of exactly that behaviour:
 #   * the overview's workspace shadow is painted where `overview { workspace-shadow { } }`
-#     puts it (niri niri-config/src/misc.rs workspace-shadow; wiri
+#     puts it (niri niri-config/src/misc.rs workspace-shadow; panereel
 #     overlay/overview_appearance.rs::background, offset/spread/softness scaled by the camera
 #     zoom), and `off` stops it;
 #   * the deprecated per-output `background-color` (niri moved it to `layout`) reaches the
 #     overview backdrop when `overview { backdrop-color }` is not written;
 #   * `center-column` centres the focused column at the view centre for first and last
 #     columns of different fixed widths (niri src/input/mod.rs CenterColumn ->
-#     src/layout/scrolling.rs centre_focused_column; wiri engine::center_focused_column uses
+#     src/layout/scrolling.rs centre_focused_column; panereel engine::center_focused_column uses
 #     reveal_with_policy(Always) and allows the negative leading space);
 #   * the tab indicator paints niri's urgent colour on the urgent tab, overriding the tab
 #     selection, and goes back to the inactive colour when urgency is cleared (niri
-#     src/layout/scrolling.rs tab_indicator: urgent / active / inactive; wiri
+#     src/layout/scrolling.rs tab_indicator: urgent / active / inactive; panereel
 #     layout/engine/decor.rs::tab_specs, unit-tested only until now);
 #   * Mod+left-drag moves a floating window, Mod+right-drag resizes it, and Escape cancels
 #     the grab back to the pre-drag geometry (niri src/layout/floating.rs interactive move and
-#     resize for the floating layer; wiri input/low_level_hook.rs grab + engine/interactive.rs
+#     resize for the floating layer; panereel input/low_level_hook.rs grab + engine/interactive.rs
 #     + layout/engine/native_move.rs::finish_native_move's FloatHome branch);
 #   * `toggle-keyboard-shortcuts-inhibit` swallows exactly the enables that are inhibitable,
 #     while the toggle itself and `allow-inhibiting=false` keeps working (niri
-#     src/input/mod.rs KeyboardShortcutsInhibitState; wiri input/keyboard.rs KeyboardEngine).
+#     src/input/mod.rs KeyboardShortcutsInhibitState; panereel input/keyboard.rs KeyboardEngine).
 #
 # What these gates can and cannot show:
 #   * Every observation is a real screen pixel (CopyFromScreen) or a real DWM-visible window
@@ -176,10 +176,10 @@ function EvRgb([string]$hex) {
              [Convert]::ToInt32($h.Substring(2, 2), 16),
              [Convert]::ToInt32($h.Substring(4, 2), 16))
 }
-function EvHost { return [LaneEvidenceNative]::FindClass('WiriThumbnailOverviewHost') }
+function EvHost { return [LaneEvidenceNative]::FindClass('PaneReelThumbnailOverviewHost') }
 function EvProp([IntPtr]$h, [string]$name) {
     if ($h -eq [IntPtr]::Zero) { return 0 }
-    return [LaneEvidenceNative]::Prop($h, ('WiriOverview' + $name))
+    return [LaneEvidenceNative]::Prop($h, ('PaneReelOverview' + $name))
 }
 function EvWaitOverview([int]$zoomMillionths, [int]$seconds = 5) {
     for ($i = 0; $i -lt ($seconds * 10); $i++) {
@@ -295,7 +295,7 @@ overview { zoom 0.5; backdrop-color "#102030"; workspace-shadow { off; }; }
 $h95Process = $null
 $h95Forms = New-Object System.Collections.ArrayList
 try {
-    $h95Process = Start-WiriWithConfig $h95Base (Join-Path $h95Dir 'base.stderr.log')
+    $h95Process = Start-PaneReelWithConfig $h95Base (Join-Path $h95Dir 'base.stderr.log')
     if ($null -eq $h95Process -or $h95Process.HasExited) { throw 'H95 daemon did not start' }
     $null = EvWinList 'start'
 
@@ -317,7 +317,7 @@ overview {
 }
 '@
         EvReload $h95ShadowOn 'shadow-on'
-        $h95Form = [TestForms]::Open('wiri-h95-shadow', 80, 120, 160); $h95Forms.Add($h95Form) | Out-Null
+        $h95Form = [TestForms]::Open('panereel-h95-shadow', 80, 120, 160); $h95Forms.Add($h95Form) | Out-Null
         Start-Sleep -Milliseconds 1500
         EvAction 'open-overview' @('toggle-overview')
         $h95Host = EvWaitOverview 500000
@@ -373,7 +373,7 @@ output r#"$h95Name"# { background-color "#204060"; }
 overview { zoom 0.5; workspace-shadow { off; }; }
 "@
         EvReload $h95Deprecated 'deprecated-background'
-        $h95Form2 = [TestForms]::Open('wiri-h95-backdrop', 90, 130, 170); $h95Forms.Add($h95Form2) | Out-Null
+        $h95Form2 = [TestForms]::Open('panereel-h95-backdrop', 90, 130, 170); $h95Forms.Add($h95Form2) | Out-Null
         Start-Sleep -Milliseconds 1500
         EvAction 'open-overview-2' @('open-overview')
         $h95Host = EvWaitOverview 500000
@@ -410,10 +410,10 @@ layout {
 '@
         EvReload $h95Centered 'centre-column'
         EvCloseForms
-        $h95Narrow = [TestForms]::Open('wiri-h95-narrow', 70, 140, 90); $h95Forms.Add($h95Narrow) | Out-Null
+        $h95Narrow = [TestForms]::Open('panereel-h95-narrow', 70, 140, 90); $h95Forms.Add($h95Narrow) | Out-Null
         Start-Sleep -Milliseconds 1400
         EvAction 'narrow-width' @('set-column-width', '320')
-        $h95Wide = [TestForms]::Open('wiri-h95-wide', 70, 110, 200); $h95Forms.Add($h95Wide) | Out-Null
+        $h95Wide = [TestForms]::Open('panereel-h95-wide', 70, 110, 200); $h95Forms.Add($h95Wide) | Out-Null
         Start-Sleep -Milliseconds 1400
         EvAction 'wide-width' @('set-column-width', '640')
         # The wide window opened as a new column right of the narrow one and has the focus.
@@ -481,9 +481,9 @@ layout {
         # precondition below then holds by construction instead of depending on what the rest of
         # the desktop holds, and the two fixtures are that row's first and second column.
         EvAction 'tab-workspace' @('focus-workspace', '2')
-        $h95TabA = [TestForms]::Open('wiri-h95-tab-a', 60, 160, 60); $h95Forms.Add($h95TabA) | Out-Null
+        $h95TabA = [TestForms]::Open('panereel-h95-tab-a', 60, 160, 60); $h95Forms.Add($h95TabA) | Out-Null
         Start-Sleep -Milliseconds 1400
-        $h95TabB = [TestForms]::Open('wiri-h95-tab-b', 160, 60, 160); $h95Forms.Add($h95TabB) | Out-Null
+        $h95TabB = [TestForms]::Open('panereel-h95-tab-b', 160, 60, 160); $h95Forms.Add($h95TabB) | Out-Null
         Start-Sleep -Milliseconds 1600
         $h95List = EvWinList 'tabs-before'
         $h95EA = WinOf $h95List $h95TabA
@@ -507,7 +507,7 @@ layout {
         if ($h95Visible.Count -ne 1) { throw 'H95 tabbed column does not show exactly one owned tab' }
         $h95Shown = [IntPtr]$h95Visible[0]
         $h95Hidden = if ([int64]$h95Shown -eq [int64]$h95TabA) { $h95TabB } else { $h95TabA }
-        $h95Hosts = @([LT]::TopLevel() | Where-Object { [LT]::Title($_) -like 'WiriDecor Tabs *' })
+        $h95Hosts = @([LT]::TopLevel() | Where-Object { [LT]::Title($_) -like 'PaneReelDecor Tabs *' })
         if ($h95Hosts.Count -ne 1) { throw "H95 expected one owned tab indicator host, saw $($h95Hosts.Count)" }
         $h95Indicator = EvFrameRect $h95Hosts[0]
         if ($h95Indicator.W -lt 8 -or $h95Indicator.H -lt 60) { throw 'H95 tab indicator host is too small to sample' }
@@ -576,11 +576,11 @@ layout {
     focus-ring { off; }
     shadow { off; }
 }
-window-rule { match title="^wiri-h95-float$"; open-floating true; }
+window-rule { match title="^panereel-h95-float$"; open-floating true; }
 '@
         EvReload $h95Floats 'floating'
         EvCloseForms
-        $h95Float = [TestForms]::Open('wiri-h95-float', 90, 90, 200); $h95Forms.Add($h95Float) | Out-Null
+        $h95Float = [TestForms]::Open('panereel-h95-float', 90, 90, 200); $h95Forms.Add($h95Float) | Out-Null
         Start-Sleep -Milliseconds 1800
         $h95FloatEntry = WinOf (EvWinList 'float-before') $h95Float
         if ($null -eq $h95FloatEntry -or -not $h95FloatEntry.floating) {
@@ -708,8 +708,8 @@ window-rule { match title="^wiri-h95-float$"; open-floating true; }
     # ---- Group 5: the shortcut inhibitor blocks exactly the inhibitable binds --------------
     # niri's keyboard-shortcuts inhibitor swallows the enables that are inhibitable, while the
     # toggle itself and every `allow-inhibiting=false` enable keep working (niri
-    # src/input/mod.rs KeyboardShortcutsInhibitState; wiri input/keyboard.rs KeyboardEngine).
-    # Every observation is a `wiri-ctl window-list` field, so a "the bind fired" result is the
+    # src/input/mod.rs KeyboardShortcutsInhibitState; panereel input/keyboard.rs KeyboardEngine).
+    # Every observation is a `panereel-ctl window-list` field, so a "the bind fired" result is the
     # engine's own state and never a timing guess.
     try {
         $h95Inhibit = @'
@@ -729,7 +729,7 @@ binds {
 '@
         EvReload $h95Inhibit 'inhibit'
         EvCloseForms
-        $h95InhibitForm = [TestForms]::Open('wiri-h95-inhibit', 60, 100, 140); $h95Forms.Add($h95InhibitForm) | Out-Null
+        $h95InhibitForm = [TestForms]::Open('panereel-h95-inhibit', 60, 100, 140); $h95Forms.Add($h95InhibitForm) | Out-Null
         Start-Sleep -Milliseconds 1600
         $null = EvOwnForeground $h95InhibitForm
         $h95InhibitState = {
@@ -769,7 +769,7 @@ binds {
 } finally {
     # Never strand a synthetic held button or Alt, even when a group threw mid-drag.
     EvReleaseAll
-    if ($null -ne $h95Process -and -not $h95Process.HasExited) { Stop-WiriGracefully $h95Process 'h95-final' }
+    if ($null -ne $h95Process -and -not $h95Process.HasExited) { Stop-PaneReelGracefully $h95Process 'h95-final' }
     foreach ($h95Form in $h95Forms) {
         if ([LT]::IsWindow($h95Form)) { [TestForms]::CloseForm($h95Form) }
     }

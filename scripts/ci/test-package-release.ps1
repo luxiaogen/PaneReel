@@ -32,9 +32,21 @@ New-Item -ItemType Directory -Path $root | Out-Null
 try {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $source = Join-Path $root 'source [fixture]'
-    New-Item -ItemType Directory -Path (Join-Path $source 'resources') -Force | Out-Null
-    [IO.File]::WriteAllText((Join-Path $source 'README.md'), "Fixture README`n")
-    [IO.File]::WriteAllText((Join-Path $source 'resources\default_config.kdl'), "fixture-config {} `n")
+    $payload = [ordered]@{
+        'README.md' = 'README.md'
+        'README.txt' = 'resources/PaneReel-README.txt'
+        'LICENSE' = 'LICENSE'
+        'panereel.kdl' = 'resources/panereel.kdl'
+        'night.kdl' = 'examples/themes/night.kdl'
+        'sky.kdl' = 'examples/themes/sky.kdl'
+        'Try PaneReel.cmd' = 'resources/Try PaneReel.cmd'
+        'Exit PaneReel.cmd' = 'resources/Exit PaneReel.cmd'
+    }
+    foreach ($relative in $payload.Values) {
+        $file = Join-Path $source $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+        [IO.File]::WriteAllText($file, "Fixture $relative")
+    }
     $out = Join-Path $root 'out [keep]'
     New-Item -ItemType Directory -Path $out | Out-Null
     $keep = Join-Path $out 'unrelated.txt'
@@ -47,25 +59,21 @@ try {
     foreach ($target in $machines.Keys) {
         $bin = Join-Path $root $target
         New-Item -ItemType Directory -Path $bin | Out-Null
-        foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) { New-PeFixture (Join-Path $bin $name) $machines[$target] }
-        # Exercise both the optional-license and no-license layouts.
-        if ($target -eq 'aarch64-pc-windows-msvc') {
-            [IO.File]::WriteAllText((Join-Path $source 'LICENSE'), 'Fixture license')
-        }
+        foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) { New-PeFixture (Join-Path $bin $name) $machines[$target] }
         $packageArgs = @{ Bin = $bin; Out = $out; Tag = $tag; Target = $target; SourceRoot = $source }
         $result = & $helper @packageArgs
-        $zipName = "wiri-${tag}-${target}.zip"
+        $zipName = "PaneReel-${tag}-${target}.zip"
         Assert ($result.Zip -ceq (Join-Path $out $zipName)) 'Wrong ZIP filename'
         Assert ($result.Sha256 -ceq "$($result.Zip).sha256") 'Wrong checksum filename'
         $expected = @{
-            'wiri.exe' = (Join-Path $bin 'wiri.exe')
-            'wiri-ctl.exe' = (Join-Path $bin 'wiri-ctl.exe')
+            'panereel.exe' = (Join-Path $bin 'panereel.exe')
+            'panereel-ctl.exe' = (Join-Path $bin 'panereel-ctl.exe')
             # The tray, the shortcut guide and the Start menu open Settings from this file.
-            'wiri-settings.exe' = (Join-Path $bin 'wiri-settings.exe')
-            'README.md' = (Join-Path $source 'README.md')
-            'default_config.kdl' = (Join-Path $source 'resources\default_config.kdl')
+            'panereel-settings.exe' = (Join-Path $bin 'panereel-settings.exe')
         }
-        if (Test-Path -LiteralPath (Join-Path $source 'LICENSE')) { $expected['LICENSE'] = Join-Path $source 'LICENSE' }
+        foreach ($entry in $payload.GetEnumerator()) {
+            $expected[$entry.Key] = Join-Path $source $entry.Value
+        }
         $archive = [IO.Compression.ZipFile]::OpenRead($result.Zip)
         try {
             $names = @($archive.Entries | ForEach-Object { $_.FullName })
@@ -99,7 +107,7 @@ try {
     foreach ($safeTag in @('v', 'v-snapshot')) {
         $valid = $packageArgs.Clone(); $valid.Tag = $safeTag
         $result = & $helper @valid
-        Assert ((Split-Path -Leaf $result.Zip) -ceq "wiri-${safeTag}-x86_64-pc-windows-msvc.zip") 'Safe v* tag rejected'
+        Assert ((Split-Path -Leaf $result.Zip) -ceq "PaneReel-${safeTag}-x86_64-pc-windows-msvc.zip") 'Safe v* tag rejected'
     }
     foreach ($badTag in @('1.0', 'V1.0', 'v../escape', 'v1..2', 'v1/escape', 'v1\escape',
                           'v1:bad', 'v1?bad', 'v1*bad', "v1`nbad", 'v1.', 'v1.lock', ('v' + ('a' * 128)))) {
@@ -110,7 +118,7 @@ try {
         $invalid = $packageArgs.Clone(); $invalid.Target = $badTarget
         Assert-Throws { & $helper @invalid } 'Unsupported target'
     }
-    foreach ($name in @('wiri.exe', 'wiri-ctl.exe', 'wiri-settings.exe')) {
+    foreach ($name in @('panereel.exe', 'panereel-ctl.exe', 'panereel-settings.exe')) {
         $path = Join-Path $bin $name
         New-PeFixture $path 0xAA64
         Assert-Throws { & $helper @packageArgs } 'PE machine'
@@ -120,7 +128,7 @@ try {
         Assert-Throws { & $helper @packageArgs } 'Invalid PE file'
         New-PeFixture $path 0x8664
     }
-    foreach ($name in @('README.md', 'resources\default_config.kdl')) {
+    foreach ($name in $payload.Values) {
         $path = Join-Path $source $name
         $bytes = [IO.File]::ReadAllBytes($path)
         [IO.File]::WriteAllBytes($path, [byte[]]::new(0))
@@ -129,7 +137,7 @@ try {
     }
     foreach ($suffix in @('.zip', '.zip.sha256')) {
         $collision = Join-Path $root ('collision-' + $suffix.Replace('.', ''))
-        $directory = Join-Path $collision "wiri-${tag}-x86_64-pc-windows-msvc$suffix"
+        $directory = Join-Path $collision "PaneReel-${tag}-x86_64-pc-windows-msvc$suffix"
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         [IO.File]::WriteAllText((Join-Path $directory 'keep.txt'), 'untouched')
         $invalid = $packageArgs.Clone(); $invalid.Out = $collision
@@ -141,7 +149,7 @@ try {
     $defaultArgs.Out = 'default-source'
     Push-Location -LiteralPath $root
     try { $default = & $helper @defaultArgs } finally { Pop-Location }
-    Assert ($default.Zip -ceq (Join-Path $root "default-source\wiri-${tag}-x86_64-pc-windows-msvc.zip")) 'Relative Out did not use caller location'
+    Assert ($default.Zip -ceq (Join-Path $root "default-source\PaneReel-${tag}-x86_64-pc-windows-msvc.zip")) 'Relative Out did not use caller location'
     Assert (Test-Path -LiteralPath $default.Zip -PathType Leaf) 'Default SourceRoot failed'
     Write-Host 'Package-release fixture tests passed (x64 and ARM64; no compilation).'
 } finally {

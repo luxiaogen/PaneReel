@@ -1,11 +1,11 @@
-//! Census of the pinned niri action vocabulary (niri `e19df12cf8`) against the three ways wiri
-//! takes an action: a KDL `binds {}` line, `wiri-ctl action <name> <words>` and the typed IPC
+//! Census of the pinned niri action vocabulary (niri `e19df12cf8`) against the three ways panereel
+//! takes an action: a KDL `binds {}` line, `panereel-ctl action <name> <words>` and the typed IPC
 //! request `{"Action": {...}}`.
 //!
 //! Every row carries niri's exact grammar for the action (the KDL node of
 //! niri:niri-config/src/binds.rs:105-366, the words niri's clap CLI accepts, the serde JSON of
 //! niri:niri-ipc/src/lib.rs:194-962), runs it through the very functions the daemon uses and
-//! asserts the outcome: accepted for every action wiri has an executor for, rejected with an
+//! asserts the outcome: accepted for every action panereel has an executor for, rejected with an
 //! explicit error for the actions that are N/A on Windows.  The table is also the source of
 //! `docs/parity/action-census.md`: `cargo test --lib print_census_markdown -- --ignored
 //! --nocapture` prints it with the *measured* KDL / CLI / typed-IPC columns.
@@ -327,7 +327,7 @@ enum Kind {
     Full,
     /// The contract matches; the executor still carries a recorded gap (see the note).
     Partial,
-    /// Wayland or compositor specific: wiri refuses it with an error on every entry point.
+    /// Wayland or compositor specific: panereel refuses it with an error on every entry point.
     NotApplicable,
 }
 
@@ -459,7 +459,7 @@ fn rows() -> Vec<Row> {
             .cli(&[&[]])
             .ipc(&[r#"{"Suspend":{}}"#])
             .no_niri_ipc()
-            .note("KDL-only in niri (binds.rs:109, no IPC variant); the CLI and typed forms are a wiri extension"),
+            .note("KDL-only in niri (binds.rs:109, no IPC variant); the CLI and typed forms are a panereel extension"),
         unit("power-off-monitors", "System(PowerOffMonitors) -> WM_SYSCOMMAND SC_MONITORPOWER 2"),
         unit("power-on-monitors", "System(PowerOnMonitors) -> WM_SYSCOMMAND SC_MONITORPOWER -1"),
         a("spawn", "Spawn -> message_loop::spawn_process (exact argv)")
@@ -483,7 +483,7 @@ fn rows() -> Vec<Row> {
             .kdl(&["do-screen-transition delay-ms=200"])
             .cli(&[&["-d", "200"]])
             .ipc(&[r#"{"DoScreenTransition":{"delay_ms":200}}"#])
-            .na("niri's own screenshot-and-crossfade render effect; DWM composes the desktop and wiri animates with its own driver"),
+            .na("niri's own screenshot-and-crossfade render effect; DWM composes the desktop and panereel animates with its own driver"),
         a("screenshot", "ScreenshotUi(options) -> overlay::screenshot_ui::open")
             .fields("show_pointer: bool = true, path: Option<String> = None (absolute)")
             .kdl(&["screenshot", "screenshot show-pointer=false"])
@@ -773,7 +773,7 @@ fn rows() -> Vec<Row> {
                 r#"{"MoveWorkspaceToMonitor":{"output":"DP-1","reference":{"Index":2}}}"#,
             ]),
         unit("toggle-debug-tint", "none")
-            .na("compositor render debugging; there is no wiri renderer to tint"),
+            .na("compositor render debugging; there is no panereel renderer to tint"),
         unit("debug-toggle-opaque-regions", "none")
             .na("compositor render debugging (opaque-region overlay)"),
         unit("debug-toggle-damage", "none")
@@ -835,7 +835,7 @@ fn rows() -> Vec<Row> {
                 .cli(&[&["--id", "5"]])
                 .ipc(&[by_id.as_str()])
                 .not_bindable()
-                .note("extension: wiri also accepts the action without an id (the focused window) and as a bind"),
+                .note("extension: panereel also accepts the action without an id (the focused window) and as a bind"),
         );
     }
     rows.push(
@@ -851,14 +851,14 @@ fn rows() -> Vec<Row> {
             r#"{"LoadConfigFile":{"path":"C:/x.kdl"}}"#,
         ])
         .not_bindable()
-        .note("extension: wiri also accepts it as a bind"),
+        .note("extension: panereel also accepts it as a bind"),
     );
     rows
 }
 
 // ---- the three entry points -------------------------------------------------------------
 
-/// `wiri-ctl action <name> <words>` and typed `RunAction`, up to the effect boundary.
+/// `panereel-ctl action <name> <words>` and typed `RunAction`, up to the effect boundary.
 fn run_action_words(name: &str, args: &[String], quoted: &[bool]) -> Outcome {
     use crate::input::system_actions;
     if name == "move-floating-window" {
@@ -917,7 +917,7 @@ fn run_action_words(name: &str, args: &[String], quoted: &[bool]) -> Outcome {
 }
 
 fn cli(name: &str, words: &[String]) -> Outcome {
-    // `wiri-ctl action`: niri's CLI spellings first, then one RunAction without quote marks
+    // `panereel-ctl action`: niri's CLI spellings first, then one RunAction without quote marks
     // (niri's clap words never carry the quotes of a bind line).
     let words = super::niri_cli_words(name, words.to_vec());
     run_action_words(name, &words, &[])
@@ -1009,7 +1009,7 @@ fn evaluate(row: &Row) -> Evaluated {
 }
 
 /// The cell of one entry point: `ok` (niri's forms all accepted), `n/a` (all refused, by
-/// design), `ext` (not a niri form, but wiri takes it), `=` (not a niri form and wiri
+/// design), `ext` (not a niri form, but panereel takes it), `=` (not a niri form and panereel
 /// refuses it too), `REJ` / `MIX` (a contract mismatch).
 fn cell(niri_has: bool, kind: Kind, outcomes: &[Outcome]) -> &'static str {
     match (niri_has, measure(outcomes)) {
@@ -1088,7 +1088,7 @@ fn every_pinned_action_behaves_as_the_census_says() {
                     &["ok"]
                 }
             } else {
-                // Not a niri form: wiri may take it as an extension or refuse it like niri.
+                // Not a niri form: panereel may take it as an extension or refuse it like niri.
                 &["ext", "=", "-"]
             };
             if !expected.contains(&verdict) {
@@ -1109,7 +1109,7 @@ fn every_pinned_action_behaves_as_the_census_says() {
 #[ignore = "prints the census table; run with --ignored --nocapture"]
 fn print_census_markdown() {
     let escape = |text: &str| text.replace('|', "\\|");
-    println!("| # | niri action | niri typed fields (defaults) | KDL | CLI | typed IPC | status | wiri executor | notes |");
+    println!("| # | niri action | niri typed fields (defaults) | KDL | CLI | typed IPC | status | panereel executor | notes |");
     println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     for (i, row) in rows().iter().enumerate() {
         let measured = evaluate(row);
@@ -1220,7 +1220,7 @@ fn required_typed_fields_are_required() {
 #[test]
 fn spawn_words_are_never_taken_for_a_window_target() {
     // niri:niri-ipc/src/lib.rs:207-212: `spawn` takes the rest of the line as its command, so
-    // `--id 5` belongs to the program.  It used to be stripped and made wiri focus window 5.
+    // `--id 5` belongs to the program.  It used to be stripped and made panereel focus window 5.
     for name in ["spawn", "spawn-sh", "exec", "spawn-cmd"] {
         let args = words(&["tool", "--id", "5"]);
         let (rest, _, target) = split_action_target(name, &args, &[]).unwrap();

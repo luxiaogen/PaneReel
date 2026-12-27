@@ -450,7 +450,7 @@ pub fn change_output(
     } else if let Some(current) = backend.get_monitor(monitor.id) {
         let setting = config.output.first(); // just inserted, exact connector
         if setting.is_some_and(|output| !output.enable) {
-            // Changing layout scale must never enable an output disabled in wiri.
+            // Changing layout scale must never enable an output disabled in panereel.
             engine.unregister_monitor(&monitor.id);
         } else {
             let scale = outputs::effective_scale(setting, &current);

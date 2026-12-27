@@ -6,7 +6,7 @@
 //! input devices, the keyboard repeat, the outputs, the binds and the hotkey overlay, the
 //! window rules, and finally a redraw.  `spawn-at-startup` is never re-run.
 //!
-//! wiri publishes the whole new [`Config`] to the engine on every successful reload (the
+//! panereel publishes the whole new [`Config`] to the engine on every successful reload (the
 //! engine reads binds, effects and recent-window options from it), so the plan below gates the
 //! *side effects*: OS pointer settings, hotkey registration, output geometry, layout
 //! re-placement and rule re-evaluation.  A reload that changes only a bind therefore does not
@@ -46,7 +46,7 @@ pub enum ReloadStep {
     /// `binds {}` and `gestures {}` (hotkeys, hot corners, drag-and-drop edges)
     /// (niri `src/niri.rs:1789-1809`, 1930-1932).
     Binds,
-    /// `recent-windows {}` is a wiri section with no niri counterpart: it feeds the
+    /// `recent-windows {}` is a panereel section with no niri counterpart: it feeds the
     /// low-level switcher snapshot that the hotkey thread publishes
     /// (`publish_recent_input`, `src/backend/message_loop.rs:368-381`).  It sits with the
     /// binds because that is the pass which republishes the snapshot.

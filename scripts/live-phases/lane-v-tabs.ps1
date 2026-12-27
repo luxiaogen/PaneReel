@@ -1,9 +1,9 @@
 # Lane V / H65: item 4B, configurable clickable tab indicators (niri e19df12cf8).
 # Parent integration: invoke under the existing desktop lock, after Lane H and
-# with no daemon running. Uses D, cfg, summary, steps, Ctl, WiriPipeName,
-# Start-Wiri, LT, Rc, TestForms, FocusForm and WaitForeground from live-test.ps1.
+# with no daemon running. Uses D, cfg, summary, steps, Ctl, PaneReelPipeName,
+# Start-PaneReel, LT, Rc, TestForms, FocusForm and WaitForeground from live-test.ps1.
 # Indicator button pairs go ONLY to the retained daemon's exact
-# WiriDecor Tabs <owned-first-HWND> host. Bind/close chords use the harness's
+# PaneReelDecor Tabs <owned-first-HWND> host. Bind/close chords use the harness's
 # foreground guards on owned probes. Hit-test,
 # WindowFromPoint, NOACTIVATE and MOUSEACTIVATE checks accompany those pairs.
 # p_* are informational measured numbers, never pass/fail inputs; -1 is unknown.
@@ -50,7 +50,7 @@
     function VTCtl([string]$tag,[string[]]$words) {
         VTAlive
         # Verify the pipe server identity before EVERY CLI request, including reload.
-        $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$vt.Proc.Id
+        $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$vt.Proc.Id
         try { } finally { $wire.Dispose() }
         $vt.Serial++
         $name=('lane-v-tabs-{0:d4}-{1}' -f $vt.Serial,$tag)
@@ -117,8 +117,8 @@ layout {
     function VTDecor {
         VTAlive
         $hosts=@([LT]::TopLevel() | Where-Object {
-            [LT]::Pid($_) -eq $vt.Proc.Id -and [LT]::Class($_) -eq 'WiriDecor' -and
-            [LT]::Title($_) -eq ('WiriDecor Tabs '+[string][int64]$vt.First) -and
+            [LT]::Pid($_) -eq $vt.Proc.Id -and [LT]::Class($_) -eq 'PaneReelDecor' -and
+            [LT]::Title($_) -eq ('PaneReelDecor Tabs '+[string][int64]$vt.First) -and
             [LT]::IsWindowVisible($_)
         })
         if ($hosts.Count -gt 1) { throw 'Ambiguous owned tab indicator' }
@@ -306,7 +306,7 @@ layout {
         if ($null -eq $vt.Proc) { return }
         if (-not $vt.Proc.HasExited) {
             try {
-                $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$vt.Proc.Id
+                $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$vt.Proc.Id
                 try { $wire.Send('{"type":"quit"}'+"`n") } finally { $wire.Dispose() }
                 $vt.Graceful=$vt.Proc.WaitForExit(3500)
             } catch { $vtDetails['quitError']=[string]$_ }
@@ -319,7 +319,7 @@ layout {
     try {
         $null=New-Item -ItemType Directory -Path $vtDir -Force
         if ($null -eq ('LaneHConnection' -as [type])) { throw 'H65 requires Lane H identity-checked IPC helper' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'H65 refuses an existing daemon; parent must stop its daemon first'
         }
         $vt.Saved=[IO.File]::ReadAllBytes($cfg)
@@ -350,7 +350,7 @@ public static class LaneVTabsNative {
         }
         [IO.File]::WriteAllText($cfg,(VTConfig),(New-Object Text.UTF8Encoding($false)))
         $vt.Touched=$true
-        $vt.Proc=Start-Wiri (Join-Path $vtDir 'daemon.stderr.log') (Join-Path $vtDir 'daemon.stdout.log')
+        $vt.Proc=Start-PaneReel (Join-Path $vtDir 'daemon.stderr.log') (Join-Path $vtDir 'daemon.stdout.log')
         $null=$vt.Proc.Handle # Retain the process identity/handle until cleanup is complete.
         VTAlive
         Start-Sleep -Seconds 2
@@ -360,7 +360,7 @@ public static class LaneVTabsNative {
         # same reason. The guard stays: it now proves workspace 2 holds only the two probes.
         $null=VTCtl 'workspace' @('action','focus-workspace','2')
         Start-Sleep -Milliseconds 650
-        $prefix='wiri-h65-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+        $prefix='panereel-h65-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
         foreach ($i in 0..1) {
             $h=[TestForms]::Open(($prefix+'-'+$i),(70+60*$i),100,170)
             $vtForms.Add($h); VTOwnForm $h
@@ -403,7 +403,7 @@ public static class LaneVTabsNative {
         VTGate 'h65_set_display_ctl_idempotent' (VTSelected $vtForms[1]) ([int64][LT]::GetForegroundWindow())
         $typedResults=@()
         foreach ($mode in @('Normal','Tabbed','Tabbed')) {
-            $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$vt.Proc.Id
+            $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$vt.Proc.Id
             try {
                 $wire.Send(('{"Action":{"SetColumnDisplay":{"display":"'+$mode+'"}}}')+"`n")
                 $typedReply=$wire.ReadLine(2000) | ConvertFrom-Json
@@ -609,7 +609,7 @@ public static class LaneVTabsNative {
         $hostsGone=$false
         if ($null -ne $vt.Proc) {
             $hostsGone=@([LT]::TopLevel() | Where-Object { [LT]::Pid($_) -eq $vt.Proc.Id -and
-                [LT]::Class($_) -eq 'WiriDecor' -and [LT]::Title($_) -eq ('WiriDecor Tabs '+[string][int64]$vt.First) }).Count -eq 0
+                [LT]::Class($_) -eq 'PaneReelDecor' -and [LT]::Title($_) -eq ('PaneReelDecor Tabs '+[string][int64]$vt.First) }).Count -eq 0
         }
         VTGate 'h65_cleanup' ($vt.Graceful -and $daemonGone -and $formsGone -and $hostsGone -and
             $restored -and $cleanupErrors.Count -eq 0) ([ordered]@{graceful=$vt.Graceful;

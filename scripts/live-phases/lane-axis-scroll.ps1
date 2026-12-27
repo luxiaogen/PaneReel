@@ -57,13 +57,13 @@
     $h87Form = [IntPtr]::Zero
     $h87SavedCursor = $null
     $h87OldDpi = [IntPtr]::Zero
-    $h87SavedPipe = $env:WIRI_PIPE
-    $h87SavedConfig = $env:WIRI_CONFIG
+    $h87SavedPipe = $env:PANEREEL_PIPE
+    $h87SavedConfig = $env:PANEREEL_CONFIG
     $h87SavedNiriConfig = $env:NIRI_CONFIG
-    $h87Pipe = '\\.\pipe\wiri_live_h87_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $h87Pipe = '\\.\pipe\panereel_live_h87_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $testRoaming = Join-Path $h87Dir 'profile\roaming'
     $testLocal = Join-Path $h87Dir 'profile\local'
-    $cfg = Join-Path $testRoaming 'wiri\config.kdl'
+    $cfg = Join-Path $testRoaming 'panereel\config.kdl'
     foreach ($path in @((Split-Path $cfg), $testLocal)) { $null = New-Item -ItemType Directory -Force -Path $path }
 
     function H87Save {
@@ -82,7 +82,7 @@
                 ConvertTo-Json -Compress) + "`n"), $h87Utf8)
     }
     function H87Connect {
-        if ($null -eq $h87State.daemon -or $h87State.daemon.HasExited -or $env:WIRI_PIPE -ne $h87Pipe) {
+        if ($null -eq $h87State.daemon -or $h87State.daemon.HasExited -or $env:PANEREEL_PIPE -ne $h87Pipe) {
             throw 'H87 retained daemon/pipe ownership is no longer valid'
         }
         return (New-Object H87AxisPipe $h87Pipe, $h87State.daemon.Id)
@@ -94,7 +94,7 @@
         return ($line | ConvertFrom-Json)
     }
     function H87Request([string]$tag, $request) {
-        if ($null -eq $h87State.rpc -or $h87State.daemon.HasExited -or $env:WIRI_PIPE -ne $h87Pipe) {
+        if ($null -eq $h87State.rpc -or $h87State.daemon.HasExited -or $env:PANEREEL_PIPE -ne $h87Pipe) {
             throw 'H87 command connection is unavailable'
         }
         $json = $request | ConvertTo-Json -Depth 8 -Compress
@@ -252,8 +252,8 @@ binds { $binds }
     }
 
     try {
-        if (-not $ownsLiveLock) { throw 'H87 requires the parent Global\wiri-live-test mutex' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
+        if (-not $ownsLiveLock) { throw 'H87 requires the parent Global\panereel-live-test mutex' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'H87 refuses to start beside any existing daemon'
         }
         . (Join-Path (Split-Path $PSScriptRoot -Parent) 'live-fixtures\owned-forms.ps1')
@@ -451,20 +451,20 @@ public static class H87AxisProbe {
         $h87OldDpi = [H87AxisProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
         if ($h87OldDpi -eq [IntPtr]::Zero) { throw 'H87 could not establish physical cursor observation context' }
         $h87SavedCursor = [H87AxisProbe]::Cursor()
-        $env:WIRI_PIPE = $h87Pipe; $env:WIRI_CONFIG = ''; $env:NIRI_CONFIG = ''
+        $env:PANEREEL_PIPE = $h87Pipe; $env:PANEREEL_CONFIG = ''; $env:NIRI_CONFIG = ''
         [IO.File]::WriteAllText($cfg, (H87Config ''), $h87Utf8)
         $oldRoaming = $env:APPDATA; $oldLocal = $env:LOCALAPPDATA
-        $oldDryRun = $env:WIRI_POINTER_SETTINGS_DRY_RUN
+        $oldDryRun = $env:PANEREEL_POINTER_SETTINGS_DRY_RUN
         try {
             $env:APPDATA = $testRoaming; $env:LOCALAPPDATA = $testLocal
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = Join-Path $h87Dir 'pointer-settings-dry-run.ndjson'
-            $h87State.daemon = Start-Process -FilePath $wiri -ArgumentList @('-v', '--no-startup-overlay', '-c', (Q $cfg)) `
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = Join-Path $h87Dir 'pointer-settings-dry-run.ndjson'
+            $h87State.daemon = Start-Process -FilePath $panereel -ArgumentList @('-v', '--no-startup-overlay', '-c', (Q $cfg)) `
                 -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $h87Dir 'daemon.stderr.log') `
                 -RedirectStandardOutput (Join-Path $h87Dir 'daemon.stdout.log')
             $null = $h87State.daemon.Handle
         } finally {
             $env:APPDATA = $oldRoaming; $env:LOCALAPPDATA = $oldLocal
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = $oldDryRun
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $oldDryRun
         }
         $h87Evidence['daemon_pid'] = $h87State.daemon.Id
         $h87Evidence['pipe'] = $h87Pipe
@@ -584,7 +584,7 @@ public static class H87AxisProbe {
                 if ([H87AxisProbe]::SetThreadDpiAwarenessContext($h87OldDpi) -eq [IntPtr]::Zero) { throw 'DPI restore failed' }
             } catch { $h87Evidence.cleanup_errors += 'dpi-restore: ' + [string]$_ }
         }
-        $env:WIRI_PIPE = $h87SavedPipe; $env:WIRI_CONFIG = $h87SavedConfig; $env:NIRI_CONFIG = $h87SavedNiriConfig
+        $env:PANEREEL_PIPE = $h87SavedPipe; $env:PANEREEL_CONFIG = $h87SavedConfig; $env:NIRI_CONFIG = $h87SavedNiriConfig
         H87Gate 'h87_owned_cleanup' ($h87Evidence.cleanup_errors.Count -eq 0) @{
             errors = $h87Evidence.cleanup_errors; injected_key_or_button_downs = 0
         }

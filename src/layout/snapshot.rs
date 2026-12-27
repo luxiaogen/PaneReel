@@ -5,8 +5,8 @@
 //! flag) so a user can re-create their dev environment after a reboot or
 //! window-manager restart.
 //!
-//! Storage path: `%APPDATA%\wiri\snapshots\<name>.json`.  Falls back to
-//! `%USERPROFILE%\.wiri\snapshots\<name>.json` when APPDATA is unavailable.
+//! Storage path: `%APPDATA%\panereel\snapshots\<name>.json`.  Falls back to
+//! `%USERPROFILE%\.panereel\snapshots\<name>.json` when APPDATA is unavailable.
 //!
 //! Restore behaviour: HWNDs that no longer exist (window closed since the
 //! snapshot was taken) are silently skipped.  HWND identity is the only
@@ -184,25 +184,27 @@ pub struct LayoutSnapshot {
 
 /// Resolve the directory that holds snapshot files.
 ///
-/// Order: `WIRI_SNAPSHOT_DIR` env var, then `%APPDATA%\wiri\snapshots`,
-/// then `%USERPROFILE%\.wiri\snapshots`.  Returns the resolved path even
+/// Order: `PANEREEL_SNAPSHOT_DIR` env var, then `%APPDATA%\panereel\snapshots`,
+/// then `%USERPROFILE%\.panereel\snapshots`.  Returns the resolved path even
 /// if the directory does not yet exist — callers are responsible for
 /// `create_dir_all` when writing.
 pub fn snapshot_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("WIRI_SNAPSHOT_DIR") {
+    if let Ok(p) =
+        std::env::var("PANEREEL_SNAPSHOT_DIR").or_else(|_| std::env::var("WIRI_SNAPSHOT_DIR"))
+    {
         if !p.is_empty() {
             return PathBuf::from(p);
         }
     }
     if let Ok(appdata) = std::env::var("APPDATA") {
         let mut p = PathBuf::from(appdata);
-        p.push("wiri");
+        p.push("panereel");
         p.push("snapshots");
         return p;
     }
     if let Ok(home) = std::env::var("USERPROFILE") {
         let mut p = PathBuf::from(home);
-        p.push(".wiri");
+        p.push(".panereel");
         p.push("snapshots");
         return p;
     }
@@ -347,7 +349,7 @@ mod tests {
             .unwrap()
             .as_nanos() as u64;
         let mut p = std::env::temp_dir();
-        p.push(format!("wiri-snapshot-test-{}", n));
+        p.push(format!("panereel-snapshot-test-{}", n));
         p
     }
 
@@ -356,7 +358,7 @@ mod tests {
     #[test]
     fn test_snapshot_round_trips_through_serde() {
         let tmp = temp_snapshot_dir();
-        std::env::set_var("WIRI_SNAPSHOT_DIR", tmp.as_os_str());
+        std::env::set_var("PANEREEL_SNAPSHOT_DIR", tmp.as_os_str());
 
         let mut ms: MonitorSet<OutputId, Monitor> = MonitorSet::new();
         let oid = OutputId::from_name("RT-MON-1");
@@ -395,7 +397,7 @@ mod tests {
         assert_eq!(lws.columns[1].tiles[0].hwnd, 0x1002);
 
         let _ = delete("rt-test");
-        std::env::remove_var("WIRI_SNAPSHOT_DIR");
+        std::env::remove_var("PANEREEL_SNAPSHOT_DIR");
     }
 
     /// Restoring a snapshot whose tiles point at HWNDs that no longer

@@ -1,9 +1,9 @@
-# Lane MULTIMON (H99): wiri on two displays of different size and scale.
+# Lane MULTIMON (H99): panereel on two displays of different size and scale.
 #
 # test-laptop has DISPLAY1 (1366x768 at 100%, primary, at 0,0) and DISPLAY2 (SGT HS156PC over HDMI,
 # 1920x1080 at 125%, at 1366,0).  Every gate here observes the real desktop: physical monitor
 # rectangles and per-monitor DPI from EnumDisplayMonitors/GetDpiForMonitor, DWM's visible window
-# rectangles, the decor frames wiri paints, wiri's own `outputs`/`windows`/`workspaces` IPC and the
+# rectangles, the decor frames panereel paints, panereel's own `outputs`/`windows`/`workspaces` IPC and the
 # overview/overlay windows it hosts.  Nothing is inferred from configuration.
 #
 # The gates cover the parity rows that were partial only for lack of a second, differently scaled
@@ -20,9 +20,9 @@
 #   * `hot-corners {}` per output;
 #   * a workspace surviving `output off` and returning when the output comes back, and the
 #     hot-plug re-evaluation that follows it;
-#   * `mode`, `scale`, `position` and `transform` through wiri's own `msg output`.
+#   * `mode`, `scale`, `position` and `transform` through panereel's own `msg output`.
 #
-# The output gates change ONLY DISPLAY2, only through wiri's own `msg output` IPC, and only the
+# The output gates change ONLY DISPLAY2, only through panereel's own `msg output` IPC, and only the
 # settings the owner approved (off/on, mode, scale, transform, position).  DISPLAY2 is restored to
 # 1920x1080, 125%, position 1366,0 and transform normal in a `finally` block, and the last gate
 # `h99_outputs_restored` verifies that state plus DISPLAY1 being unchanged and still primary.
@@ -66,9 +66,9 @@
         skips = [ordered]@{}
         observations = (New-Object 'System.Collections.Generic.List[object]')
         limitations = @(
-            'Only the output gates touch DISPLAY2, only through wiri `msg output`, and each restores it in a finally block.',
+            'Only the output gates touch DISPLAY2, only through panereel `msg output`, and each restores it in a finally block.',
             'DISPLAY1 is never written; the Windows primary display is never changed.',
-            'The overview hosts one window at a time (the focused output), as wiri documents; the multi-display gate observes that plus the keyboard binds, not a per-output overview on both displays at once.',
+            'The overview hosts one window at a time (the focused output), as panereel documents; the multi-display gate observes that plus the keyboard binds, not a per-output overview on both displays at once.',
             'Fixtures stay on DISPLAY1 (the harness parks the pointer there); the DISPLAY2 fixtures are placed by an `open-on-output` window rule, which is itself real placement evidence.'
         )
     }
@@ -207,7 +207,7 @@ public static class LaneMultimonNative {
     }
 
     function MmCtl([string]$tag, [string[]]$words) {
-        # A request that arrives while wiri is applying a layout answers "wiri is busy ... queued"
+        # A request that arrives while panereel is applying a layout answers "panereel is busy ... queued"
         # with a non-zero exit code; it is not a failure, so ask again a few times.
         for ($attempt = 0; $attempt -lt 6; $attempt++) {
             if ($null -eq $mmProc -or $mmProc.HasExited) { throw "H99 daemon is not alive: $tag" }
@@ -227,12 +227,12 @@ public static class LaneMultimonNative {
         if ($reply.success -ne $true) { throw "H99 request was rejected: $tag ($($reply.error))" }
         return $reply.result
     }
-    # A request whose refusal is itself the observation: wiri answers with its own error text.
+    # A request whose refusal is itself the observation: panereel answers with its own error text.
     function MmTryJson([string]$tag, [string[]]$words) {
         $reply = (MmCtl $tag (@('--json') + $words)) | ConvertFrom-Json
         return [pscustomobject]@{ ok = ($reply.success -eq $true); error = [string]$reply.error; result = $reply.result }
     }
-    # Wait until wiri's own model lists the output again (its workspaces name it), which is what
+    # Wait until panereel's own model lists the output again (its workspaces name it), which is what
     # "the monitor is back" means to the engine.
     function MmWaitEngineOutput([string]$name, [bool]$present, [int]$seconds = 20) {
         $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -279,11 +279,11 @@ public static class LaneMultimonNative {
                  [Convert]::ToInt32($h.Substring(4, 2), 16))
     }
     function MmNear([int]$a, [int]$b, [int]$tolerance = 2) { return ([Math]::Abs($a - $b) -le $tolerance) }
-    # The layer window wiri draws around a tile: `WiriDecor Frame <hwnd>` of its own process.
+    # The layer window panereel draws around a tile: `PaneReelDecor Frame <hwnd>` of its own process.
     function MmDecor([IntPtr]$handle) {
         if ($null -eq $mmProc) { return [IntPtr]::Zero }
         $found = @([LT]::TopLevel() | Where-Object {
-            [LT]::Class($_) -eq 'WiriDecor' -and [LT]::Title($_) -eq ('WiriDecor Frame ' + [int64]$handle) -and
+            [LT]::Class($_) -eq 'PaneReelDecor' -and [LT]::Title($_) -eq ('PaneReelDecor Frame ' + [int64]$handle) -and
             [LT]::Pid($_) -eq $mmProc.Id })
         return ($found | Select-Object -First 1)
     }
@@ -309,15 +309,15 @@ public static class LaneMultimonNative {
     # row when the camera leaves room there, else just below the bottom row, else the host corner.
     function MmBackdropPoint([IntPtr]$hostWindow) {
         $hostRect = MmFrameRect $hostWindow
-        $count = [int][LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewWorkspaceCount')
+        $count = [int][LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewWorkspaceCount')
         if ($count -ge 1) {
-            $x = [int]([LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewWorkspace0X') +
-                [LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewWorkspace0W') / 2)
-            $top = [int][LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewWorkspace0Y')
+            $x = [int]([LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewWorkspace0X') +
+                [LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewWorkspace0W') / 2)
+            $top = [int][LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewWorkspace0Y')
             if ($top - 6 -ge $hostRect.T + 2) { return @($x, ($top - 6)) }
             $last = $count - 1
-            $bottom = [int]([LaneMultimonNative]::GetProp($hostWindow, "WiriOverviewWorkspace${last}Y") +
-                [LaneMultimonNative]::GetProp($hostWindow, "WiriOverviewWorkspace${last}H"))
+            $bottom = [int]([LaneMultimonNative]::GetProp($hostWindow, "PaneReelOverviewWorkspace${last}Y") +
+                [LaneMultimonNative]::GetProp($hostWindow, "PaneReelOverviewWorkspace${last}H"))
             if ($bottom + 6 -le $hostRect.B - 2) { return @($x, ($bottom + 6)) }
         }
         return @(($hostRect.L + 4), ($hostRect.T + 4))
@@ -335,7 +335,7 @@ public static class LaneMultimonNative {
         $mmForms.Clear()
         Start-Sleep -Milliseconds 900
     }
-    # Ask wiri for the focus and wait for it: the hotkey overlay follows the real foreground window's
+    # Ask panereel for the focus and wait for it: the hotkey overlay follows the real foreground window's
     # monitor and DPI.
     function MmOwnForeground([IntPtr]$handle) {
         FocusForm $handle
@@ -495,7 +495,7 @@ public static class LaneMultimonNative {
 
         $null = [LaneMultimonNative]::Park([int](($mmD1.WorkL + $mmD1.WorkR) / 2), [int](($mmD1.WorkT + $mmD1.WorkB) / 2))
         $mmBase = MmConfig ''
-        $mmProc = Start-WiriWithConfig $mmBase (Join-Path $mmDir 'wiri.stderr.log')
+        $mmProc = Start-PaneReelWithConfig $mmBase (Join-Path $mmDir 'panereel.stderr.log')
         if ($null -eq $mmProc -or $mmProc.HasExited) { throw 'H99 daemon did not start' }
         $null = MmOutputs
 
@@ -733,18 +733,18 @@ public static class LaneMultimonNative {
             foreach ($pair in @(@('d2', $mmBackD2), @('d1', $mmBackD1))) {
                 if (-not (MmOwnForeground $pair[1])) { throw "H99 cannot put the foreground on the $($pair[0]) backdrop fixture" }
                 MmAction ('open-overview-' + $pair[0]) @('open-overview')
-                if (-not (MmWaitClass 'WiriThumbnailOverviewHost' $true 8)) { throw "overview host did not appear for $($pair[0])" }
+                if (-not (MmWaitClass 'PaneReelThumbnailOverviewHost' $true 8)) { throw "overview host did not appear for $($pair[0])" }
                 Start-Sleep -Milliseconds 900
-                $hostWindow = @(MmClassWindows 'WiriThumbnailOverviewHost') | Select-Object -First 1
+                $hostWindow = @(MmClassWindows 'PaneReelThumbnailOverviewHost') | Select-Object -First 1
                 $sample = MmBackdropPoint $hostWindow
                 $mmBack[$pair[0]] = [ordered]@{
-                    published = [LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewBackdropRgb')
+                    published = [LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewBackdropRgb')
                     point = "$($sample[0]),$($sample[1])"; pixel = (MmPixel $sample[0] $sample[1])
                     host = (MmFrameRect $hostWindow)
                 }
                 Shot ('h99-backdrop-' + $pair[0])
                 MmAction ('close-overview-' + $pair[0]) @('close-overview')
-                if (-not (MmWaitClass 'WiriThumbnailOverviewHost' $false 8)) { throw "overview host did not retire for $($pair[0])" }
+                if (-not (MmWaitClass 'PaneReelThumbnailOverviewHost' $false 8)) { throw "overview host did not retire for $($pair[0])" }
                 Start-Sleep -Milliseconds 400
             }
             $mmReport.observations.Add([ordered]@{ stage = 'backdrop'; measured = $mmBack })
@@ -772,9 +772,9 @@ public static class LaneMultimonNative {
             foreach ($pair in @(@('d1', $mmOverD1, $mmD1), @('d2', $mmOverD2, $mmD2))) {
                 if (-not (MmOwnForeground $pair[1])) { throw "H99 cannot put the foreground on the $($pair[0]) fixture" }
                 MmAction ('show-overlay-' + $pair[0]) @('show-hotkey-overlay')
-                if (-not (MmWaitClass 'WiriBindingsCheatsheet' $true 8)) { throw "hotkey overlay did not appear on $($pair[0])" }
+                if (-not (MmWaitClass 'PaneReelBindingsCheatsheet' $true 8)) { throw "hotkey overlay did not appear on $($pair[0])" }
                 Start-Sleep -Milliseconds 700
-                $sheet = @(MmClassWindows 'WiriBindingsCheatsheet') | Select-Object -First 1
+                $sheet = @(MmClassWindows 'PaneReelBindingsCheatsheet') | Select-Object -First 1
                 $rect = MmFrameRect $sheet
                 $overlays[$pair[0]] = [ordered]@{
                     bounds = $rect; width = ($rect.R - $rect.L); height = ($rect.B - $rect.T)
@@ -787,7 +787,7 @@ public static class LaneMultimonNative {
                 Shot ('h99-hotkey-overlay-' + $pair[0])
                 # Any key dismisses the sheet (and is consumed), so the next one can open it again.
                 [LT]::Key([byte]0x51, $false); Start-Sleep -Milliseconds 60; [LT]::Key([byte]0x51, $true)
-                $null = MmWaitClass 'WiriBindingsCheatsheet' $false 8
+                $null = MmWaitClass 'PaneReelBindingsCheatsheet' $false 8
                 Start-Sleep -Milliseconds 300
             }
             $mmReport.observations.Add([ordered]@{ stage = 'hotkey-overlay'; measured = $overlays })
@@ -821,21 +821,21 @@ public static class LaneMultimonNative {
             Start-Sleep -Milliseconds 800
             if (-not (MmOwnForeground $mmOvA)) { throw 'H99 cannot put the foreground on the overview fixture' }
             MmAction 'open-overview-kb' @('open-overview')
-            if (-not (MmWaitClass 'WiriThumbnailOverviewHost' $true 8)) { throw 'overview host did not appear' }
+            if (-not (MmWaitClass 'PaneReelThumbnailOverviewHost' $true 8)) { throw 'overview host did not appear' }
             Start-Sleep -Milliseconds 900
-            $hostWindow = @(MmClassWindows 'WiriThumbnailOverviewHost') | Select-Object -First 1
-            $before = [LaneMultimonNative]::GetProp($hostWindow, 'WiriOverviewFocusedWindow')
+            $hostWindow = @(MmClassWindows 'PaneReelThumbnailOverviewHost') | Select-Object -First 1
+            $before = [LaneMultimonNative]::GetProp($hostWindow, 'PaneReelOverviewFocusedWindow')
             $hostRect = MmFrameRect $hostWindow
             # The real chord: Ctrl+Alt+F9 is bound to focus-column-right in this config.
             Chord 'ctrl+alt+f9'
             Start-Sleep -Milliseconds 1200
-            $stillOpen = MmWaitClass 'WiriThumbnailOverviewHost' $true 3
-            $hostNow = @(MmClassWindows 'WiriThumbnailOverviewHost') | Select-Object -First 1
-            $after = [LaneMultimonNative]::GetProp($hostNow, 'WiriOverviewFocusedWindow')
+            $stillOpen = MmWaitClass 'PaneReelThumbnailOverviewHost' $true 3
+            $hostNow = @(MmClassWindows 'PaneReelThumbnailOverviewHost') | Select-Object -First 1
+            $after = [LaneMultimonNative]::GetProp($hostNow, 'PaneReelOverviewFocusedWindow')
             # Escape closes the overview while the focused output is the second display.
             MmAction 'focus-d2-kb' @('focus-monitor', $mmD2Name)
             [LT]::Key([byte]0x1B, $false); Start-Sleep -Milliseconds 60; [LT]::Key([byte]0x1B, $true)
-            $closed = MmWaitClass 'WiriThumbnailOverviewHost' $false 8
+            $closed = MmWaitClass 'PaneReelThumbnailOverviewHost' $false 8
             $mmReport.observations.Add([ordered]@{ stage = 'overview-keyboard'; before = $before; after = $after;
                 still_open = $stillOpen; closed = $closed; host = $hostRect
                 fixtures = @([int64]$mmOvA, [int64]$mmOvB, [int64]$mmOvC) })
@@ -863,18 +863,18 @@ public static class LaneMultimonNative {
             $corner = [ordered]@{}
             # DISPLAY2 has its own policy: top-right opens, top-left does nothing.
             $null = MmMovePointer ($mmD2.R - 1) $mmD2.T 900
-            $corner.d2_top_right = @(MmClassWindows 'WiriThumbnailOverviewHost').Count -ge 1
+            $corner.d2_top_right = @(MmClassWindows 'PaneReelThumbnailOverviewHost').Count -ge 1
             $null = MmMovePointer ([int](($mmD2.WorkL + $mmD2.WorkR) / 2)) ([int](($mmD2.WorkT + $mmD2.WorkB) / 2)) 500
-            if (@(MmClassWindows 'WiriThumbnailOverviewHost').Count -ge 1) { MmAction 'corner-close-1' @('close-overview'); Start-Sleep -Milliseconds 700 }
+            if (@(MmClassWindows 'PaneReelThumbnailOverviewHost').Count -ge 1) { MmAction 'corner-close-1' @('close-overview'); Start-Sleep -Milliseconds 700 }
             $null = MmMovePointer $mmD2.L $mmD2.T 900
-            $corner.d2_top_left = @(MmClassWindows 'WiriThumbnailOverviewHost').Count -ge 1
+            $corner.d2_top_left = @(MmClassWindows 'PaneReelThumbnailOverviewHost').Count -ge 1
             $null = MmMovePointer ([int](($mmD2.WorkL + $mmD2.WorkR) / 2)) ([int](($mmD2.WorkT + $mmD2.WorkB) / 2)) 500
             # DISPLAY1 keeps the global default: top-left opens.
             $null = MmMovePointer $mmD1.L $mmD1.T 900
-            $corner.d1_top_left = @(MmClassWindows 'WiriThumbnailOverviewHost').Count -ge 1
+            $corner.d1_top_left = @(MmClassWindows 'PaneReelThumbnailOverviewHost').Count -ge 1
             Shot 'h99-hot-corner-display1'
             $null = MmMovePointer ([int](($mmD1.WorkL + $mmD1.WorkR) / 2)) ([int](($mmD1.WorkT + $mmD1.WorkB) / 2)) 300
-            if (@(MmClassWindows 'WiriThumbnailOverviewHost').Count -ge 1) { MmAction 'corner-close-2' @('close-overview'); Start-Sleep -Milliseconds 700 }
+            if (@(MmClassWindows 'PaneReelThumbnailOverviewHost').Count -ge 1) { MmAction 'corner-close-2' @('close-overview'); Start-Sleep -Milliseconds 700 }
             $mmReport.observations.Add([ordered]@{ stage = 'hot-corners'; measured = $corner })
             MmGate 'h99_hot_corner_policy_is_per_output' (
                 $corner.d2_top_right -and (-not $corner.d2_top_left) -and $corner.d1_top_left
@@ -953,7 +953,7 @@ public static class LaneMultimonNative {
             if (-not $modeReply.ok) {
                 # Windows refused the transaction and nothing changed: that is a real limit of the
                 # physical path on this hardware, not something this lane can observe.
-                MmSkip 'h99_msg_output_mode_switches_the_real_desktop' ("wiri's mode request was refused by Windows: {0}" -f $modeReply.error)
+                MmSkip 'h99_msg_output_mode_switches_the_real_desktop' ("panereel's mode request was refused by Windows: {0}" -f $modeReply.error)
                 MmSkip 'h99_outputs_ipc_tracks_the_real_mode_change' ("no real mode change to track: {0}" -f $modeReply.error)
             } else {
                 MmGate 'h99_msg_output_mode_switches_the_real_desktop' (
@@ -1005,11 +1005,11 @@ public static class LaneMultimonNative {
                 moved_logical = $movedOut.logical; moved_tile = $movedRect;
                 restored = $backMode; restored_monitor = "$($backMonitor.L),$($backMonitor.T)" })
             if (-not $posReply.ok) {
-                MmSkip 'h99_msg_output_position_moves_the_real_desktop' ("wiri's position request was refused by Windows: {0}" -f $posReply.error)
+                MmSkip 'h99_msg_output_position_moves_the_real_desktop' ("panereel's position request was refused by Windows: {0}" -f $posReply.error)
             } elseif (-not $movedNow) {
-                # wiri answered success but the desktop kept its old position: the CCD transaction
+                # panereel answered success but the desktop kept its old position: the CCD transaction
                 # was accepted and then had no effect on this hardware.  Recorded, not passed.
-                MmSkip 'h99_msg_output_position_moves_the_real_desktop' 'wiri answered success but the real source position did not change (physical repositioning is not applied on this hardware)'
+                MmSkip 'h99_msg_output_position_moves_the_real_desktop' 'panereel answered success but the real source position did not change (physical repositioning is not applied on this hardware)'
             } else {
                 MmGate 'h99_msg_output_position_moves_the_real_desktop' (
                     ([int]$movedOut.logical.x -eq 1400) -and ($movedRect.L -ge $movedMonitor.L) -and
@@ -1046,7 +1046,7 @@ public static class LaneMultimonNative {
                 logical = $rotOut.logical; tile = $rotRect; restored = $backMode
                 restored_monitor = "$($backMonitor.W)x$($backMonitor.H)@$($backMonitor.Dpi)" })
             if (-not $trReply.ok) {
-                MmSkip 'h99_msg_output_transform_rotates_the_real_desktop' ("wiri's transform request was refused by Windows: {0}" -f $trReply.error)
+                MmSkip 'h99_msg_output_transform_rotates_the_real_desktop' ("panereel's transform request was refused by Windows: {0}" -f $trReply.error)
             } else {
                 MmGate 'h99_msg_output_transform_rotates_the_real_desktop' (
                     ($rotMode.Count -ge 5) -and ($rotMode[4] -eq 1) -and ($rotMonitor.W -eq $mmD2.H) -and ($rotMonitor.H -eq $mmD2.W) -and
@@ -1105,7 +1105,7 @@ public static class LaneMultimonNative {
                     outputs = $afterOffNames; rect_a = $rectA; rect_b = $rectB; managed = $managed;
                     d1 = "$($d1Now.W)x$($d1Now.H)@$($d1Now.Dpi)" })
             } finally {
-                # `msg output off` leaves the output off in wiri's own model (that is niri's
+                # `msg output off` leaves the output off in panereel's own model (that is niri's
                 # behaviour: the request is remembered until the next config reload), so the
                 # reconnect is both a real display change and an explicit `on`.
                 $restoreState = MmRestoreDisplay2
@@ -1120,7 +1120,7 @@ public static class LaneMultimonNative {
             }
             MmGate 'h99_output_off_detaches_only_display2' $offOk ([ordered]@{ workspace = $offWs; windows_moved = $movedOk })
             MmGate 'h99_output_off_moves_its_windows_to_display1' ($offOk -and $movedOk) ([ordered]@{ rect_a = $rectA; rect_b = $rectB })
-            # Back from the dead: the monitor re-registers, wiri lists it again, and the workspace
+            # Back from the dead: the monitor re-registers, panereel lists it again, and the workspace
             # object (same IPC id, same index) is on it with its windows.
             $back = MmWaitMonitor $mmD2Name $true 25
             $engineBackMs = MmWaitEngineOutput $mmD2Name $true 25            $backMonitor = MmMonitor $mmD2Name
@@ -1166,7 +1166,7 @@ public static class LaneMultimonNative {
         try { $null = MmRestoreDisplay2 } catch { $mmReport['restore-error'] = ($_ | Out-String).Trim() }
         try { MmCloseAll } catch { }
         try {
-            if ($null -ne $mmProc -and -not $mmProc.HasExited) { Stop-WiriGracefully $mmProc 'h99' }
+            if ($null -ne $mmProc -and -not $mmProc.HasExited) { Stop-PaneReelGracefully $mmProc 'h99' }
         } catch { }
         try { [Windows.Forms.Cursor]::Position = $mmCursor } catch { }
         try {

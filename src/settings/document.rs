@@ -639,7 +639,7 @@ impl OwnedFile {
             let mut name = OsString::from(".");
             name.push(root_name);
             name.push(format!(
-                ".wiri-settings-{}-{}-{}.{}",
+                ".panereel-settings-{}-{}-{}.{}",
                 std::process::id(),
                 timestamp,
                 NEXT_FILE.fetch_add(1, Ordering::Relaxed),
@@ -883,7 +883,7 @@ mod tests {
     impl Fixture {
         fn new(text: impl AsRef<[u8]>) -> Self {
             let dir = std::env::temp_dir().join(format!(
-                "wiri-settings-document-{}-{}-\u{8a2d}\u{5b9a}",
+                "panereel-settings-document-{}-{}-\u{8a2d}\u{5b9a}",
                 std::process::id(),
                 NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
             ));
@@ -955,7 +955,7 @@ mod tests {
             .unwrap();
         assert_eq!(document.warnings.len(), 3, "{:?}", document.warnings);
         assert!(document.warnings.iter().any(|warning| {
-            warning.contains(".wiri-settings-")
+            warning.contains(".panereel-settings-")
                 && warning.contains(": warning: scroll-button")
                 && warning.contains("unsupported")
         }));
@@ -966,9 +966,9 @@ mod tests {
     }
 
     #[test]
-    fn drift_mod_choices_keep_distinct_move_bindings_and_emergency_quit() {
+    fn panereel_mod_choices_keep_distinct_move_bindings_and_emergency_quit() {
         use crate::settings::fields::{changed_fragment, initial_values};
-        let fixture = Fixture::new(include_str!("../../resources/drift.kdl"));
+        let fixture = Fixture::new(include_str!("../../resources/panereel.kdl"));
         let mut document = SettingsDocument::load(&fixture.root).unwrap();
         for (choice, flags) in [("alt-shift", 5), ("win-alt", 9)] {
             let base = initial_values(&document.config);

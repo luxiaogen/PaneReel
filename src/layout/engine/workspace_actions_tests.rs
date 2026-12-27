@@ -525,7 +525,7 @@ fn cursor(engine: &TilingEngine, output: OutputId) -> (i32, Option<usize>, Optio
 fn transfer_view_fixture(stacked_source: bool) -> (TilingEngine, BackendHandle, OutputId) {
     // Pinned niri keeps view_offset relative to its selected column. Removing a
     // column to its left therefore preserves that column's visible position.
-    // Wiri stores absolute strip scroll instead: 1182 must lose the removed span.
+    // PaneReel stores absolute strip scroll instead: 1182 must lose the removed span.
     let mut engine = TilingEngine::new(LayoutConfig {
         column_width: 500,
         column_gap: 8,

@@ -6,7 +6,7 @@
     $c2Dir = Join-Path $D 'lane-c2'
     $null = New-Item -ItemType Directory -Force $c2Dir
     $c2Details = [ordered]@{}
-    $c2SavedWiriConfig = $env:WIRI_CONFIG
+    $c2SavedPaneReelConfig = $env:PANEREEL_CONFIG
     $c2SavedNiriConfig = $env:NIRI_CONFIG
     function C2Gate([string]$name, [bool]$passed, $observed) {
         $summary[$name] = $passed
@@ -18,7 +18,7 @@
         $savedPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
-            $text = (& $wiri @cliArgs 2>&1 | ForEach-Object { [string]$_ } | Out-String)
+            $text = (& $panereel @cliArgs 2>&1 | ForEach-Object { [string]$_ } | Out-String)
             $rc = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $savedPreference
@@ -42,29 +42,29 @@
         C2Gate 'h66_ranges_reject_not_clamp' ($c2Result.rc -ne 0 -and $c2Result.text -match 'between -1 and 1') $c2Result
         $c2Result = C2Validate 'include-diagnostic' @('validate', '-c', $c2Root)
         C2Gate 'h66_source_labels_help_include_chain' ($c2Result.rc -ne 0 -and $c2Result.text -match 'child.kdl:1:' -and $c2Result.text -match 'included from .*root.kdl:1:1' -and $c2Result.text -match '\^ unknown option' -and $c2Result.text -match 'help:') $c2Result
-        $env:WIRI_CONFIG = $c2Bad
+        $env:PANEREEL_CONFIG = $c2Bad
         $env:NIRI_CONFIG = $c2Root
-        $c2Result = C2Validate 'search-wiri' @('validate')
-        C2Gate 'h66_wiri_config_precedes_niri_config' ($c2Result.rc -ne 0 -and $c2Result.text -match 'bad.kdl:2:1') $c2Result
+        $c2Result = C2Validate 'search-panereel' @('validate')
+        C2Gate 'h66_panereel_config_precedes_niri_config' ($c2Result.rc -ne 0 -and $c2Result.text -match 'bad.kdl:2:1') $c2Result
         $c2Result = C2Validate 'search-cli' @('validate', '--config', $c2Good)
         C2Gate 'h66_cli_config_precedes_environment' ($c2Result.rc -eq 0) $c2Result
-        $env:WIRI_CONFIG = ''
+        $env:PANEREEL_CONFIG = ''
         $c2Result = C2Validate 'search-niri' @('validate')
-        C2Gate 'h66_empty_wiri_uses_niri_config' ($c2Result.rc -ne 0 -and $c2Result.text -match 'child.kdl:1:') $c2Result
+        C2Gate 'h66_empty_panereel_uses_niri_config' ($c2Result.rc -ne 0 -and $c2Result.text -match 'child.kdl:1:') $c2Result
         $c2Missing = Join-Path $c2Dir 'missing-explicit.kdl'
         $c2Result = C2Validate 'missing-explicit' @('validate', '-c', $c2Missing)
         C2Gate 'h66_missing_explicit_is_error_not_created' ($c2Result.rc -ne 0 -and -not (Test-Path $c2Missing)) $c2Result
-        $c2Text = (& $wiri completions powershell 2>&1 | Out-String)
+        $c2Text = (& $panereel completions powershell 2>&1 | Out-String)
         $c2Rc = $LASTEXITCODE
         [IO.File]::WriteAllText((Join-Path $c2Dir 'completions.ps1.txt'), $c2Text)
         C2Gate 'h66_powershell_completions_offline' ($c2Rc -eq 0 -and $c2Text -match 'Register-ArgumentCompleter' -and $c2Text -match 'validate') $c2Text
     } catch {
         $c2Details['error'] = [string]$_
-        foreach ($c2GateName in @('h66_niri_validate_offline', 'h66_duplicate_both_locations', 'h66_ranges_reject_not_clamp', 'h66_source_labels_help_include_chain', 'h66_wiri_config_precedes_niri_config', 'h66_cli_config_precedes_environment', 'h66_empty_wiri_uses_niri_config', 'h66_missing_explicit_is_error_not_created', 'h66_powershell_completions_offline')) {
+        foreach ($c2GateName in @('h66_niri_validate_offline', 'h66_duplicate_both_locations', 'h66_ranges_reject_not_clamp', 'h66_source_labels_help_include_chain', 'h66_panereel_config_precedes_niri_config', 'h66_cli_config_precedes_environment', 'h66_empty_panereel_uses_niri_config', 'h66_missing_explicit_is_error_not_created', 'h66_powershell_completions_offline')) {
             if (-not $summary.Contains($c2GateName)) { C2Gate $c2GateName $false 'phase exception' }
         }
     } finally {
-        $env:WIRI_CONFIG = $c2SavedWiriConfig
+        $env:PANEREEL_CONFIG = $c2SavedPaneReelConfig
         $env:NIRI_CONFIG = $c2SavedNiriConfig
         [IO.File]::WriteAllText((Join-Path $c2Dir 'evidence.json'), ($c2Details | ConvertTo-Json -Depth 8))
     }
@@ -148,9 +148,9 @@
         return @{ pass=($Retained -and -not $everBad -and $matches -ge 3 -and ($clock.ElapsedMilliseconds-$since) -ge 400); samples=$samples.ToArray() }
     }
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) { throw 'C1/C2 refuses an existing wiri instance' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) { throw 'C1/C2 refuses an existing panereel instance' }
         $crGood = CRConfig 10
-        $crProcess = Start-WiriWithConfig $crGood $crLog -NoDefaultBinds
+        $crProcess = Start-PaneReelWithConfig $crGood $crLog -NoDefaultBinds
         $null = $crProcess.Handle
         if ($crProcess.HasExited) { throw 'C1/C2 daemon exited at startup' }
         $crForm = [TestForms]::Open('lane-c2-reload-owned', 70, 140, 210)

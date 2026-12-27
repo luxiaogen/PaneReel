@@ -1,8 +1,8 @@
 //! Tiny build script that injects two environment variables:
 //!
-//! * `WIRI_GIT_HASH` — short git commit hash for the version string in
-//!   `wiri-ctl --version`.  Empty / unset if git is unavailable.
-//! * `WIRI_BUILD_DATE` — ISO-ish build date (YYYY-MM-DD).
+//! * `PANEREEL_GIT_HASH` — short git commit hash for the version string in
+//!   `panereel-ctl --version`.  Empty / unset if git is unavailable.
+//! * `PANEREEL_BUILD_DATE` — ISO-ish build date (YYYY-MM-DD).
 //!
 //! It also re-runs on every build (cheap) so the version reflects the latest
 //! commit without forcing a clean rebuild.
@@ -51,10 +51,10 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=resources/wiri.manifest");
+    println!("cargo:rerun-if-changed=resources/panereel.manifest");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
-            .join("resources/wiri.manifest");
+            .join("resources/panereel.manifest");
         println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
         println!(
             "cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}",
@@ -62,7 +62,7 @@ fn main() {
         );
     }
 
-    // ---- WIRI_GIT_HASH --------------------------------------------------
+    // ---- PANEREEL_GIT_HASH --------------------------------------------------
     let hash = Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
         .output()
@@ -76,16 +76,19 @@ fn main() {
         })
         .map(|b| String::from_utf8_lossy(&b).trim().to_string())
         .unwrap_or_default();
-    println!("cargo:rustc-env=WIRI_GIT_HASH={}", hash);
+    println!("cargo:rustc-env=PANEREEL_GIT_HASH={}", hash);
 
-    // ---- WIRI_BUILD_DATE ------------------------------------------------
+    // ---- PANEREEL_BUILD_DATE ------------------------------------------------
     // Use SystemTime; format YYYY-MM-DD without any extra crates.
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let (y, m, d) = days_to_ymd((secs / 86400) as i64);
-    println!("cargo:rustc-env=WIRI_BUILD_DATE={:04}-{:02}-{:02}", y, m, d);
+    println!(
+        "cargo:rustc-env=PANEREEL_BUILD_DATE={:04}-{:02}-{:02}",
+        y, m, d
+    );
 }
 
 /// Convert a Unix day count (days since 1970-01-01) to (year, month, day).

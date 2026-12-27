@@ -2,10 +2,10 @@
 # its screenshots. Light on purpose (6 fps, 960 px wide, x264 ultrafast) so the live gates are not
 # disturbed. Fragmented MP4 survives the hard stop at the end. Without ffmpeg the test still runs.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\record-live.ps1 [-OutDir C:\wiri-dev\live-rec]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\record-live.ps1 [-OutDir C:\panereel-dev\live-rec]
 param(
     [string]$Harness = (Join-Path $PSScriptRoot 'live-test.ps1'),
-    [string]$OutDir = 'C:\wiri-dev\live-rec',
+    [string]$OutDir = 'C:\panereel-dev\live-rec',
     [string]$Label = ''
 )
 

@@ -3,7 +3,7 @@ use crate::layout::animation::{AnimationKind, Easing, Spring};
 
 #[derive(Debug, Clone)]
 pub struct AnimationsConfig {
-    // Legacy wiri fields remain source-compatible. An absent animations section
+    // Legacy panereel fields remain source-compatible. An absent animations section
     // remains off; a niri-style `animations { ... }` section opts in.
     pub enabled: bool,
     pub duration: u32,

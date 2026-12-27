@@ -65,7 +65,7 @@ impl SnapGuide {
     pub fn spawn(&self) -> std::thread::JoinHandle<()> {
         let state = self.state.clone();
         std::thread::Builder::new()
-            .name("wiri-snap-guide".into())
+            .name("panereel-snap-guide".into())
             .spawn(move || run_window_loop(state))
             .expect("snap guide thread")
     }
@@ -117,7 +117,7 @@ fn wide(s: &str) -> Vec<u16> {
 
 fn run_window_loop(state: Arc<GuideState>) {
     unsafe {
-        let class_name = wide("WiriSnapGuide");
+        let class_name = wide("PaneReelSnapGuide");
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
             .expect("GetModuleHandleW failed");
 

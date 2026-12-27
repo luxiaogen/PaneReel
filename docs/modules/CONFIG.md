@@ -4,12 +4,12 @@
 > dependency-free KDL reader), mapped onto `Config` by `src/config/decode.rs`, loaded and watched by
 > `src/config/loader.rs`, with the entry points in `src/config/parse.rs`.  The user-facing syntax is
 > described in [DOCUMENTATION.md, section 4](../DOCUMENTATION.md#4-configuration-guide).  Everything
-> below this note is the original design sketch (knuffel, a `validate.rs`, a `types/` directory); wiri
+> below this note is the original design sketch (knuffel, a `validate.rs`, a `types/` directory); panereel
 > does not use knuffel and the file layout differs, so read it as background, not as a reference.
 
 ## Overview
 
-The config module (src/config/) handles loading, parsing, watching, and providing access to wiri's configuration. Configuration is in KDL format (Knuth Document Language), similar to niri.
+The config module (src/config/) handles loading, parsing, watching, and providing access to panereel's configuration. Configuration is in KDL format (Knuth Document Language), similar to niri.
 
 ## Module Structure
 
@@ -30,13 +30,13 @@ config/
 
 ### Search Path (in order)
 
-1. %WIRI_CONFIG% environment variable
-2. %APPDATA%/wiri/config.kdl
-3. %USERPROFILE%/.config/wiri/config.kdl
+1. %PANEREEL_CONFIG% environment variable
+2. %APPDATA%/panereel/config.kdl
+3. %USERPROFILE%/.config/panereel/config.kdl
 
 ### Fallback
 
-If no config file is found, wiri uses built-in defaults and logs a warning.
+If no config file is found, panereel uses built-in defaults and logs a warning.
 
 ---
 
@@ -812,7 +812,7 @@ unsafe impl Sync for ConfigError {}
 ## Example KDL Configuration
 
 `kdl
-// wiri config.kdl
+// panereel config.kdl
 
 // Input settings
 input {

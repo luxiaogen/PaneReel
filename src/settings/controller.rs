@@ -30,7 +30,7 @@ pub fn verify_identity(identity: &RuntimeIdentity, config: &Path, version: &str)
         identity.pid != 0 && !identity.executable.as_os_str().is_empty(),
         "The running instance did not provide a valid process identity."
     );
-    ensure!(identity.version == version, "The running manager is {} while Settings is {version}. Exit that manager normally, then start the matching Wiri build.", identity.version);
+    ensure!(identity.version == version, "The running manager is {} while Settings is {version}. Exit that manager normally, then start the matching PaneReel build.", identity.version);
     ensure!(normalized_path(&identity.config_path) == normalized_path(config), "The running manager uses {}. These settings are for {}. Open Settings for the active config before controlling that instance.",identity.config_path.display(),config.display());
     Ok(())
 }
@@ -68,7 +68,7 @@ pub async fn request_at(
         if let Some(expected) = expected_pid {
             ensure!(
                 server_pid == expected,
-                "The running Wiri process changed. Refresh before trying again."
+                "The running PaneReel process changed. Refresh before trying again."
             );
         }
         let mut bytes = serde_json::to_vec(message)?;
@@ -105,7 +105,7 @@ pub async fn request_at(
     .await
     .map_err(|_| {
         anyhow!(
-            "Wiri did not respond within {} seconds. Your edits have been kept.",
+            "PaneReel did not respond within {} seconds. Your edits have been kept.",
             timeout.as_secs()
         )
     })?
@@ -168,7 +168,7 @@ async fn inspect_status_at(
             Ok(identity) => identity,
             Err(error) => {
                 return RuntimeSnapshot {
-                    message: format!("Wiri's identity reply could not be read: {error}"),
+                    message: format!("PaneReel's identity reply could not be read: {error}"),
                     ..Default::default()
                 }
             }
@@ -181,9 +181,9 @@ async fn inspect_status_at(
             return RuntimeSnapshot {
                 stopped,
                 message: if stopped {
-                    "Wiri is stopped. Settings can be changed before starting it.".into()
+                    "PaneReel is stopped. Settings can be changed before starting it.".into()
                 } else {
-                    format!("Wiri could not be reached: {error}. If an older build is running, exit it normally before starting this build.")
+                    format!("PaneReel could not be reached: {error}. If an older build is running, exit it normally before starting this build.")
                 },
                 ..Default::default()
             };
@@ -216,7 +216,7 @@ pub fn companion_path(name: &str) -> Result<PathBuf> {
 
 pub fn startup_manager(config: &Path) -> Result<crate::hooks::StartupManager> {
     Ok(
-        crate::hooks::StartupManager::for_executable(&companion_path("Drift.exe")?)
+        crate::hooks::StartupManager::for_executable(&companion_path("panereel.exe")?)
             .with_config(config),
     )
 }
@@ -224,7 +224,7 @@ pub fn startup_manager(config: &Path) -> Result<crate::hooks::StartupManager> {
 pub fn startup_enabled(config: &Path) -> Result<bool> {
     let manager = startup_manager(config)?;
     if let Some(existing) = manager.get_registered_path_checked()? {
-        verify_startup_entry(&existing, &companion_path("Drift.exe")?, config)?;
+        verify_startup_entry(&existing, &companion_path("panereel.exe")?, config)?;
         Ok(true)
     } else {
         Ok(false)
@@ -234,7 +234,7 @@ pub fn startup_enabled(config: &Path) -> Result<bool> {
 pub fn set_startup(config: &Path, enabled: bool) -> Result<()> {
     let manager = startup_manager(config)?;
     if let Some(existing) = manager.get_registered_path_checked()? {
-        let exe = companion_path("Drift.exe")?;
+        let exe = companion_path("panereel.exe")?;
         verify_startup_entry(&existing, &exe, config)?;
     } else if !enabled {
         return Ok(());
@@ -269,14 +269,14 @@ fn verify_startup_entry_with_default(
 
     ensure!(
         !existing.contains('\0'),
-        "The Wiri startup command contains an embedded NUL; it has been left unchanged."
+        "The PaneReel startup command contains an embedded NUL; it has been left unchanged."
     );
     let wide: Vec<u16> = existing.encode_utf16().chain(Some(0)).collect();
     let mut count = 0;
     let argv = unsafe { CommandLineToArgvW(PCWSTR(wide.as_ptr()), &mut count) };
     ensure!(
         !argv.is_null(),
-        "The Wiri startup command could not be parsed; it has been left unchanged."
+        "The PaneReel startup command could not be parsed; it has been left unchanged."
     );
     let arguments = unsafe { std::slice::from_raw_parts(argv, count.max(0) as usize) }
         .iter()
@@ -286,10 +286,10 @@ fn verify_startup_entry_with_default(
         let _ = LocalFree(HLOCAL(argv.cast()));
     }
     let arguments = arguments
-        .context("The Wiri startup command is not valid Unicode; it has been left unchanged")?;
+        .context("The PaneReel startup command is not valid Unicode; it has been left unchanged")?;
     ensure!(!arguments.is_empty() && Path::new(&arguments[0]).is_absolute()
         && normalized_path(Path::new(&arguments[0])) == normalized_path(executable),
-        "The existing Wiri startup entry points elsewhere. It has been left unchanged. Repair the installation before changing startup.");
+        "The existing PaneReel startup entry points elsewhere. It has been left unchanged. Repair the installation before changing startup.");
     let selected = match &arguments[1..] {
         [flag, selected] if flag == "--config" => Some(selected.as_str()),
         [argument] => argument.strip_prefix("--config="),
@@ -300,13 +300,13 @@ fn verify_startup_entry_with_default(
             && normalized_path(Path::new(selected)) == normalized_path(config)
     });
     // CLI-created daemon-only entries are owned only when the live resolver
-    // proves an absolute implicit default with no WIRI_CONFIG/NIRI_CONFIG override.
+    // proves an absolute implicit default with no PANEREEL_CONFIG/NIRI_CONFIG override.
     let legacy_match = arguments.len() == 1
         && implicit_default.is_some_and(|default| {
             default.is_absolute() && normalized_path(default) == normalized_path(config)
         });
     ensure!(explicit_match || legacy_match,
-        "The Wiri startup entry uses a different, implicit, or unsupported configuration command. It has been left unchanged. Expected --config {}.", config.display());
+        "The PaneReel startup entry uses a different, implicit, or unsupported configuration command. It has been left unchanged. Expected --config {}.", config.display());
     Ok(())
 }
 
@@ -317,10 +317,10 @@ pub async fn start(config: &Path) -> Result<String> {
     let version = crate::version_string();
     let observed = inspect_status_at(&pipe, config, &version, None, REQUEST_TIMEOUT).await;
     ensure!(observed.stopped, "{}", observed.message);
-    let daemon = companion_path("Drift.exe")?;
+    let daemon = companion_path("panereel.exe")?;
     ensure!(
         daemon.is_file(),
-        "Wiri.exe is missing beside Settings. Repair the installation."
+        "PaneReel.exe is missing beside Settings. Repair the installation."
     );
     let child = std::process::Command::new(&daemon)
         .arg("--config")
@@ -334,7 +334,7 @@ pub async fn start(config: &Path) -> Result<String> {
 fn validate_start_config(config: &Path) -> Result<()> {
     super::document::SettingsDocument::load(config)
         .map(|_| ())
-        .context("Wiri was not started because the selected configuration is invalid or changed while loading")
+        .context("PaneReel was not started because the selected configuration is invalid or changed while loading")
 }
 
 async fn wait_started_at(
@@ -349,13 +349,13 @@ async fn wait_started_at(
             let status = inspect_status_at(pipe, config, version, Some(pid), REQUEST_TIMEOUT).await;
             if let Some(identity) = &status.identity {
                 ensure!(identity.pid == pid && status.compatible, "{}", status.message);
-                ensure!(!identity.config_failed, "Wiri started but could not load the selected configuration. {}", identity.config_error.as_deref().unwrap_or_default());
+                ensure!(!identity.config_failed, "PaneReel started but could not load the selected configuration. {}", identity.config_error.as_deref().unwrap_or_default());
                 return Ok(status.message);
             }
             ensure!(status.stopped, "{}", status.message);
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-    }).await.map_err(|_| anyhow!("Wiri started as process {pid}, but is not ready yet. Refresh to check it; see Diagnostics if it exited."))?
+    }).await.map_err(|_| anyhow!("PaneReel started as process {pid}, but is not ready yet. Refresh to check it; see Diagnostics if it exited."))?
 }
 
 struct ProcessExit(std::os::windows::io::OwnedHandle);
@@ -390,7 +390,7 @@ impl ProcessExit {
                     let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
                     ensure!(
                         !remaining.is_zero(),
-                        "Stop was requested, but Wiri has not exited yet. Refresh to check it."
+                        "Stop was requested, but PaneReel has not exited yet. Refresh to check it."
                     );
                     tokio::time::sleep(remaining.min(Duration::from_millis(25))).await;
                 }
@@ -450,7 +450,7 @@ async fn control_at(
     .await?;
     if let Some(exiting) = exiting {
         exiting.wait(timeout).await?;
-        return Ok("Wiri stopped. Your application windows remain open.".into());
+        return Ok("PaneReel stopped. Your application windows remain open.".into());
     }
     tokio::time::timeout(timeout, async {
         loop {
@@ -491,7 +491,7 @@ mod tests {
 
     fn fixture_pipe() -> (String, NamedPipeServer) {
         let name = format!(
-            r"\\.\pipe\wiri-settings-fixture-{}-{}",
+            r"\\.\pipe\panereel-settings-fixture-{}-{}",
             std::process::id(),
             NEXT_PIPE.fetch_add(1, Ordering::Relaxed)
         );
@@ -522,7 +522,7 @@ mod tests {
         let reply = serde_json::json!({"success":true,"result":{
             "pid":std::process::id(),"version":"fixture-build",
             "config_path":"C:\\Users\\\u{8a2d}\u{5b9a}\\config file.kdl",
-            "executable":"C:\\Programs\\Wiri\\wiri.exe",
+            "executable":"C:\\Programs\\PaneReel\\panereel.exe",
             "config_failed":true,"config_error":"fixture invalid draft","config_revision":7
         }});
         let serving = serve_reply(server, format!("{reply}\r\n").into_bytes());
@@ -543,7 +543,10 @@ mod tests {
             identity.config_path,
             Path::new("C:\\Users\\\u{8a2d}\u{5b9a}\\config file.kdl")
         );
-        assert_eq!(identity.executable, Path::new(r"C:\Programs\Wiri\wiri.exe"));
+        assert_eq!(
+            identity.executable,
+            Path::new(r"C:\Programs\PaneReel\panereel.exe")
+        );
         assert!(identity.config_failed);
         assert_eq!(
             identity.config_error.as_deref(),
@@ -702,45 +705,45 @@ mod tests {
     #[test]
     fn startup_ownership_checks_the_complete_executable_argument() {
         // A quoted executable prefix followed by non-whitespace names another program.
-        let executable = Path::new("C:\\Programs\\Wiri \u{8a2d}\u{5b9a}\\wiri.exe");
+        let executable = Path::new("C:\\Programs\\PaneReel \u{8a2d}\u{5b9a}\\panereel.exe");
         let config = Path::new(r"C:\config file.kdl");
         assert!(verify_startup_entry(
-            "\"c:\\programs\\wiri \u{8a2d}\u{5b9a}\\WIRI.EXE\" --config \"C:\\config file.kdl\"",
+            "\"c:\\programs\\panereel \u{8a2d}\u{5b9a}\\PANEREEL.EXE\" --config \"C:\\config file.kdl\"",
             executable,
             config
         )
         .is_ok());
         assert!(verify_startup_entry(
-            "\"C:\\Programs\\Wiri \u{8a2d}\u{5b9a}\\wiri.exe\"suffix.exe",
+            "\"C:\\Programs\\PaneReel \u{8a2d}\u{5b9a}\\panereel.exe\"suffix.exe",
             executable,
             config
         )
         .is_err());
         assert!(verify_startup_entry(
-            "\"C:\\Programs\\Wiri \u{8a2d}\u{5b9a}\\wiri.exe.old\"",
+            "\"C:\\Programs\\PaneReel \u{8a2d}\u{5b9a}\\panereel.exe.old\"",
             executable,
             config
         )
         .is_err());
-        assert!(verify_startup_entry("\"C:\\Other\\wiri.exe\"", executable, config).is_err());
+        assert!(verify_startup_entry("\"C:\\Other\\panereel.exe\"", executable, config).is_err());
     }
 
     #[test]
     fn startup_ownership_preserves_an_entry_for_another_config_or_ambiguous_arguments() {
         // The same executable can manage another configuration; a global Run value is not owned by every draft.
-        let executable = Path::new(r"C:\Apps\Wiri\wiri.exe");
+        let executable = Path::new(r"C:\Apps\PaneReel\panereel.exe");
         let config = Path::new(r"C:\Users\owner\selected config.kdl");
         assert!(verify_startup_entry(
-            r#""c:\apps\wiri\WIRI.EXE" --config "c:\users\OWNER\selected config.kdl""#,
+            r#""c:\apps\panereel\PANEREEL.EXE" --config "c:\users\OWNER\selected config.kdl""#,
             executable,
             config
         )
         .is_ok());
         for foreign in [
-            r#""C:\Apps\Wiri\wiri.exe" --config "C:\Users\owner\other.kdl""#,
-            r#""C:\Apps\Wiri\wiri.exe""#,
-            r#""C:\Apps\Wiri\wiri.exe" --config "C:\Users\owner\selected config.kdl" --config "C:\other.kdl""#,
-            r#""C:\Apps\Wiri\wiri.exe" --verbose --config "C:\Users\owner\selected config.kdl""#,
+            r#""C:\Apps\PaneReel\panereel.exe" --config "C:\Users\owner\other.kdl""#,
+            r#""C:\Apps\PaneReel\panereel.exe""#,
+            r#""C:\Apps\PaneReel\panereel.exe" --config "C:\Users\owner\selected config.kdl" --config "C:\other.kdl""#,
+            r#""C:\Apps\PaneReel\panereel.exe" --verbose --config "C:\Users\owner\selected config.kdl""#,
         ] {
             assert!(
                 verify_startup_entry(foreign, executable, config).is_err(),
@@ -752,9 +755,9 @@ mod tests {
     #[test]
     fn legacy_daemon_only_startup_is_owned_only_for_a_proven_implicit_default() {
         // CLI-created legacy startup stays manageable for the known default, while custom/overridden configs stay protected.
-        let executable = Path::new(r"C:\Apps\Wiri\wiri.exe");
-        let default = Path::new(r"C:\Users\owner\AppData\Roaming\wiri\config.kdl");
-        let command = r#""C:\Apps\Wiri\wiri.exe""#;
+        let executable = Path::new(r"C:\Apps\PaneReel\panereel.exe");
+        let default = Path::new(r"C:\Users\owner\AppData\Roaming\panereel\config.kdl");
+        let command = r#""C:\Apps\PaneReel\panereel.exe""#;
         assert!(
             verify_startup_entry_with_default(command, executable, default, Some(default)).is_ok()
         );
@@ -869,7 +872,7 @@ mod tests {
 
     #[tokio::test]
     async fn process_exit_observation_tracks_an_owned_hidden_helper() {
-        // An OS exit wait must succeed for a real signaled process, without opening or killing Wiri.
+        // An OS exit wait must succeed for a real signaled process, without opening or killing PaneReel.
         use std::os::windows::process::CommandExt;
         let executable = PathBuf::from(std::env::var_os("SystemRoot").unwrap())
             .join("System32")
@@ -895,7 +898,7 @@ mod tests {
     fn start_preflight_rereads_and_rejects_an_invalid_included_config() {
         // A valid UI load must not authorize fallback startup after a later on-disk include edit.
         let directory = std::env::temp_dir().join(format!(
-            "wiri-settings-start-{}-{}",
+            "panereel-settings-start-{}-{}",
             std::process::id(),
             NEXT_PIPE.fetch_add(1, Ordering::Relaxed)
         ));
@@ -912,7 +915,7 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
         assert!(
             result.is_err(),
-            "invalid effective config could launch Wiri on fallback defaults"
+            "invalid effective config could launch PaneReel on fallback defaults"
         );
         assert!(format!("{:#}", result.unwrap_err()).contains("part.kdl"));
     }
@@ -923,7 +926,7 @@ mod tests {
             pid: 123,
             version: "0.2.0 (commit abc123)".into(),
             config_path: PathBuf::from(r"C:\Users\owner\config.kdl"),
-            executable: PathBuf::from(r"C:\Apps\Wiri\wiri.exe"),
+            executable: PathBuf::from(r"C:\Apps\PaneReel\panereel.exe"),
             config_failed: false,
             config_error: None,
             config_revision: 0,

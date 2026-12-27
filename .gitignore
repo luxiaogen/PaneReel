@@ -9,6 +9,8 @@ Cargo.lock.bak
 *.stderr.log
 wiri_log.txt
 wiri_err.txt
+panereel_log.txt
+panereel_err.txt
 workspace_tests.tmp
 
 # Editor / IDE

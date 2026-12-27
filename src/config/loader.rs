@@ -23,7 +23,7 @@ pub const RELOAD_QUIET_MS: u64 = 200;
 /// What a file-watcher reload (or an explicit one) came to.
 #[derive(Debug, Clone)]
 pub enum ReloadOutcome {
-    /// The file parsed: apply `config`.  `warnings` are the things in it that wiri ignores.
+    /// The file parsed: apply `config`.  `warnings` are the things in it that panereel ignores.
     Applied {
         config: Box<Config>,
         warnings: Vec<ValidationIssue>,
@@ -227,7 +227,7 @@ impl ConfigLoader {
         let state = Arc::clone(&self.state);
 
         let spawned = std::thread::Builder::new()
-            .name("wiri-config-reload".to_string())
+            .name("panereel-config-reload".to_string())
             .spawn(move || {
                 while rx.recv().is_ok() {
                     if !settle(&rx, quiet) {
@@ -365,14 +365,15 @@ pub fn default_config_path() -> Option<PathBuf> {
     (selected.explicit || selected.path.exists()).then_some(selected.path)
 }
 
-/// Return the canonical Drift config directory (`%APPDATA%\Drift\`).  Unlike
+/// Return the profile config directory, including existing Drift profiles.  Unlike
 /// [`default_config_path`], this does NOT require the directory to exist — the
 /// tray menu's "Open config folder" entry uses it to create the directory on
 /// demand before opening it in Explorer.
 pub fn default_config_dir() -> Option<PathBuf> {
-    std::env::var("APPDATA")
-        .ok()
-        .map(|a| PathBuf::from(a).join("Drift"))
+    let root = std::env::var_os("APPDATA")?;
+    super::search::profile_config(std::path::Path::new(&root))
+        .parent()
+        .map(PathBuf::from)
 }
 
 #[cfg(test)]
@@ -394,7 +395,7 @@ mod include_tests {
     fn fresh_temp_dir(tag: &str) -> PathBuf {
         let mut p = std::env::temp_dir();
         let unique = format!(
-            "wiri_include_{}_{}",
+            "panereel_include_{}_{}",
             tag,
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

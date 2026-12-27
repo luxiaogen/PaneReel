@@ -1,5 +1,5 @@
 //! Scratchpad members are ordinary floats with an extra parking state. The normal
-//! hide/show ledger owns their visibility, including recovery on Drift exit.
+//! hide/show ledger owns their visibility, including recovery on PaneReel exit.
 use super::{BackendHandle, TilingEngine};
 use crate::utils::{OutputId, Rect, WindowId};
 
@@ -49,7 +49,7 @@ impl Member {
     }
 }
 
-// HWND properties belong to this particular window, even across a Drift crash.
+// HWND properties belong to this particular window, even across a PaneReel crash.
 // Destroying it also drops the marker, including on reuse of the handle/PID.
 #[cfg(windows)]
 mod marker {
@@ -58,6 +58,7 @@ mod marker {
     use windows::Win32::Foundation::{HANDLE, HWND};
     use windows::Win32::UI::WindowsAndMessaging::{GetPropW, RemovePropW, SetPropW};
 
+    // Keep the existing HWND property names so open windows survive a Drift upgrade.
     const KEYS: [PCWSTR; 3] = [
         w!("Drift.Scratchpad.v1"),
         w!("Drift.Scratchpad.X.v1"),

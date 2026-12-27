@@ -10,10 +10,10 @@
         'h67_altgr_aliases_validation_only',
         'h79_action_names_all_parse','h79_action_names_all_run_over_ipc')
     $bState = @{ p=$null; rpc=$null; events=$null; form=[IntPtr]::Zero; out=$null; err=$null }
-    $bPipe = '\\.\pipe\wiri-h67-' + [Guid]::NewGuid().ToString('N')
+    $bPipe = '\\.\pipe\panereel-h67-' + [Guid]::NewGuid().ToString('N')
     $cfg = Join-Path $bDir 'config.kdl'
     $bBase = 'animations { off; }' + "`n" + 'input { mod-key "ctrl-alt"; focus-follows-mouse false; }' + "`n" + 'config-notification { disable-failed; }' + "`n"
-    $bSavedPipe = $env:WIRI_PIPE
+    $bSavedPipe = $env:PANEREEL_PIPE
     function C67Gate($name, [bool]$pass, $observed) {
         $summary[$name] = $pass
         $bEvidence[$name] = [ordered]@{pass=$pass; observed=$observed}
@@ -86,15 +86,15 @@
     function C67Validate([string]$name, [string]$text) {
         $path = Join-Path $bDir ($name + '.kdl')
         [IO.File]::WriteAllText($path, $text, $bUtf8)
-        $r = [LaneHNative]::RunCli($wiri, @('validate','-c',$path), $null, 5000)
+        $r = [LaneHNative]::RunCli($panereel, @('validate','-c',$path), $null, 5000)
         [IO.File]::WriteAllText((Join-Path $bDir ($name + '.stdout.txt')), $r.Out, $bUtf8)
         [IO.File]::WriteAllText((Join-Path $bDir ($name + '.stderr.txt')), $r.Err, $bUtf8)
         return @{rc=[string]$r.Rc; text=($r.Out + "`n" + $r.Err)}
     }
-    # Local override: retain Start-WiriWithConfig's NoDefaultBinds behavior, but
+    # Local override: retain Start-PaneReelWithConfig's NoDefaultBinds behavior, but
     # launch with child-only isolation, an explicit private config and retained handle.
-    function Start-Wiri([string]$stderrLog, [string]$stdoutLog) {
-        $psi = New-Object Diagnostics.ProcessStartInfo $wiri
+    function Start-PaneReel([string]$stderrLog, [string]$stdoutLog) {
+        $psi = New-Object Diagnostics.ProcessStartInfo $panereel
         # No startup hotkey sheet (lane P): it must not take the first scripted key press.
         $psi.Arguments = '-v --no-startup-overlay -c ' + (Q $cfg)
         $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
@@ -104,13 +104,13 @@
             $null = New-Item -ItemType Directory -Force $path
             $psi.EnvironmentVariables[$pair[0]] = $path
         }
-        $psi.EnvironmentVariables['WIRI_PIPE'] = $bPipe
-        $psi.EnvironmentVariables['WIRI_KEYBOARD_DRY_RUN'] = '1'
-        $psi.EnvironmentVariables['WIRI_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $bDir 'system-actions.jsonl'
+        $psi.EnvironmentVariables['PANEREEL_PIPE'] = $bPipe
+        $psi.EnvironmentVariables['PANEREEL_KEYBOARD_DRY_RUN'] = '1'
+        $psi.EnvironmentVariables['PANEREEL_SYSTEM_ACTIONS_DRY_RUN'] = Join-Path $bDir 'system-actions.jsonl'
         # h79 records every action it sends instead of performing it: a quit
         # confirmation, the screenshot UI or a suspend would end this lane, and
         # the claim under test is that the names are understood, not their effect.
-        $psi.EnvironmentVariables['WIRI_ACTIONS_DRY_RUN'] = Join-Path $bDir 'actions.jsonl'
+        $psi.EnvironmentVariables['PANEREEL_ACTIONS_DRY_RUN'] = Join-Path $bDir 'actions.jsonl'
         $bState.p = [Diagnostics.Process]::Start($psi)
         $null = $bState.p.Handle
         $bState.out = $bState.p.StandardOutput.ReadToEndAsync()
@@ -118,17 +118,17 @@
         return $bState.p
     }
     try {
-        if ($null -ne $w -and -not $w.HasExited) { Stop-WiriGracefully $w 'h67-predecessor' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -gt 0) { throw 'H67 refuses an existing wiri process' }
-        $env:WIRI_PIPE = $bPipe
-        $null = Start-WiriWithConfig $bBase (Join-Path $bDir 'daemon.stderr.txt') -NoDefaultBinds
+        if ($null -ne $w -and -not $w.HasExited) { Stop-PaneReelGracefully $w 'h67-predecessor' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -gt 0) { throw 'H67 refuses an existing panereel process' }
+        $env:PANEREEL_PIPE = $bPipe
+        $null = Start-PaneReelWithConfig $bBase (Join-Path $bDir 'daemon.stderr.txt') -NoDefaultBinds
         $bState.rpc = New-Object LaneHConnection $bPipe,$bState.p.Id
         $bState.events = New-Object LaneHConnection $bPipe,$bState.p.Id
         $bState.events.Send("{`"type`":`"subscribe_events`",`"data`":{`"event_types`":[`"config_loaded`"]}}`n")
         $line = $bState.events.ReadLine(4000)
         if ($null -eq $line -or ($line | ConvertFrom-Json).success -ne $true) { throw 'H67 subscription failed' }
         C67Drain
-        $bState.form = [TestForms]::OpenKeys('wiri-h67-owned-key-echo')
+        $bState.form = [TestForms]::OpenKeys('panereel-h67-owned-key-echo')
         Start-Sleep -Milliseconds 1200
         $rows = @(C67Binds)
         $echoJ = C67Echo 'ctrl+alt+j' 'J' $true
@@ -165,12 +165,12 @@
         # Validation ONLY: never synthesize AltGr/Mod5/ISO_Level3_Shift.
         $altgr = C67Validate 'altgr-aliases' ($bBase + 'binds { AltGr+F7 toggle-floating; Mod5+F8 toggle-floating; ISO_Level3_Shift+F9 toggle-floating; }')
         C67Gate $bNames[6] ($altgr.rc -eq '0') @{mode='validation-only; no AltGr injection'; validation=$altgr}
-        # H79: ONE source of truth.  `wiri-ctl action-names --json` prints the
+        # H79: ONE source of truth.  `panereel-ctl action-names --json` prints the
         # vocabulary the decoder ships (config::decode::bindable_niri_actions())
         # together with the arguments that action's own parser accepts, so a new
         # niri action is bound and run by these two gates without anyone editing
         # this script.  One gate per half, not one per action.
-        # 30s: the first execution of a freshly built wiri-ctl.exe can stall in
+        # 30s: the first execution of a freshly built panereel-ctl.exe can stall in
         # real-time scanner checks while the desktop is under cycle load.
         $catalog = [LaneHNative]::RunCli($ctl, @('action-names','--json'), $null, 30000)
         [IO.File]::WriteAllText((Join-Path $bDir 'action-names.json'), $catalog.Out, $bUtf8)
@@ -216,7 +216,7 @@
         $c79Text2 = $c79Check.Out + "`n" + $c79Check.Err
         C67Gate $bNames[7] ([string]$c79Check.Rc -eq '0' -and $null -ne $c79Report -and
             [int]$c79Report.errors -eq 0 -and [int]$c79Report.warnings -eq 0 -and
-            $c79Text2 -notmatch 'unknown action' -and $c79Text2 -notmatch 'not implemented by wiri yet' -and
+            $c79Text2 -notmatch 'unknown action' -and $c79Text2 -notmatch 'not implemented by panereel yet' -and
             $c79Loaded.Count -eq $actions.Count) @{count=$actions.Count; rc=[string]$c79Check.Rc;
             errors=$c79Report.errors; warnings=$c79Report.warnings; loaded=$c79Loaded.Count; config=$c79Path}
         # Every name over the pipe.  The daemon records the accepted action in
@@ -273,7 +273,7 @@
         foreach ($connection in @($bState.rpc,$bState.events)) { if ($null -ne $connection) { $connection.Dispose() } }
         if ($bState.form -ne [IntPtr]::Zero) { [TestForms]::CloseForm($bState.form) }
         if ($null -ne $bState.p) { $bState.p.Dispose() }
-        $env:WIRI_PIPE = $bSavedPipe
+        $env:PANEREEL_PIPE = $bSavedPipe
         C67Gate 'h67_owned_cleanup' ($cleanup.Count -eq 0) @($cleanup)
     }
 }

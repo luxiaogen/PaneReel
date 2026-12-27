@@ -1,8 +1,8 @@
-# wiri - Windows Tiling Window Manager Specification
+# PaneReel — Windows window manager specification
 
 ## Project Overview
 
-**wiri** (pronounced "wee-ree") is a scrollable-tiling window manager for Windows, inspired by [niri](https://github.com/niri-wm/niri) - a scrollable-tiling Wayland compositor.
+**PaneReel** is a scrollable-tiling window manager for Windows, inspired by [niri](https://github.com/niri-wm/niri) - a scrollable-tiling Wayland compositor.
 
 ### Key Characteristics
 
@@ -13,7 +13,7 @@
 
 ## Inspiration
 
-wiri ports the core concepts from niri to Windows:
+PaneReel builds on [Wiri 0.3.0](UPSTREAM.md), which brought core niri concepts to Windows. Features such as pinning and scratchpad groups follow Defi workflows.
 - Scrollable tiling (columns extend infinitely to the right)
 - Dynamic workspace management
 - Window focus management with MRU (Most Recently Used)
@@ -22,7 +22,7 @@ wiri ports the core concepts from niri to Windows:
 ## Architecture Overview
 
 ```
-wiri/
+panereel/
 ├── src/
 │   ├── main.rs              # Entry point, CLI setup
 │   ├── lib.rs               # Library entry point
@@ -77,7 +77,7 @@ wiri/
 │       └── HOOKS.md
 │
 └── resources/
-    └── wiri.rc              # Windows resource file
+    └── panereel.rc              # Windows resource file
 ```
 
 ## Module Responsibilities
@@ -152,7 +152,7 @@ Excluded from tiling:
 - Tool windows (`WS_EX_TOOLWINDOW`)
 - Owned windows (popups, dialogs)
 - Shell windows (TaskManager, etc.)
-- wiri's own windows
+- panereel's own windows
 
 **Lifecycle State Machine:**
 ```
@@ -202,7 +202,7 @@ The config module provides KDL-based configuration parsing.
 
 **Configuration File Location:**
 ```
-%APPDATA%/wiri/config.kdl
+%APPDATA%/panereel/config.kdl
 ```
 
 **KDL Example:**
@@ -267,10 +267,10 @@ The IPC module provides named pipe communication for external control.
 
 **Pipe Path:**
 ```
-\\.\pipe\wiri_control_<user>_<session>
+\\.\pipe\panereel_control_<user>_<session>
 ```
 The name carries the user and the session the daemon runs in (pipe names are
-machine-global on Windows); `WIRI_PIPE` overrides it.
+machine-global on Windows); `PANEREEL_PIPE` overrides it.
 
 **Message Format:**
 ```json
@@ -302,20 +302,20 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 ```
 
 **System Tray:**
-- Shows wiri icon in notification area
+- Shows panereel icon in notification area
 - Menu: Show/Hide, Reload Config, Quit
 - Balloon notifications for errors
 
 **Spawn Mechanism:**
 - `CreateProcessW` for process creation
-- Inherits environment from wiri
+- Inherits environment from panereel
 - `ShellExecuteExW` for elevated operations
 
 ## Windows API Mapping
 
-### Niri (Wayland) → wiri (Win32)
+### Niri (Wayland) → panereel (Win32)
 
-| Concept | Niri (Wayland/Smithay) | wiri (Win32) |
+| Concept | Niri (Wayland/Smithay) | panereel (Win32) |
 |---------|------------------------|--------------|
 | Surface | `WlSurface` | `HWND` |
 | Output | `Output` | `HMONITOR` / `OutputId` |
@@ -606,7 +606,7 @@ pub struct WindowProperties {
 
 ## Related Projects
 
-- [niri](https://github.com/niri-wm/niri) - The Wayland compositor that inspired wiri
+- [niri](https://github.com/niri-wm/niri) - The Wayland compositor that inspired panereel
 - [PaperWM](https://github.com/paperwm/PaperWM) - GNOME extension with similar concept
 - [Amethyst](https://github.com/ianyh/Amethyst) - Tiling window manager for macOS
 - [FloatTile](https://github.com/rdeits/FloatTile.jl) - Julia-based tiling manager

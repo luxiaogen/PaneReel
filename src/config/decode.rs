@@ -1,7 +1,7 @@
 //! Maps a parsed KDL document onto [`Config`] and says, with `line:column`, everything it
 //! does not understand.
 //!
-//! The rules (niri's, softened where wiri's older format needs it):
+//! The rules (niri's, softened where Wiri's older format needs it):
 //!
 //! * a syntax error, an unknown section or key, a value of the wrong type or outside its
 //!   range, an unknown bind action, a bad regular expression and a missing include are
@@ -9,7 +9,7 @@
 //! * a known niri option or trigger without a Windows equivalent is a warning;
 //!   unknown modifiers and duplicate chords within one config part are errors;
 //! * included config parts override earlier chords using the final Mod mapping;
-//! * the old wiri spellings (flat keys under `layout`, `Ctrl+Alt+Left focus-column-left`
+//! * the old Wiri spellings (flat keys under `layout`, `Ctrl+Alt+Left focus-column-left`
 //!   binds, `window-rule { class-name "x" }`, ...) keep working next to niri's.
 
 use std::fmt;
@@ -322,11 +322,11 @@ const TOP_LEVEL: &[&str] = &[
     "include",
 ];
 
-/// niri sections that have no meaning for wiri (yet), with why.
+/// niri sections that have no meaning for panereel (yet), with why.
 fn top_level_unsupported(name: &str) -> Option<&'static str> {
     match name {
         "clipboard" => Some("Windows has no primary selection"),
-        "config-notification" => Some("wiri always shows a balloon for a config error"),
+        "config-notification" => Some("panereel always shows a balloon for a config error"),
         "prefer-no-csd" => Some("Windows applications draw their own title bars"),
         "blur" => Some("no compositor blur on Windows"),
         "xwayland-satellite" => Some("there is no Xwayland on Windows"),
@@ -474,9 +474,9 @@ pub const NIRI_ACTIONS: &[&str] = &[
     "close-overview",
 ];
 
-/// niri actions wiri deliberately does not implement, with why.  Every one of
-/// them is a compositor effect or a Wayland protocol wiri has no equivalent of,
-/// so the decoder reports the bind as `not implemented by wiri yet` instead of
+/// niri actions panereel deliberately does not implement, with why.  Every one of
+/// them is a compositor effect or a Wayland protocol panereel has no equivalent of,
+/// so the decoder reports the bind as `not implemented by panereel yet` instead of
 /// calling it an unknown action.  This list is the only place the gate list is
 /// narrowed: [`bindable_niri_actions`] is [`NIRI_ACTIONS`] minus these, and the
 /// unit tests below keep the two halves an exact partition, so a new niri
@@ -487,7 +487,7 @@ pub const UNIMPLEMENTED_NIRI_ACTIONS: &[&str] = &[
     "toggle-debug-tint",
     "debug-toggle-opaque-regions",
     "debug-toggle-damage",
-    // niri's own screen-transition effect: wiri animates with its own driver.
+    // niri's own screen-transition effect: panereel animates with its own driver.
     "do-screen-transition",
     // niri's windowed-fullscreen mode: Windows fullscreen is `fullscreen-window`.
     "toggle-windowed-fullscreen",
@@ -497,7 +497,7 @@ pub const UNIMPLEMENTED_NIRI_ACTIONS: &[&str] = &[
     "clear-dynamic-cast-target",
 ];
 
-/// Every niri action name wiri accepts in a bind, in the order [`NIRI_ACTIONS`]
+/// Every niri action name panereel accepts in a bind, in the order [`NIRI_ACTIONS`]
 /// declares them.  This is the one list the live completeness gates enumerate
 /// (`scripts/live-phases/lane-c2-binds.ps1`, `h79_*`), so a new action added to
 /// the vocabulary is bound and run by the next cycle without anyone editing a
@@ -547,7 +547,7 @@ fn action_props(action: &str) -> &'static [&'static str] {
 }
 
 /// A color as written: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `accent`, `windows-accent`
-/// or empty.  Returns the text wiri stores (`#rrggbb[aa]`), or `None` when it is not a color.
+/// or empty.  Returns the text panereel stores (`#rrggbb[aa]`), or `None` when it is not a color.
 /// `accent` / `windows-accent`, which only the border colours resolve (they read the live system
 /// accent); a backdrop needs a real colour.
 fn is_accent_alias(color: &str) -> bool {
@@ -787,7 +787,10 @@ impl Decoder {
         };
         self.warn(
             node.pos,
-            format!("'{}' is not supported by wiri{}; ignored", node.name, tail),
+            format!(
+                "'{}' is not supported by panereel{}; ignored",
+                node.name, tail
+            ),
         );
     }
 
@@ -2067,7 +2070,7 @@ impl Decoder {
                     }
                 }
                 "position" => {
-                    // niri: position x=0 y=0; wiri's docs: position 0 0
+                    // niri: position x=0 y=0; panereel's docs: position 0 0
                     self.no_children(child);
                     let mut x = None;
                     let mut y = None;
@@ -2130,7 +2133,7 @@ impl Decoder {
                         self.warn(
                             p.key_pos,
                             format!(
-                                "'mode' property '{}' is not supported by wiri; ignored",
+                                "'mode' property '{}' is not supported by panereel; ignored",
                                 p.key
                             ),
                         );
@@ -2175,7 +2178,7 @@ impl Decoder {
                 }
                 "primary" | "focus-at-startup" => {
                     if let Some(v) = self.flag(child) {
-                        // Legacy primary means initial wiri focus, never Windows primary.
+                        // Legacy primary means initial panereel focus, never Windows primary.
                         out.primary = v;
                         out.focus_at_startup = v;
                     }
@@ -2194,7 +2197,7 @@ impl Decoder {
                 "hot-corners" => out.hot_corners = Some(self.decode_hot_corners(child)),
                 "max-bpc" | "modeline" | "backdrop-color" => self.unsupported(child, ""),
                 // niri deprecated this per-output key in favour of `layout { background-color }`;
-                // wiri has one backdrop surface (the overview), so it maps to the same place.
+                // panereel has one backdrop surface (the overview), so it maps to the same place.
                 "background-color" => {
                     if let Some(color) = self.arg_color(child) {
                         self.warn(
@@ -2238,7 +2241,7 @@ impl Decoder {
         for child in node.kids() {
             let key = norm(&child.name);
             match key.as_str() {
-                // gaps: niri's `gaps 16`, wiri's `gaps { inner 16; outer 8 }`
+                // gaps: niri's `gaps 16`, panereel's `gaps { inner 16; outer 8 }`
                 "gaps" => {
                     if child.children.is_some() {
                         self.section(child);
@@ -2299,7 +2302,7 @@ impl Decoder {
                     self.decode_tab_indicator(child, &mut style);
                     p.effects.tab_indicator = Some(style);
                 }
-                // wiri's flat keys
+                // panereel's flat keys
                 "border-width" | "width" => {
                     self.set_u32(child, 4096, &mut p.border_width);
                     if let Some(w) = p.border_width {
@@ -2428,7 +2431,7 @@ impl Decoder {
                 "smart-borders" | "border-smart" | "smart" => {
                     self.set_flag(child, &mut p.smart_borders)
                 }
-                // wiri extension: one shared horizontal camera per monitor, so the
+                // panereel extension: one shared horizontal camera per monitor, so the
                 // desktop is a single XY grid. Off by default (niri parity).
                 "unified-grid" | "unified-xy-grid" => self.set_flag(child, &mut p.unified_grid),
                 "unified-grid-chord-ms" => self.set_u32(child, 1000, &mut p.unified_grid_chord_ms),
@@ -2485,8 +2488,8 @@ impl Decoder {
                         p.fullscreen_backdrop_color = Some(color);
                     }
                 }
-                // niri layout options wiri does not implement yet
-                // niri: the colour behind the workspaces.  Wiri paints it behind the overview's
+                // niri layout options panereel does not implement yet
+                // niri: the colour behind the workspaces.  PaneReel paints it behind the overview's
                 // workspaces (Windows owns the desktop behind tiled windows).
                 "background-color" => {
                     if let Some(color) = self.arg_color(child) {
@@ -2755,7 +2758,7 @@ impl Decoder {
 
     // ---- window rules ----------------------------------------------------------------
 
-    /// `accessibility` — screen-reader announcements (wiri extension: niri's Accessibility
+    /// `accessibility` — screen-reader announcements (panereel extension: niri's Accessibility
     /// support has no config key and is always on).  A bare node means on, `false` turns it
     /// off, and the section form accepts the same two spellings.
     /// niri `debug { … }`. `strict-new-window-focus-policy` is honoured (see
@@ -2810,7 +2813,7 @@ impl Decoder {
 
     /// `layer-rule { match namespace="…"; block-out-from "…"; }`
     ///
-    /// Windows has no layer shell, so the only layer surfaces a rule can reach are wiri's
+    /// Windows has no layer shell, so the only layer surfaces a rule can reach are panereel's
     /// own overlay windows: `namespace` is the overlay's name (`workspace-indicator`,
     /// `overview`, `status-bar`, `hotkeys`, `recent-windows`, `screenshot-ui`, `decor`,
     /// `animation`, `overview-banner`) and `block-out-from` decides whether it is kept out
@@ -2864,7 +2867,7 @@ impl Decoder {
                         continue;
                     };
                     match RegexPat::new(&text) {
-                        // wiri's overlays answer to their name as the title, so a layer
+                        // panereel's overlays answer to their name as the title, so a layer
                         // namespace is matched the same way a window title is.
                         Ok(pattern) => group.conds.push(Matcher::TitleSearch(pattern)),
                         Err(error) => {
@@ -2888,7 +2891,7 @@ impl Decoder {
                     self.warn(
                         property.key_pos,
                         format!(
-                            "'{}' is not supported by wiri (layer rules match wiri's own \
+                            "'{}' is not supported by panereel (layer rules match panereel's own \
                              overlays only); ignored",
                             property.key
                         ),
@@ -2937,7 +2940,7 @@ impl Decoder {
                 "title" => self.set_text(child, &mut rule.title),
                 "instance" => self.set_text(child, &mut rule.instance),
                 "process-name" => self.set_text(child, &mut rule.process_name),
-                // wiri properties
+                // panereel properties
                 "float" | "floating" => {
                     if let Some(v) = self.flag(child) {
                         rule.floating = v;
@@ -3088,7 +3091,7 @@ impl Decoder {
                 }
                 "fixed" => {
                     // niri: `Fixed(i32)` (niri-config/src/layout.rs:127-152), so a decimal is
-                    // a type error.  Wiri stores a `u32`, so a negative fixed size is reported
+                    // a type error.  PaneReel stores a `u32`, so a negative fixed size is reported
                     // rather than wrapped.
                     if let Some(v) = self.arg_integer(child, 0.0, u32::MAX as f64) {
                         sizes.push(SizeSpec::Fixed(v as u32));
@@ -3138,7 +3141,7 @@ impl Decoder {
     }
 
     /// A `match` or `exclude` node: niri's properties (`app-id=`, `title=`, `is-active=`, ...)
-    /// and/or wiri's older children (`class-name "x"`, `is-active`).
+    /// and/or panereel's older children (`class-name "x"`, `is-active`).
     fn decode_match_group(&mut self, node: &Node) -> Option<MatchGroup> {
         let mut group = MatchGroup::default();
         let mut ok = true;
@@ -3210,7 +3213,7 @@ impl Decoder {
                 "is-window-cast-target" => {
                     self.warn(
                         prop.key_pos,
-                        "'is-window-cast-target' is not supported by wiri (Windows has no screencast target); ignored",
+                        "'is-window-cast-target' is not supported by panereel (Windows has no screencast target); ignored",
                     );
                 }
                 _ => {
@@ -3225,7 +3228,7 @@ impl Decoder {
                 }
             }
         }
-        // wiri's older form: `match { class-name "Firefox"; is-active }`
+        // panereel's older form: `match { class-name "Firefox"; is-active }`
         for child in node.kids() {
             let key = norm(&child.name);
             match key.as_str() {
@@ -3452,7 +3455,7 @@ impl Decoder {
                 ok = false;
             }
         } else {
-            // wiri's older line: `Ctrl+Alt+Left focus-column-left`, `Ctrl+Alt+1 switch-workspace 1`
+            // panereel's older line: `Ctrl+Alt+Left focus-column-left`, `Ctrl+Alt+1 switch-workspace 1`
             match node.args.first() {
                 Some(first) => match first.as_str() {
                     Some(name) => {
@@ -3573,11 +3576,11 @@ impl Decoder {
         if bind.vk_code().is_none() && crate::input::pointer::parse_trigger(&bind.key).is_none() {
             let lower = bind.key.to_ascii_lowercase();
             if lower.starts_with("tabletstylusbutton") {
-                // niri's stylus buttons are 1-3; anything else is a typo, not a wiri gap.
+                // niri's stylus buttons are 1-3; anything else is a typo, not a panereel gap.
                 self.error(
                     node.pos,
                     format!(
-                        "bind {}: '{}' is not a stylus button (wiri decodes TabletStylusButton1, TabletStylusButton2 and TabletStylusButton3); the bind is ignored",
+                        "bind {}: '{}' is not a stylus button (panereel decodes TabletStylusButton1, TabletStylusButton2 and TabletStylusButton3); the bind is ignored",
                         chord, bind.key
                     ),
                 );
@@ -3590,7 +3593,7 @@ impl Decoder {
                 self.warn(
                     node.pos,
                     format!(
-                        "bind {}: mouse and wheel triggers are not supported by wiri yet; the bind is ignored",
+                        "bind {}: mouse and wheel triggers are not supported by panereel yet; the bind is ignored",
                         chord
                     ),
                 );
@@ -3632,7 +3635,7 @@ impl Decoder {
                 self.warn(
                     action_pos,
                     format!(
-                        "bind {}: the action '{}' is not implemented by wiri yet; the bind is ignored",
+                        "bind {}: the action '{}' is not implemented by panereel yet; the bind is ignored",
                         chord, name
                     ),
                 );
@@ -3863,7 +3866,7 @@ mod tests {
     }
 
     #[test]
-    fn a_layer_rule_warns_about_niri_properties_wiri_cannot_use() {
+    fn a_layer_rule_warns_about_niri_properties_panereel_cannot_use() {
         let warnings = warnings(&load(
             "layer-rule { match namespace=\"bar\"; shadow { on; } }",
         ));
@@ -3972,7 +3975,7 @@ mod tests {
     }
 
     #[test]
-    fn niri_input_options_wiri_lacks_are_warnings() {
+    fn niri_input_options_panereel_lacks_are_warnings() {
         let d = load("input {\n    touchpad {\n        tap\n        dwt\n    }\n    keyboard { xkb { layout \"us\" } }\n    mod-key-nested \"Alt\"\n}\n");
         assert!(errors(&d).is_empty(), "{:?}", errors(&d));
         // Lane P accepts `tap` and `dwt` inside the touchpad block and C2 requests a configured
@@ -3998,7 +4001,7 @@ mod tests {
         assert_eq!(cfg.input.scroll_button_lock, Some(true));
         assert!(
             cfg.input.touchpad_enabled,
-            "a touchpad block enables wiri's reader"
+            "a touchpad block enables panereel's reader"
         );
         assert_eq!(cfg.input.touchpad_dwt, Some(true));
         assert_eq!(cfg.input.touchpad_dwtp, Some(false));
@@ -4269,7 +4272,7 @@ mod tests {
             "input { touchpad { tap-button-map { thumb 1 } } }",
             // `dwt` is a touchpad option; niri rejects it on a mouse.
             "input { mouse { dwt } }",
-            // A device type wiri does not have.
+            // A device type panereel does not have.
             "input { joystick { off } }",
         ];
         for case in cases {
@@ -4283,7 +4286,7 @@ mod tests {
         let cfg = clean("input {\n    touchpad { off }\n    mouse { off }\n}");
         assert!(!cfg.input.touchpad_enabled);
         assert!(cfg.input.mouse_off);
-        // A bare touchpad block is wiri's opt-in for reading its raw contacts.
+        // A bare touchpad block is panereel's opt-in for reading its raw contacts.
         assert!(clean("input { touchpad { dwt } }").input.touchpad_enabled);
     }
 
@@ -4321,7 +4324,7 @@ overview { backdrop-color \"#000000\" }",
                 .overview
                 .backdrop_set
         );
-        // niri moved the deprecated per-output key to `layout`; wiri maps it the same way and
+        // niri moved the deprecated per-output key to `layout`; panereel maps it the same way and
         // says that it is deprecated.
         let d = load(
             "output \"DISPLAY1\" {
@@ -4341,7 +4344,7 @@ overview { backdrop-color \"#000000\" }",
     }
 
     #[test]
-    fn wiri_input_spellings_still_load() {
+    fn panereel_input_spellings_still_load() {
         let cfg = clean(
             "input {\n    layout \"de\"\n    repeat_delay=600\n    keyboard { layout \"us\"; repeat-rate 30 }\n    mouse {\n        natural-scroll false\n        scroll-speed 2.0\n        acceleration 0.5\n        sensitivity 1.5\n        tap-to-click true\n    }\n    focus {\n        follows-mouse true\n        focus-delay-ms 999\n        warp-on-focus true\n    }\n    touch {\n        enable true\n        tap-to-click false\n        scroll-speed 1.75\n    }\n    numlock true\n}\n",
         );
@@ -4509,7 +4512,7 @@ overview { backdrop-color \"#000000\" }",
     }
 
     #[test]
-    fn wiri_layout_spellings_still_load() {
+    fn panereel_layout_spellings_still_load() {
         let cfg = clean(
             "layout {\n    gaps { inner 10; outer 6 }\n    borders { width 4; color \"#4d4d4d\"; color-focused \"#3381d9\"; color-urgent \"#cc3344\"; radius 8 }\n    focus-ring { width 3; color \"#3381d9\"; gap 6; inactive-color \"#404040\" }\n    shadows { enable true; opacity 0.75; offset-x 5; offset-y 5; blur 15; spread 5 }\n    column-width-mode \"proportional\"\n    max-visible-columns 4\n    column-width 700\n    scroll-step 300\n    hide-method hide\n    dim-unfocused 0.92\n    snap-on-drag false\n    snap-threshold-px 32\n    smart-borders true\n    reserve-top 30\n}\n",
         );
@@ -4570,7 +4573,7 @@ overview { backdrop-color \"#000000\" }",
         assert_eq!((b.position.x, b.position.y), (1280, 0));
         assert!(b.vrr && b.primary);
         assert!(!cfg.output[2].enable);
-        // wiri's docs spelling: position with two numbers
+        // panereel's docs spelling: position with two numbers
         let cfg = clean("output \"DP-2\" { position 1920 0 }\n");
         assert_eq!(cfg.output[0].position.x, 1920);
         // No output block: one default entry.
@@ -4691,11 +4694,11 @@ overview { backdrop-color \"#000000\" }",
     fn the_cursor_section_decodes_the_two_options_windows_has_and_warns_about_xcursor() {
         let d = load("cursor {\n    hide-when-typing\n    hide-after-inactive-ms 400\n    xcursor-theme \"Adwaita\"\n    xcursor-size 24\n}\n");
         assert!(errors(&d).is_empty(), "{:?}", errors(&d));
-        // The Xcursor theme and size are the Windows pointer scheme, not a wiri setting.
+        // The Xcursor theme and size are the Windows pointer scheme, not a panereel setting.
         assert_eq!(warnings(&d).len(), 2, "{:?}", warnings(&d));
         assert_eq!(d.config.cursor.hide_when_typing, Some(true));
         assert_eq!(d.config.cursor.hide_after_inactive_ms, Some(400));
-        // Not writing the section leaves both unset: wiri touches no cursor setting at all.
+        // Not writing the section leaves both unset: panereel touches no cursor setting at all.
         let untouched = clean("");
         assert_eq!(untouched.cursor.hide_when_typing, None);
         assert_eq!(untouched.cursor.hide_after_inactive_ms, None);
@@ -4765,7 +4768,7 @@ overview { backdrop-color \"#000000\" }",
         let d = load("prefer-no-csd\nhotkey-overlay { skip-at-startup }\nscreenshot-path \"~/Pictures/x.png\"\ncursor { xcursor-size 24 }\nlayer-rule { match namespace=\"x\" }\n");
         assert!(errors(&d).is_empty(), "{:?}", errors(&d));
         // screenshot-path, hotkey-overlay (Lane P) and layer-rule (Lane A11Y: decoded into the
-        // rules wiri's own overlays follow; Windows has no layer shell) are implemented.
+        // rules panereel's own overlays follow; Windows has no layer shell) are implemented.
         assert_eq!(warnings(&d).len(), 2, "{:?}", warnings(&d));
         assert!(d.config.hotkey_overlay.skip_at_startup);
     }
@@ -4844,7 +4847,7 @@ overview { backdrop-color \"#000000\" }",
     }
 
     #[test]
-    fn wiri_line_binds_still_load() {
+    fn panereel_line_binds_still_load() {
         let cfg = clean("binds {\n    Ctrl+Alt+Left focus-column-left\n    Ctrl+Alt+1 switch-workspace 1\n    Ctrl+Alt+Return spawn-cmd \"start wt.exe || start powershell.exe\"\n    Ctrl+Alt+Y exec cmd.exe\n    Escape overview-toggle\n    extend-defaults false\n}\n");
         let b = &cfg.binds.hotkeys;
         assert_eq!(b.len(), 5);
@@ -4906,11 +4909,11 @@ overview { backdrop-color \"#000000\" }",
         assert_eq!(d.config.binds.hotkeys.len(), 4);
         assert_eq!(d.config.binds.hotkeys[0].key, "F8");
         assert_eq!(d.config.binds.hotkeys[1].key, "MouseLeft");
-        // An action wiri lacks but niri has: a warning, not an error.
+        // An action panereel lacks but niri has: a warning, not an error.
         let d = load("binds { Mod+X { toggle-debug-tint; } }\n");
         assert!(errors(&d).is_empty());
         assert!(
-            warnings(&d)[0].contains("not implemented by wiri yet"),
+            warnings(&d)[0].contains("not implemented by panereel yet"),
             "{:?}",
             warnings(&d)
         );
@@ -5043,7 +5046,7 @@ overview { backdrop-color \"#000000\" }",
     }
 
     #[test]
-    fn wiri_window_rule_spellings_still_load() {
+    fn panereel_window_rule_spellings_still_load() {
         let cfg = clean("window-rule {\n    class-name \"Firefox\"\n    floating true\n    opacity 0.9\n    default-width 1200\n    default-height 800\n    workspace \"Main\"\n    open-in-workspace 4\n    open-max-bounds \"1600x900\"\n    blur true\n    sticky true\n}\nwindow-rule {\n    match {\n        class-name \"Notepad\"\n        process-name-regex \"(?i)^(steam|discord)\\\\.exe$\"\n        is-active\n    }\n    float true\n}\n");
         let r = &cfg.window_rules[0];
         assert_eq!(r.class.as_deref(), Some("Firefox"));
@@ -5223,7 +5226,7 @@ overview { backdrop-color \"#000000\" }",
 
     #[test]
     fn includes_are_resolved_against_the_including_file() {
-        let dir = std::env::temp_dir().join(format!("wiri_decode_inc_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("panereel_decode_inc_{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(
             dir.join("binds.kdl"),
@@ -5269,7 +5272,8 @@ overview { backdrop-color \"#000000\" }",
 
     #[test]
     fn include_errors_name_the_included_file() {
-        let dir = std::env::temp_dir().join(format!("wiri_decode_incerr_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("panereel_decode_incerr_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("bad.kdl"), "layout {\n    gaps 3\n    gapz 4\n}\n").unwrap();
         let d = decode_text("include \"bad.kdl\"\n", "main.kdl", Some(&dir));
@@ -5317,29 +5321,32 @@ overview { backdrop-color \"#000000\" }",
 
     #[test]
     fn include_paths_expand_environment_variables_and_the_home_directory() {
-        std::env::set_var("WIRI_TEST_INCLUDE_DIR", "C:\\Users\\someone\\conf");
+        std::env::set_var("PANEREEL_TEST_INCLUDE_DIR", "C:\\Users\\someone\\conf");
         assert_eq!(
-            expand_user_path("%WIRI_TEST_INCLUDE_DIR%\\x.kdl"),
+            expand_user_path("%PANEREEL_TEST_INCLUDE_DIR%\\x.kdl"),
             "C:\\Users\\someone\\conf\\x.kdl"
         );
         // An unknown variable is left as it is; a lone percent sign is not a variable.
         assert_eq!(
-            expand_user_path("%WIRI_NO_SUCH_VARIABLE%\\x"),
-            "%WIRI_NO_SUCH_VARIABLE%\\x"
+            expand_user_path("%PANEREEL_NO_SUCH_VARIABLE%\\x"),
+            "%PANEREEL_NO_SUCH_VARIABLE%\\x"
         );
         assert_eq!(expand_user_path("100%"), "100%");
         assert_eq!(expand_user_path("plain/path.kdl"), "plain/path.kdl");
         if let Ok(home) = std::env::var("USERPROFILE") {
-            assert_eq!(expand_user_path("~/wiri.kdl"), format!("{}/wiri.kdl", home));
+            assert_eq!(
+                expand_user_path("~/panereel.kdl"),
+                format!("{}/panereel.kdl", home)
+            );
             assert_eq!(expand_user_path("~"), home);
         }
         // End to end: an include that names its directory through a variable.
-        let dir = std::env::temp_dir().join(format!("wiri_decode_env_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("panereel_decode_env_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("env.kdl"), "layout { gaps 5 }\n").unwrap();
-        std::env::set_var("WIRI_TEST_INCLUDE_DIR2", dir.to_str().unwrap());
+        std::env::set_var("PANEREEL_TEST_INCLUDE_DIR2", dir.to_str().unwrap());
         let d = decode_text(
-            "include \"%WIRI_TEST_INCLUDE_DIR2%\\\\env.kdl\"\n",
+            "include \"%PANEREEL_TEST_INCLUDE_DIR2%\\\\env.kdl\"\n",
             "",
             Some(Path::new("C:\\nowhere")),
         );

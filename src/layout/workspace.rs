@@ -55,7 +55,7 @@ pub struct Tile {
     /// layout's request has the last word).  niri keeps a column as wide as the widest size
     /// its windows committed (`src/layout/scrolling.rs:4860-4875`, `Column::width`), and
     /// only asks again for the column width *intent* on a later layout pass; the window
-    /// that would not take the request keeps its size.  Cleared as soon as wiri itself asks
+    /// that would not take the request keeps its size.  Cleared as soon as panereel itself asks
     /// the window for something narrower (`TilingEngine::adopt_self_resize`).
     pub observed_width: Option<u32>,
 }

@@ -1,4 +1,4 @@
-//! Event-driven bridge from physical outputs/config to wiri's monitor model.
+//! Event-driven bridge from physical outputs/config to panereel's monitor model.
 //! Kept outside main/backend/engine so the shared-file hooks remain small.
 use super::{BackendHandle, MonitorInfo};
 use crate::config::Config;

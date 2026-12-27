@@ -100,7 +100,7 @@ mod gradient_tests {
 
 impl Decoder {
     /// A colour node: `active-color "#7fc8ff"`, a CSS name, `rgb(...)`, or niri's deprecated
-    /// four numbers (`active-color 127 200 255 255`).  Returns the text wiri stores.
+    /// four numbers (`active-color 127 200 255 255`).  Returns the text panereel stores.
     pub(super) fn paint_color(&mut self, node: &Node) -> Option<String> {
         if node.args.len() == 4 && node.args.iter().all(|a| a.as_f64().is_some()) {
             self.no_props(node);
@@ -227,7 +227,7 @@ impl Decoder {
 
     /// The keys `focus-ring` and `border` share.  Returns `true` when `c` was one of them.
     ///
-    /// `legacy_colors` is wiri's older meaning of a bare `color` / `color-focused` / `color-urgent`
+    /// `legacy_colors` is panereel's older meaning of a bare `color` / `color-focused` / `color-urgent`
     /// (`border` only); the `focus-ring` takes a bare `color` for its active colour.
     pub(super) fn ring_key(&mut self, c: &Node, style: &mut RingStyle, is_border: bool) -> bool {
         let key = norm(&c.name);
@@ -246,7 +246,7 @@ impl Decoder {
                 // niri: `width: Option<FloatOrInt<0, 65535>>`
                 // (niri-config/src/appearance.rs:617-620).  The value is a LOGICAL width and
                 // stays fractional here; niri rounds it to physical pixels per output
-                // (`round_logical_in_physical_max1`, layout/tile.rs:244,257), which wiri does
+                // (`round_logical_in_physical_max1`, layout/tile.rs:244,257), which panereel does
                 // in `layout::metrics::ring_width_px`.
                 if let Some(w) = self.arg_number(c, 0.0, 65535.0) {
                     style.width = w;
@@ -267,7 +267,7 @@ impl Decoder {
                     style.urgent = p;
                 }
             }
-            // wiri's older names: `color` is the active colour of the ring and the inactive
+            // panereel's older names: `color` is the active colour of the ring and the inactive
             // colour of the border; `color-focused` and `color-urgent` are the border's.
             "color" => {
                 if let Some(Some(p)) = self.paint_key(c, "color") {
@@ -294,7 +294,7 @@ impl Decoder {
     }
 
     /// `shadow { on; softness 30; spread 5; offset x=0 y=5; draw-behind-window true;
-    /// color "#00000070"; inactive-color "#00000054" }` and wiri's older flat spelling
+    /// color "#00000070"; inactive-color "#00000054" }` and panereel's older flat spelling
     /// (`enable`, `opacity`, `offset-x`, `offset-y`, `blur`).
     pub(super) fn decode_shadow_style(
         &mut self,
@@ -423,7 +423,7 @@ impl Decoder {
     }
 
     /// `insert-hint { off; color "#ffc87f80"; gradient from=... to=... }`.
-    /// wiri's `depth { on; lift 1.0; light-edge true; motion true; overview true }`, or the
+    /// panereel's `depth { on; lift 1.0; light-edge true; motion true; overview true }`, or the
     /// flag form `depth on` / `depth false`.
     pub(super) fn decode_depth(&mut self, node: &Node, style: &mut DepthStyle) {
         if node.children.is_none() {

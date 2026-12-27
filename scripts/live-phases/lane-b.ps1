@@ -1,7 +1,7 @@
 # Lane B / H22-H25. Dot-sourced after live-test.ps1 constructs $summary.
-# Uses the harness's D, cfg, summary, steps, Ctl, Start-Wiri, FocusForm,
+# Uses the harness's D, cfg, summary, steps, Ctl, Start-PaneReel, FocusForm,
 # Shot, Rc, Near, WinList and WinOf. Earlier phases have already closed their
-# windows and wiri: do not reuse $w, $forms or $hung here.
+# windows and panereel: do not reuse $w, $forms or $hung here.
 # Assumed config API: on-release=true (compatibility extension),
 # allow-inhibiting=false, toggle-keyboard-shortcuts-inhibit, Mod+Mouse*,
 # WheelScroll*, focus-follows-mouse max-scroll-amount="0%", focus-delay-ms,
@@ -50,16 +50,16 @@
     function BStart([string]$text, [string]$phase) {
         # Refuse an existing instance, including one we failed to stop. Never
         # borrow the parent's global shutdown helper / clean-slate behaviour.
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw "$phase refuses to start while another wiri instance is running"
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw "$phase refuses to start while another panereel instance is running"
         }
         [IO.File]::WriteAllText($cfg, $text, (New-Object Text.UTF8Encoding($false)))
         $err = Join-Path $bDir "$phase.stderr.log"
-        $p = Start-Wiri $err ($err + '.out')
+        $p = Start-PaneReel $err ($err + '.out')
         $bOwned.Add($p) # Retain immediately, even if the settling wait is interrupted.
         $null = $p.Handle
         Start-Sleep -Seconds 4
-        if ($p.HasExited) { throw "$phase wiri exited before its checks (PID $($p.Id))" }
+        if ($p.HasExited) { throw "$phase panereel exited before its checks (PID $($p.Id))" }
         return $p
     }
     function BStop($p, [string]$phase) {
@@ -68,13 +68,13 @@
         try {
             # Compare the connected pipe's server PID, then write quit on THAT
             # handle. A global Ctl quit could instead stop an unrelated daemon.
-            # The daemon serves a per-user, per-session pipe (see WiriPipeName), not a bare wiri_control.
-            $stop.quit = [LaneBProbe]::QuitOwned($p.Id, (WiriPipeName))
+            # The daemon serves a per-user, per-session pipe (see PaneReelPipeName), not a bare panereel_control.
+            $stop.quit = [LaneBProbe]::QuitOwned($p.Id, (PaneReelPipeName))
         } catch { $stop.quit = [string]$_ }
         if (-not $p.WaitForExit(2500)) {
             $stop.forced = $true
             $p.Kill() # Retained owned process handle, never a name/PID search.
-            if (-not $p.WaitForExit(5000)) { throw "Owned wiri PID $($p.Id) did not stop" }
+            if (-not $p.WaitForExit(5000)) { throw "Owned panereel PID $($p.Id) did not stop" }
         }
         $bDetails["$phase-stop-$($p.Id)"] = $stop
     }
@@ -432,20 +432,20 @@ binds {
 }
 "@
             # The Windows shell on some systems consumes Win+F24 down. First
-            # capture its real no-wiri behavior, then demand an identical whole
+            # capture its real no-panereel behavior, then demand an identical whole
             # sequence AND a paired modifier down/up with the hook enabled.
             $winBaseline = @{}
-            $base = [LaneBProbe]::Open('wiri-lane-b-h22-baseline')
+            $base = [LaneBProbe]::Open('panereel-lane-b-h22-baseline')
             foreach ($vk in @(0x5B,0x5C)) {
                 [LaneBProbe]::ActivateOwned($base); Start-Sleep -Milliseconds 150
-                if ([LT]::GetForegroundWindow() -ne $base) { throw 'No-wiri baseline probe activation failed' }
+                if ([LT]::GetForegroundWindow() -ne $base) { throw 'No-panereel baseline probe activation failed' }
                 [LaneBProbe]::Clear($base)
                 BChord @($vk) 0x87
                 $winBaseline[$vk] = @(BEvents $base ("h22-baseline-$vk"))
             }
             BCloseProbes
             $b22 = BStart $text 'h22'
-            $h = [LaneBProbe]::Open('wiri-lane-b-h22-keys')
+            $h = [LaneBProbe]::Open('panereel-lane-b-h22-keys')
             Start-Sleep -Milliseconds 1500
             BFocus $h
             $startBefore = BStartOpen
@@ -473,7 +473,7 @@ binds {
                 if ($winBaseline.ContainsKey($vk)) {
                     $pair = @($ev | Where-Object { $_ -ne 'KD:135' -and $_ -ne 'KU:135' })
                     $pass = (BExact $pair @("KD:$vk","KU:$vk")) -and (BExact $ev $winBaseline[$vk])
-                    BGate ("h22_" + $side[0] + '_down_and_up_pass') $pass @{ without_wiri = $winBaseline[$vk]; with_wiri = $ev }
+                    BGate ("h22_" + $side[0] + '_down_and_up_pass') $pass @{ without_panereel = $winBaseline[$vk]; with_panereel = $ev }
                 } else {
                     BGate ("h22_" + $side[0] + '_down_and_up_pass') (BExact $ev @("KD:$vk",'KD:135','KU:135',"KU:$vk")) $ev
                 }
@@ -553,7 +553,7 @@ binds {
 }
 "@
             $b23 = BStart $text 'h23'
-            $h = [LaneBProbe]::Open('wiri-lane-b-h23-pointer')
+            $h = [LaneBProbe]::Open('panereel-lane-b-h23-pointer')
             Start-Sleep -Milliseconds 1500; BFocus $h; $null = BPointer $h
             [LaneBProbe]::Clear($h)
             foreach ($button in 'L','R','M') { BClick @() $button }
@@ -605,7 +605,7 @@ binds {
         $b24 = $null
         try {
             $b24 = BStart "input {`n    mod-key `"ctrl-alt`"`n}`n" 'h24'
-            $h = [LaneBProbe]::Open('wiri-lane-b-h24-client-drag')
+            $h = [LaneBProbe]::Open('panereel-lane-b-h24-client-drag')
             Start-Sleep -Milliseconds 1500; BFocus $h
             $null = BCheckedCtl 'lane-b-h24-float' @('action','move-window-to-floating')
             Start-Sleep -Milliseconds 1300
@@ -665,8 +665,8 @@ layout {
 }
 '@
             $b25 = BStart $text 'h25-delay'
-            $a = [LaneBProbe]::Open('wiri-lane-b-h25-a')
-            $b = [LaneBProbe]::Open('wiri-lane-b-h25-b')
+            $a = [LaneBProbe]::Open('panereel-lane-b-h25-a')
+            $b = [LaneBProbe]::Open('panereel-lane-b-h25-b')
             Start-Sleep -Milliseconds 1800
             BFocus $a; $null = BPointer $a
             $pt = [LaneBProbe]::ChildPoint($b,0.3,0.35)
@@ -769,7 +769,7 @@ layout {
     } catch { BError 'setup' $_ }
     finally {
         # Release only the injected controls, close only our own probe windows,
-        # and stop only Process objects returned by our own Start-Wiri calls.
+        # and stop only Process objects returned by our own Start-PaneReel calls.
         if ('LaneBProbe' -as [type]) {
             try { BCloseProbes } catch { BError 'input-cleanup' $_ }
         }

@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Workspace numbers are 1-based wherever a user types or reads one (the
-/// `Ctrl+Alt+1` hotkey, `wiri-ctl switch-workspace 2`, the IPC `id`
+/// `Ctrl+Alt+1` hotkey, `panereel-ctl switch-workspace 2`, the IPC `id`
 /// fields), while the engine keeps 0-based ids and starts on id 0.  Without
 /// this conversion `Ctrl+Alt+1` went to the *second* workspace and
 /// `switch-workspace 1` after `switch-workspace 2` never brought the first

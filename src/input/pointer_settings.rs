@@ -14,13 +14,13 @@
 //!   device-scoped button scrolling, `middle-emulation`, touchpad `dwtp`, `drag`, `drag-lock`,
 //!   `tap-button-map`, `click-method` and `off` for mouse/trackpoint/trackball: Windows exposes no
 //!   public setting for them (they are reported at load time, never silently dropped).
-//! * **handled by wiri itself** — touchpad `off` and the `toggle-touchpad` action stop wiri's own
+//! * **handled by panereel itself** — touchpad `off` and the `toggle-touchpad` action stop panereel's own
 //!   raw-input reading of the touchpad (`crate::input::touchpad`).
 //!
 //! Every OS write goes through [`PointerSettingsBackend`], one small trait: unit tests use a fake
 //! and assert the exact writes and restores, and the live harness wraps the real backend in
 //! [`Audited`], which records the writes it *would* make in
-//! `WIRI_POINTER_SETTINGS_DRY_RUN=<file>` instead of making them.  There is no polling here: a
+//! `PANEREEL_POINTER_SETTINGS_DRY_RUN=<file>` instead of making them.  There is no polling here: a
 //! config load, a reload and a quit are the only callers.
 
 use std::collections::BTreeMap;
@@ -35,7 +35,7 @@ use crate::config::InputConfig;
 
 /// The environment variable that turns the real backend into a recorder (the live harness sets
 /// it; it names an append-only NDJSON file).
-pub const DRY_RUN_ENV: &str = "WIRI_POINTER_SETTINGS_DRY_RUN";
+pub const DRY_RUN_ENV: &str = "PANEREEL_POINTER_SETTINGS_DRY_RUN";
 
 /// Windows' default acceleration thresholds (`SPI_GETMOUSE`): two speed thresholds and the
 /// acceleration flag.  What "Enhance pointer precision" on means.
@@ -134,7 +134,7 @@ impl Value {
     }
 }
 
-/// One setting wiri wants the OS to have, and the config key that asked for it.
+/// One setting panereel wants the OS to have, and the config key that asked for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wanted {
     pub setting: Setting,
@@ -172,10 +172,10 @@ impl<B: PointerSettingsBackend + ?Sized> PointerSettingsBackend for Arc<B> {
     }
 }
 
-/// What wiri has changed, and what the OS had before it did.
+/// What panereel has changed, and what the OS had before it did.
 pub struct PointerSettings {
     backend: Arc<dyn PointerSettingsBackend>,
-    /// One entry per setting wiri wrote: the OS value from before the first write
+    /// One entry per setting panereel wrote: the OS value from before the first write
     /// (`None`: the setting was absent).
     originals: BTreeMap<Setting, Option<Value>>,
 }
@@ -188,7 +188,7 @@ impl PointerSettings {
         }
     }
 
-    /// Make the OS match `wanted`, touching only what it names.  A setting wiri changed earlier
+    /// Make the OS match `wanted`, touching only what it names.  A setting panereel changed earlier
     /// that `wanted` no longer names goes back to what it was: that is what a reload that removes
     /// an option does.
     ///
@@ -240,7 +240,7 @@ impl PointerSettings {
         lines
     }
 
-    /// Put everything wiri changed back, on a graceful quit.
+    /// Put everything panereel changed back, on a graceful quit.
     pub fn restore(&mut self) -> Vec<String> {
         let settings: Vec<Setting> = self.originals.keys().copied().collect();
         let mut lines = Vec::new();
@@ -277,7 +277,7 @@ impl PointerSettings {
         }
     }
 
-    /// The settings wiri currently owns (unit tests and the log).
+    /// The settings panereel currently owns (unit tests and the log).
     pub fn changed(&self) -> Vec<Setting> {
         self.originals.keys().copied().collect()
     }
@@ -377,7 +377,7 @@ pub fn wanted(input: &InputConfig) -> Vec<Wanted> {
 
 /// niri `cursor { hide-when-typing }` is Windows' own per-user "hide pointer while typing"
 /// (`SPI_GETMOUSEVANISH`/`SPI_SETMOUSEVANISH`).  Everything else under `cursor` is not a
-/// setting wiri owns (`xcursor-theme`/`xcursor-size` are the Windows pointer scheme, and
+/// setting panereel owns (`xcursor-theme`/`xcursor-size` are the Windows pointer scheme, and
 /// `hide-after-inactive-ms` is handled by `crate::input::cursor_hide`).
 pub fn wanted_cursor(cursor: &crate::config::CursorConfig) -> Vec<Wanted> {
     let mut wanted = Vec::new();
@@ -433,7 +433,7 @@ fn backend_from_env() -> Arc<dyn PointerSettingsBackend> {
 }
 
 /// Apply the pointer options of a loaded (or reloaded) config.  Options the config no longer
-/// names are put back to what the OS had before wiri changed them.
+/// names are put back to what the OS had before panereel changed them.
 pub fn apply_config(input: &InputConfig, cursor: &crate::config::CursorConfig) {
     super::scroll_emulation::configure(input);
     let mut guard = SETTINGS.lock();
@@ -453,7 +453,7 @@ pub fn apply_config(input: &InputConfig, cursor: &crate::config::CursorConfig) {
     }
 }
 
-/// Restore every setting wiri changed (graceful quit).
+/// Restore every setting panereel changed (graceful quit).
 pub fn restore() {
     super::scroll_emulation::cancel();
     if let Some(settings) = SETTINGS.lock().as_mut() {
@@ -472,7 +472,7 @@ pub fn toggle_touchpad(configured: bool) -> bool {
     on
 }
 
-/// Whether wiri should read the touchpad: the config enables it and the toggle did not turn it off.
+/// Whether panereel should read the touchpad: the config enables it and the toggle did not turn it off.
 pub fn touchpad_active(configured: bool) -> bool {
     configured && !TOUCHPAD_TOGGLED_OFF.load(Ordering::Acquire)
 }
@@ -1212,7 +1212,7 @@ mod tests {
     #[test]
     fn the_audit_backend_records_instead_of_writing() {
         let path = std::env::temp_dir().join(format!(
-            "wiri-pointer-audit-{}-{:?}.ndjson",
+            "panereel-pointer-audit-{}-{:?}.ndjson",
             std::process::id(),
             std::thread::current().id()
         ));

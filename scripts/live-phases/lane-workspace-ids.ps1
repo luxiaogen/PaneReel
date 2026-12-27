@@ -29,15 +29,15 @@
     $h86Forms = New-Object System.Collections.ArrayList
     $h86Prefix = 'lane-h86-' + $PID + '-' + [Guid]::NewGuid().ToString('N') + '-'
     $h86FormsReady = $false
-    $h86SavedPipe = $env:WIRI_PIPE
-    $h86SavedConfigOverride = $env:WIRI_CONFIG
+    $h86SavedPipe = $env:PANEREEL_PIPE
+    $h86SavedConfigOverride = $env:PANEREEL_CONFIG
     $h86SavedNiriConfigOverride = $env:NIRI_CONFIG
-    $h86Pipe = '\\.\pipe\wiri_live_h86_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $h86Pipe = '\\.\pipe\panereel_live_h86_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     # Caller variables are shadowed within this phase, following Lane F's private
-    # profile convention. Start-Wiri isolates only the daemon's environment.
+    # profile convention. Start-PaneReel isolates only the daemon's environment.
     $testRoaming = Join-Path $h86Dir 'profile\roaming'
     $testLocal = Join-Path $h86Dir 'profile\local'
-    $cfg = Join-Path $testRoaming 'wiri\config.kdl'
+    $cfg = Join-Path $testRoaming 'panereel\config.kdl'
     foreach ($path in @((Split-Path $cfg), $testLocal)) {
         $null = New-Item -ItemType Directory -Force -Path $path
     }
@@ -57,7 +57,7 @@
     }
     function H86Request([string]$tag, $request) {
         if ($null -eq $h86State.daemon -or $h86State.daemon.HasExited -or
-            $env:WIRI_PIPE -ne $h86Pipe -or $null -eq $h86State.rpc) {
+            $env:PANEREEL_PIPE -ne $h86Pipe -or $null -eq $h86State.rpc) {
             throw 'H86 retained daemon/pipe ownership is no longer valid'
         }
         $json = $request | ConvertTo-Json -Depth 16 -Compress
@@ -135,9 +135,9 @@
         return $true
     }
     try {
-        if (-not $ownsLiveLock) { throw 'H86 requires the root Global\wiri-live-test mutex' }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'H86 refuses an existing wiri process'
+        if (-not $ownsLiveLock) { throw 'H86 requires the root Global\panereel-live-test mutex' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'H86 refuses an existing panereel process'
         }
         . (Join-Path (Split-Path $PSScriptRoot -Parent) 'live-fixtures\owned-forms.ps1')
         $h86FormsReady = $true
@@ -193,8 +193,8 @@ public sealed class H86WorkspacePipe : IDisposable {
 }
 '@ -ErrorAction Stop
         }
-        $env:WIRI_PIPE = $h86Pipe
-        $env:WIRI_CONFIG = ''; $env:NIRI_CONFIG = ''
+        $env:PANEREEL_PIPE = $h86Pipe
+        $env:PANEREEL_CONFIG = ''; $env:NIRI_CONFIG = ''
         $h86Config = @'
 animations { off; }
 input { focus-follows-mouse false; workspace-auto-back-and-forth false; }
@@ -203,7 +203,7 @@ workspace "h86-source"
 workspace "h86-target"
 workspace "h86-spare"
 '@
-        $h86State.daemon = Start-WiriWithConfig $h86Config (Join-Path $h86Dir 'daemon.stderr.log') -NoDefaultBinds
+        $h86State.daemon = Start-PaneReelWithConfig $h86Config (Join-Path $h86Dir 'daemon.stderr.log') -NoDefaultBinds
         $null = $h86State.daemon.Handle
         if ($h86State.daemon.HasExited) { throw 'H86 daemon exited during startup' }
         $h86State.rpc = New-Object H86WorkspacePipe $h86Pipe, $h86State.daemon.Id
@@ -397,7 +397,7 @@ workspace "h86-spare"
         $h86HeightResultC = H86Window $h86HeightRevealed $h86C
         $h86HeightAfter = H86Rect $h86A
         $h86MateAfter = H86Rect $h86C
-        # Fixed 160 names the window's logical height, excluding wiri's tile
+        # Fixed 160 names the window's logical height, excluding panereel's tile
         # insets. The visible native frame includes Win32 decorations; DWM's
         # Visible rectangle excludes the invisible resize shadow. Check the
         # requested size directly, then its allocation/inset and stackmate
@@ -529,8 +529,8 @@ workspace "h86-spare"
             } catch { [void]$h86Cleanup.Add([string]$_) }
             finally { $process.Dispose() }
         }
-        $env:WIRI_PIPE = $h86SavedPipe
-        $env:WIRI_CONFIG = $h86SavedConfigOverride
+        $env:PANEREEL_PIPE = $h86SavedPipe
+        $env:PANEREEL_CONFIG = $h86SavedConfigOverride
         $env:NIRI_CONFIG = $h86SavedNiriConfigOverride
         H86Gate 'h86_owned_cleanup' ($h86Cleanup.Count -eq 0) @($h86Cleanup)
         $summary['lane_workspace_ids_details'] = $h86Evidence

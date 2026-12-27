@@ -1,5 +1,5 @@
 # Parsing the harness schema never executes desktop automation.
-function Get-WiriLiveSummaryKeys {
+function Get-PaneReelLiveSummaryKeys {
     param([string]$Harness = (Join-Path $PSScriptRoot '..\live-test.ps1'))
     $ErrorActionPreference = 'Stop'
     $tokens = $null; $parseErrors = $null
@@ -24,7 +24,7 @@ function Get-WiriLiveSummaryKeys {
 }
 
 # Pure gate checks, shared by the hosted adapter and fixture tests.
-function Get-WiriLiveSummaryFailures {
+function Get-PaneReelLiveSummaryFailures {
     param(
         [Parameter(Mandatory = $true)][psobject]$Summary,
         [Parameter(Mandatory = $true)][string[]]$Keys
@@ -42,10 +42,10 @@ function Get-WiriLiveSummaryFailures {
         ctl_timeouts = 0; unknown_key_warnings = 0; config_bind_warnings = 0
         forms_overlapping_pairs = 0; settle_positioning_per_s = 0; terminals_settle_positioning_per_s = 0
         ctl_failures_while_an_app_hung = 0; ctl_output_files_with_non_ascii = 0
-        wiri_visible_windows_of_its_own = 0; wiri_new_console_windows_at_start = 0; wiri_exe_titled_windows_listed = 0
-        wiri_subsystem = 2; wiri_ctl_subsystem = 3; test_windows_moved_by_wiri = 3; forms_inside_work_area = 3
+        panereel_visible_windows_of_its_own = 0; panereel_new_console_windows_at_start = 0; panereel_exe_titled_windows_listed = 0
+        panereel_subsystem = 2; panereel_ctl_subsystem = 3; test_windows_moved_by_panereel = 3; forms_inside_work_area = 3
         forms_on_screen_after_terminals_closed = 3; windows_hidden_on_workspace_2 = 3
-        windows_visible_back_on_workspace_1 = 3; windows_hidden_while_wiri_dead = 3; windows_visible_after_restart = 3
+        windows_visible_back_on_workspace_1 = 3; windows_hidden_while_panereel_dead = 3; windows_visible_after_restart = 3
         hotkey_workspace_hidden = 3; hotkey_workspace_back_visible = 3
         h1_unknown_modifier_warnings = 1; h1_unsupported_modifier_warnings = 1; h1_rejected_binds_registered = 0
         h7_config_bind_warnings = 0; h8_config_bind_warnings = 0
@@ -66,7 +66,7 @@ function Get-WiriLiveSummaryFailures {
     if ($names -notcontains 'ci_skips' -or ($skips.Count -gt 0 -and -not $validWtSkip)) {
         $failures.Add('invalid/missing ci_skips (only the explicit missing-WT gate may be skipped)')
     }
-    $booleanGates = @('wiri_exited_on_quit', 'wiri_log_exists', 'hidden_json_written_before_kill',
+    $booleanGates = @('panereel_exited_on_quit', 'panereel_log_exists', 'hidden_json_written_before_kill',
         'hidden_json_present_after_restart', 'escape_reaches_applications', 'overview_escape_responsive')
     $booleanGates += @($keys | Where-Object { $_ -match '^h[0-9]+_' -and -not $counts.ContainsKey($_) })
     foreach ($name in $booleanGates) {

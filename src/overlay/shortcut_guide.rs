@@ -1,7 +1,7 @@
 //! The shortcut guide: every bound key, grouped by what it does, in plain words.
 //!
 //! One model feeds the on-screen guide (`show-hotkey-overlay`, Mod+Shift+/ by default)
-//! and Wiri Settings, so both always describe the same keys.  Rows come only from
+//! and PaneReel Settings, so both always describe the same keys.  Rows come only from
 //! bindings the manager really uses.  A pair that shares its modifiers (focus left and
 //! right) becomes one row with both keys, and a run of numbered workspaces becomes one
 //! `1–9` key.  `hotkey-overlay-title` still works as in niri: a title replaces the row's
@@ -115,7 +115,7 @@ enum Group {
     Size,
     Window,
     Launch,
-    Wiri,
+    PaneReel,
     More,
 }
 
@@ -127,7 +127,7 @@ impl Group {
         Group::Size,
         Group::Window,
         Group::Launch,
-        Group::Wiri,
+        Group::PaneReel,
         Group::More,
     ];
     fn title(self) -> &'static str {
@@ -138,7 +138,7 @@ impl Group {
             Group::Size => "Size",
             Group::Window => "Window",
             Group::Launch => "Launch and capture",
-            Group::Wiri => "Wiri",
+            Group::PaneReel => "PaneReel",
             Group::More => "More",
         }
     }
@@ -331,12 +331,12 @@ const ENTRIES: &[Entry] = &[
     // Launch and capture (spawns are added one row each, before these)
     e(Group::Launch, Kind::One("Screenshot")),
     e(Group::Launch, Kind::One("Window screenshot")),
-    // Wiri
-    e(Group::Wiri, Kind::One("Show shortcut guide")),
-    e(Group::Wiri, Kind::One("Open Settings")),
-    e(Group::Wiri, Kind::One("Pause Wiri shortcuts")),
-    e(Group::Wiri, Kind::One("Reload config")),
-    e(Group::Wiri, Kind::One("Quit Wiri")),
+    // PaneReel
+    e(Group::PaneReel, Kind::One("Show shortcut guide")),
+    e(Group::PaneReel, Kind::One("Open Settings")),
+    e(Group::PaneReel, Kind::One("Pause PaneReel shortcuts")),
+    e(Group::PaneReel, Kind::One("Reload config")),
+    e(Group::PaneReel, Kind::One("Quit PaneReel")),
 ];
 
 const fn e(group: Group, kind: Kind) -> Entry {
@@ -507,12 +507,12 @@ fn slot(action: &Action) -> Option<(usize, u32)> {
 
         A::ShowKeyBindings => one("Show shortcut guide"),
         A::OpenSettings(_) => one("Open Settings"),
-        A::ToggleKeyboardShortcutsInhibit => one("Pause Wiri shortcuts"),
+        A::ToggleKeyboardShortcutsInhibit => one("Pause PaneReel shortcuts"),
         A::System(crate::input::system_actions::SystemAction::LoadConfigFile(_)) => {
             one("Reload config")
         }
         A::Quit | A::System(crate::input::system_actions::SystemAction::Quit { .. }) => {
-            one("Quit Wiri")
+            one("Quit PaneReel")
         }
         _ => None,
     }
@@ -1296,7 +1296,7 @@ mod tests {
             "Fullscreen",
             "Close window",
             "Show shortcut guide",
-            "Quit Wiri",
+            "Quit PaneReel",
             "Open Windows Terminal",
         ] {
             assert!(g.find(label).is_some(), "missing {label}:\n{}", g.text());

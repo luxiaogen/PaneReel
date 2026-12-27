@@ -1,7 +1,6 @@
-# wiri — Comprehensive Documentation
+# PaneReel — Technical reference
 
-> A scrollable-tiling window manager for Windows, inspired by [niri](https://github.com/YaLTeR/niri).
-> Written in Rust. ~8,400 lines across 32 source files.
+> This reference describes the Rust and Win32 architecture inherited from [Wiri](UPSTREAM.md). For the current user experience and shortcuts see the [quick start](QUICKSTART.md) and [shipped configuration](../resources/panereel.kdl).
 
 ---
 
@@ -23,7 +22,7 @@
 
 ## 1. Overview
 
-**wiri** is a native Windows window manager that arranges windows in **columns on an infinite horizontal strip** — opening new windows never causes existing windows to resize. It brings the scrollable-tiling paradigm from the Linux world (niri) to Windows.
+**panereel** is a native Windows window manager that arranges windows in **columns on an infinite horizontal strip** — opening new windows never causes existing windows to resize. It brings the scrollable-tiling paradigm from the Linux world (niri) to Windows.
 
 ### Key Characteristics
 
@@ -35,7 +34,7 @@
 | **Floating Windows** | Toggle any window to/from floating mode |
 | **Configurable** | KDL configuration file with hot-reload support |
 | **Windows 11 Focus** | Uses `DWMWA_BORDER_COLOR` for colored window borders on Win11+ |
-| **IPC** | Named pipe control interface (`\\.\pipe\wiri_control_<user>_<session>`) |
+| **IPC** | Named pipe control interface (`\\.\pipe\panereel_control_<user>_<session>`) |
 | **Animation Framework** | Tick-based interpolation with 6 easing functions |
 | **Interactive Mouse** | Alt+drag for move/resize via `WH_MOUSE_LL` global hook |
 
@@ -44,7 +43,7 @@
 - ✅ Compiles with zero warnings/errors
 - ✅ 59 unit tests passing
 - ✅ Runs on `aarch64-pc-windows-msvc` (ARM64)
-- ✅ 22 default hotkeys (Ctrl+Alt prefix)
+- ✅ Remappable key bindings (Win+Alt in the shipped preset)
 - ✅ Full tiling lifecycle (add, remove, focus, move, scroll, fullscreen, float)
 - ✅ Interactive move/resize via mouse (Alt+Left/Right drag)
 - ✅ DWM border color focus rendering (Windows 11+)
@@ -63,7 +62,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                      wiri (main.rs)                         │
+│                      panereel (main.rs)                         │
 │                                                              │
 │  Config → LayoutConfig → TilingEngine ──→ apply_layout()    │
 │     ↑                                      │                 │
@@ -75,7 +74,7 @@
 │                                                              │
 │  MouseHook (WH_MOUSE_LL) ──→ GrabState → Move/Resize        │
 │                                                              │
-│  IPC Server ←── Named Pipe ──→ wiri-ctl                     │
+│  IPC Server ←── Named Pipe ──→ panereel-ctl                     │
 │                                                              │
 │  TrayIcon ←── Context Menu ──→ Reload/Quit                  │
 └─────────────────────────────────────────────────────────────┘
@@ -122,7 +121,7 @@ main.rs
 
 ### Threading Model
 
-wiri uses several threads:
+panereel uses several threads:
 
 1. **Main (Tokio async) thread** — Config loading, engine initialization, event handling, IPC server, mouse focus tracking, periodic ticks
 2. **Message loop thread** — Windows message pump (`GetMessageW`), hotkey dispatch (`WM_HOTKEY`), key repeat debouncing
@@ -146,51 +145,39 @@ Shared mutable state is protected by `Arc<RwLock<T>>`:
 
 ### Building
 
-```sh
-git clone <repo>
-cd WM/wiri
-cargo build --release
-```
-
-The build produces two binaries:
-- `target/release/wiri.exe` — the window manager (2.4 MB)
-- `target/release/wiri-ctl.exe` — IPC control CLI (710 KB)
+Follow the [Windows build guide](QUICKSTART.md). Keep `panereel.exe`, `panereel-ctl.exe` and `panereel-settings.exe` together in the release directory.
 
 ### Running
 
 ```sh
-wiri                            # with default config
-wiri -c my-config.kdl           # with custom config
-wiri -v                         # verbose logging (debug level)
-wiri --no-tray                  # disable system tray icon
+panereel                            # with default config
+panereel -c my-config.kdl           # with custom config
+panereel -v                         # verbose logging (debug level)
+panereel --no-tray                  # disable system tray icon
 ```
 
 ### Hot-reload
 
-Edit `config.kdl` while wiri is running and changes take effect automatically via the file watcher, about 200 ms after the last change to the file or to a file it includes; configured hotkeys also reload without restarting.  A mistake in the file is reported (tray balloon, log, `config_loaded` event) and the last good config stays.  See [Errors](#errors).
+Edit `config.kdl` while panereel is running and changes take effect automatically via the file watcher, about 200 ms after the last change to the file or to a file it includes; configured hotkeys also reload without restarting.  A mistake in the file is reported (tray balloon, log, `config_loaded` event) and the last good config stays.  See [Errors](#errors).
 
 ### Logging
 
-`wiri.exe` is a GUI-subsystem program (it opens no console window), so its log goes to
-`%LOCALAPPDATA%\wiri\wiri.log`, rotated at 4 MB (the previous log is kept as `wiri.log.1`).
-Started from a shell with `-v` (or `--help`, `--version`) wiri attaches to that shell's console and
-shows the log there as well; `wiri -v 2> out.log` redirects it instead.  A plain `wiri` never attaches
+`panereel.exe` is a GUI-subsystem program (it opens no console window), so its log goes to
+`%LOCALAPPDATA%\panereel\panereel.log`, rotated at 4 MB (the previous log is kept as `panereel.log.1`).
+Started from a shell with `-v` (or `--help`, `--version`) panereel attaches to that shell's console and
+shows the log there as well; `panereel -v 2> out.log` redirects it instead.  A plain `panereel` never attaches
 to a console, because a daemon attached to a console dies when the console is closed.
 Use the `RUST_LOG` env var for fine-grained control:
 ```sh
-RUST_LOG=debug wiri
-RUST_LOG=wiri::layout=trace wiri
+RUST_LOG=debug panereel
+RUST_LOG=panereel::layout=trace panereel
 ```
 
 ---
 
 ## 4. Configuration Guide
 
-wiri's config is a **KDL** file, the syntax niri uses.  A niri `binds {}` block, `window-rule`s,
-`include` and `spawn-at-startup` lines paste in as they are.  The default location is
-`%APPDATA%\wiri\config.kdl` (wiri writes `resources/default_config.kdl` there on its first start);
-`-c <path>` and `$WIRI_CONFIG` override it.  The shipped `resources/default_config.kdl` and
-`examples/` show every option wiri reads.
+PaneReel reads KDL. A fresh profile starts from [resources/panereel.kdl](../resources/panereel.kdl) at `%APPDATA%\PaneReel\config.kdl`. The [configuration search order](QUICKSTART.md#configuration) also covers existing Drift profiles, command-line paths and environment variables. The older `resources/default_config.kdl` illustrates additional syntax for compatibility tests.
 
 ### The syntax
 
@@ -210,13 +197,13 @@ window-rule {
 ```
 
 Strings are in double quotes with KDL's escapes (`\n \t \\ \" \u{1F600}`) or raw (`r"..."`, `r#"..."#`).
-A bad escape is an error that says how to fix it.  For Windows paths, wiri keeps the old format's
+A bad escape is an error that says how to fix it.  For Windows paths, panereel keeps the old format's
 convenience: **a string that starts like a path (`C:\...` or `\\server`) keeps its backslashes as
 written** (`"C:\Program Files\x"` works); in any other string write `\\` or use a raw string.  A
 string that starts with three or more backslashes is KDL's escaped spelling of a UNC or device name,
 so `"\\\\.\\DISPLAY1"` and `"\\.\DISPLAY1"` both mean the monitor `\\.\DISPLAY1`.  Numbers
 may use `_`, `0x`, `0o`, `0b`.  A byte-order mark, CRLF and UTF-16 files (what PowerShell's `Out-File`
-writes) are fine.  wiri also still reads its older spellings: bare words as values (`hide-method hide`),
+writes) are fine.  panereel also still reads its older spellings: bare words as values (`hide-method hide`),
 `key=value` as a whole line (`repeat_delay=600`), and the flat keys of `layout`.
 
 ### Errors
@@ -226,14 +213,14 @@ A config with a mistake does not load; niri does the same.
 * **Errors** reject the file: a syntax error, an unknown section or key (with a "did you mean"), a
   value of the wrong type or out of range, a bad color, an unknown bind action, a bad regular
   expression, a missing `include`.  Each one names `file:line:column`.
-* **Warnings** load the file and say what is ignored: a niri option wiri does not have (`touchpad {}`,
+* **Warnings** load the file and say what is ignored: a niri option panereel does not have (`touchpad {}`,
   `animations { workspace-switch {...} }`, `prefer-no-csd`), a bind that cannot work on Windows (an AltGr
-  modifier, a mouse or media-key trigger, a niri action wiri lacks), a duplicate bind.
-* At startup an erroneous config is not used: wiri starts with its defaults and shows a tray balloon
+  modifier, a mouse or media-key trigger, a niri action panereel lacks), a duplicate bind.
+* At startup an erroneous config is not used: panereel starts with its defaults and shows a tray balloon
   with the first error.  On a **reload** the last good config stays in use, a balloon names the file
   and line, the log has every error, and the IPC event stream gets `config_loaded` with `failed: true`.
-* `wiri-ctl validate-config [path]` runs the same parser without starting anything (exit code 1 when
-  there are errors); `wiri-ctl reload-config` answers with the first error when the file is bad.
+* `panereel-ctl validate-config [path]` runs the same parser without starting anything (exit code 1 when
+  there are errors); `panereel-ctl reload-config` answers with the first error when the file is bad.
 * The file is re-read about 200 ms after the last change to it or to a file it includes, so an editor
   that saves in steps never gets half a file applied.
 
@@ -250,7 +237,7 @@ depth is limited to 8, a file that includes itself is an error, and the included
 |---|---|
 | `mod-key "ctrl-alt"` | what `Mod` means in binds: `ctrl-alt` (default), `alt`, `ctrl`, `super`, `win-alt`, `ctrl-shift` |
 | `keyboard { repeat-delay N; repeat-rate N; numlock }` | `repeat-rate` also paces held-key binds |
-| `mouse { natural-scroll; scroll-speed N; acceleration N; sensitivity N; tap-to-click }` | wiri's own wheel binds; `scroll-factor N` is niri's name for `scroll-speed` |
+| `mouse { natural-scroll; scroll-speed N; acceleration N; sensitivity N; tap-to-click }` | panereel's own wheel binds; `scroll-factor N` is niri's name for `scroll-speed` |
 | `focus-follows-mouse` / `warp-mouse-to-focus` / `focus-delay-ms N` | flags (or `true`/`false`) |
 | `workspace-auto-back-and-forth` | asking for the workspace you are on goes back to the previous one |
 | `touch { enable; tap-to-click; scroll-speed N }` | |
@@ -276,13 +263,13 @@ niri's `touchpad`, `trackpoint`, `trackball`, `tablet`, `xkb`, `track-layout`, `
 | `struts { left N; right N; top N; bottom N }` | room kept free for a bar, in pixels (negative values count as 0) |
 | `border { width N; active-color "#rrggbb"; inactive-color; urgent-color; off; radius N }` | `width 0` or `off` turns it off; `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `accent` |
 | `focus-ring { width N; active-color; inactive-color; gap N; off }` | |
-| `shadow { on; softness N; spread N; offset x= y=; color; inactive-color; draw-behind-window }` | wiri paints the shadow on its own overlay layer |
-| `depth { on; lift N; light-edge false; motion false; overview false }` | **wiri extension.** 3D depth: every window floats on a soft shadow and the focused one higher (`lift` 0.25-3 scales it); solid borders and the focus ring are lit from above; windows sink back while a workspace slides (animations on); overview rows away from the current one recede. A `depth {}` block turns it on unless it says `off`; `depth on` / `depth false` work as flags. Off by default; the generated config turns it on |
-| `column-width N`, `column-width-mode "proportional"` or `"fixed"`, `max-visible-columns N`, `scroll-step N` | wiri's column sizing |
+| `shadow { on; softness N; spread N; offset x= y=; color; inactive-color; draw-behind-window }` | panereel paints the shadow on its own overlay layer |
+| `depth { on; lift N; light-edge false; motion false; overview false }` | **panereel extension.** 3D depth: every window floats on a soft shadow and the focused one higher (`lift` 0.25-3 scales it); solid borders and the focus ring are lit from above; windows sink back while a workspace slides (animations on); overview rows away from the current one recede. A `depth {}` block turns it on unless it says `off`; `depth on` / `depth false` work as flags. Off by default; the generated config turns it on |
+| `column-width N`, `column-width-mode "proportional"` or `"fixed"`, `max-visible-columns N`, `scroll-step N` | panereel's column sizing |
 | `dim-unfocused 0.92`, `strip-frame`, `snap-on-drag`, `snap-threshold-px N`, `smart-borders`, `status-bar` | |
 | `hide-method "hide"` or `"cloak"` | how the windows of other workspaces are hidden |
-| `unified-grid` / `unified-grid true` / `unified-grid false` | **wiri extension.** One horizontal camera shared by every workspace row of a monitor, so the desktop is one XY grid and vertical moves land on the column under the camera. Off by default; also accepted in a per-output `layout {}` override. See `docs/design/unified-grid.md` |
-| `unified-grid-chord-ms N` | **wiri extension.** Integer `0..=1000`, default 150: how long two arrow presses count as one diagonal chord, measured from the input events' own timestamps. `0` disables merging |
+| `unified-grid` / `unified-grid true` / `unified-grid false` | **panereel extension.** One horizontal camera shared by every workspace row of a monitor, so the desktop is one XY grid and vertical moves land on the column under the camera. Off by default; also accepted in a per-output `layout {}` override. See `docs/design/unified-grid.md` |
+| `unified-grid-chord-ms N` | **panereel extension.** Integer `0..=1000`, default 150: how long two arrow presses count as one diagonal chord, measured from the input events' own timestamps. `0` disables merging |
 
 niri's `center-focused-column`, `preset-column-widths`, `default-column-width`, `tab-indicator`,
 `insert-hint`, gradients and the rest are accepted with a warning.  The older flat keys
@@ -293,12 +280,12 @@ the nested `gaps { }`, `borders { }`, `shadows { }` blocks still work.
 
 `off`, `scale N`, `transform "90"`, `position x= y=` (or `x N` / `y N`), `mode "1920x1080@60"`,
 `variable-refresh-rate`, `focus-at-startup`, and a `layout { }` block that overrides the layout for
-that monitor.  The name is the Windows device name (`wiri-ctl list-monitors`).
+that monitor.  The name is the Windows device name (`panereel-ctl list-monitors`).
 
 ### `workspace "name" {}`
 
 Named workspaces exist from the start, in the order declared, even when empty.  `open-on-output "name"`
-and wiri's `monitor`, `layout`, `follow-on-focus` are read.
+and panereel's `monitor`, `layout`, `follow-on-focus` are read.
 
 ### `binds {}`
 
@@ -320,16 +307,16 @@ exactly one action in braces.  Properties: `repeat=false` (holding the key fires
 (Pango markup, as in niri: `"<b>Browser</b>"`, `"R&amp;D"`, `<span foreground="#ff8800">`; an
 invalid title is shown as the whole original string and warned about once at load; `null` hides the
 row), `allow-when-locked=` and `allow-inhibiting=` (accepted: Windows never
-delivers hotkeys to a locked session, and wiri has no shortcut inhibition).  Action properties of
+delivers hotkeys to a locked session, and panereel has no shortcut inhibition).  Action properties of
 niri (`focus=false`, `show-pointer=false`, `skip-confirmation=true`) are accepted.
 
-`open-settings` (a wiri extension) opens Wiri Settings, or brings an open one forward, optionally on a
+`open-settings` (a panereel extension) opens PaneReel Settings, or brings an open one forward, optionally on a
 page: `open-settings "shortcuts"` (home, layout, shortcuts, applications, displays, diagnostics). The
 shortcut guide's S key does the same for the shortcuts page.
 
 The older line form still works: `Ctrl+Alt+Left focus-column-left`, `Ctrl+Alt+1 switch-workspace 1`,
 `Mod+Shift+T spawn "wt.exe"`.  Like niri, a `binds {}` section replaces the built-in defaults: an omitted or empty block binds nothing.
-The wiri extension `extend-defaults` inside `binds {}` (the generated config has it) adds the built-in
+The panereel extension `extend-defaults` inside `binds {}` (the generated config has it) adds the built-in
 defaults: a bind in the config wins when it uses the same keys as a default, the other defaults stay.
 The same chord twice in one block is an error naming both lines; a bind in an included file overrides
 the same chord of the including file.
@@ -354,26 +341,26 @@ extension) and, for Store apps and programs that name themselves, in the AppUser
 (`Microsoft.WindowsTerminal_8wekyb3d8bbwe!App`); `title` is searched in the window title; `class-name` in
 the window class.  `is-active`, `is-focused`, `is-active-in-column`, `is-floating`, `is-urgent` and
 `at-startup` take `true` or `false` (`at-startup` is true for the windows that were already open when
-wiri started).  Regular expressions are Rust's, case sensitive like niri's (`(?i)` turns that off).
+panereel started).  Regular expressions are Rust's, case sensitive like niri's (`(?i)` turns that off).
 When several rules match, a later rule wins for each property it sets.
 
 **What the properties do.**
 
 | Property | Effect |
 |---|---|
-| `open-on-output "\\.\DISPLAY1"` | the window opens on that monitor (`DISPLAY1` also works); a name no monitor has is ignored.  `wiri-ctl list-monitors` shows the names |
+| `open-on-output "\\.\DISPLAY1"` | the window opens on that monitor (`DISPLAY1` also works); a name no monitor has is ignored.  `panereel-ctl list-monitors` shows the names |
 | `open-on-workspace "chat"` | opens on the named workspace (`workspace "chat"` in the config; a name no workspace has is ignored).  When it is not the workspace you are on, the window is hidden there and your focus stays where it is |
-| `open-in-workspace 2` | wiri's variant: the workspace at that position from the top (the last one for a number past the end).  The older `workspace "2"` / `workspace "web"` key means the same, a number or a name |
+| `open-in-workspace 2` | panereel's variant: the workspace at that position from the top (the last one for a number past the end).  The older `workspace "2"` / `workspace "web"` key means the same, a number or a name |
 | `open-floating true` / `false` | opens floating, centred; `false` takes back a `float true` of an earlier rule |
 | `open-fullscreen true` | opens fullscreen |
 | `open-maximized true` | the column opens as wide as the view |
 | `open-maximized-to-edges true` | opens maximized to the edges of the work area, keeping its column (see "Fullscreen and maximize") |
-| `open-focused false` | the window that has the focus keeps it: when Windows hands the new window the focus, wiri gives it back (within 2.5 s of the window opening) |
+| `open-focused false` | the window that has the focus keeps it: when Windows hands the new window the focus, panereel gives it back (within 2.5 s of the window opening) |
 | `default-column-width { proportion 0.5; }` or `{ fixed 800; }` or `{}` | the width of the new column; a fixed size is the window's, the border comes on top; `{}` keeps the width the window opened with.  A floating window opens at that width |
 | `default-window-height { fixed 400; }` | the height of the tile in a column of several windows (a column of one always fills the view); a floating window opens at that height |
 | `min-width`, `max-width`, `min-height`, `max-height` | limits in pixels of the window; the column / tile is held to them, the minimum winning when they clash |
 | `opacity 0.8` | the window is drawn with that alpha (together with `dim-unfocused`) |
-| wiri's `float`, `blur`, `sticky`, `default-width`, `default-height` | as before (`default-width 800` is the width of the column in pixels) |
+| panereel's `float`, `blur`, `sticky`, `default-width`, `default-height` | as before (`default-width 800` is the width of the column in pixels) |
 
 The `open-*` and `default-*` properties apply once, when the window opens.  `opacity` and the size
 limits follow the window: they are worked out again when its **title** changes, when the **focus**
@@ -411,7 +398,7 @@ overview {
 The overview is a camera over the real workspaces, drawn by a session-local window of live DWM
 previews; applications keep their size. The opening and closing spring is `animations {
 overview-open-close { ... } }` (it follows `off` and `slowdown`). The host is
-opaque for DWM previews. With `wallpaper { ... }`, Wiri reads the current Windows
+opaque for DWM previews. With `wallpaper { ... }`, PaneReel reads the current Windows
 wallpaper for the overview's monitor on each open and crops it to fill the view.
 A monitor with a solid-color desktop or an unavailable image uses `backdrop-color`.
 Omit the wallpaper block or use `wallpaper { off; }` to use the solid backdrop.
@@ -435,7 +422,7 @@ Swipes to Nothing first) three fingers move the view or switch workspace and a f
 or down opens or closes the overview. `touchpad { off }` clears that opt-in again; the touchpad itself
 keeps working. Settings switches it under Input & shortcuts > Touchpad and gestures.
 
-With `extend-defaults`, wiri also binds the wheel as niri's default config does:
+With `extend-defaults`, panereel also binds the wheel as niri's default config does:
 `Mod+WheelScrollDown` / `Up` (with `cooldown-ms=150`) switch workspace, `Mod+WheelScrollRight` /
 `Left` and `Mod+Shift+WheelScrollDown` / `Up` move the focus between columns. A config bind on the
 same trigger replaces the default. Mod+middle-drag always moves the view. The shortcut guide lists
@@ -451,38 +438,11 @@ all of these in its "Mouse and touchpad" section.
 
 ### Default Key Bindings
 
-All default bindings use the `Ctrl+Alt` prefix:
-
-| Key | Action | Description |
-|---|---|---|
-| ← / → | `focus-column-left` / `focus-column-right` | Focus adjacent column |
-| ↑ / ↓ | `focus-up` / `focus-down` | Focus tile above/below in current column |
-| Shift+← / Shift+→ | `move-column-left` / `move-column-right` | Move entire column left/right |
-| Q | `close-window` | Close focused window |
-| Enter | `spawn cmd.exe` | Open terminal |
-| F | `toggle-fullscreen` | Toggle focused window fullscreen |
-| T | `toggle-floating` | Toggle focused window floating |
-| H | `scroll-left` | Scroll workspace left |
-| L | `scroll-right` | Scroll workspace right |
-| Space | `overview` | Toggle overview (zoom out) mode |
-| ` (Grave) | `focus-previous` | Focus the window you were on before (niri's `Mod+Tab`; with the Ctrl+Alt prefix that chord is Windows' task switcher) |
-| O | `overview-select` | Select window and exit overview |
-| Shift+Q | `quit` | Exit wiri |
-| 1–9 | `switch-workspace 1`–`9` | Switch to workspace |
-| , / . | `consume-window-into-column` / `expel-window-from-column` | niri: the first window of the column on the right moves under the focused window / the bottom window of the focused column gets a column of its own on the right |
-| Shift+[ / Shift+] | `consume-or-expel-window-left` / `consume-or-expel-window-right` | niri: a window alone in its column joins the column on that side (at the bottom); one of several leaves its column on that side |
-| K / J | `move-window-up` / `move-window-down` | niri: swap the window with the one above / below in its column |
-| Home / End | `focus-column-first` / `focus-column-last` | Focus the first / last column |
-| Shift+Home / Shift+End | `move-column-to-first` / `move-column-to-last` | Move the focused column to the start / end of the strip |
-| Shift+F | `maximize-column` | niri: the column is as wide as the view (toggle, also for a column of one window) |
-| M | `maximize-window-to-edges` | niri: the window fills the work area, no gap, no border, and keeps its column (toggle) |
+The shipped [configuration](../resources/panereel.kdl) sets `mod-key "win-alt"` and `extend-defaults false`. See the [shortcut table](../README.md#默认键位). Hold Win+Alt for about 600 ms to see the actual bindings in the running session. Ctrl+Alt+Shift+Q quits independently of Mod.
 
 ### Mouse Bindings
 
-| Action | Description |
-|---|---|
-| **Alt + Left-click drag** | Interactive move — drag a tiled window to reorder columns |
-| **Alt + Right-click drag (edge)** | Interactive resize — drag window edges to resize |
+Hold Win+Alt and drag with the left button to move a window or with the right button to resize. Scroll vertically with Win+Alt to switch workspaces and horizontally to change columns.
 
 ### Supported Key Names
 
@@ -523,7 +483,7 @@ Names are matched case-insensitively and `_`, `-` and spaces are ignored, so `Br
 | `consume-or-expel-window-left` | — | — | A window alone in its column joins the column on its left; one of several leaves its column to the left |
 | `consume-or-expel-window-right` | — | — | The same to the right |
 | `maximize-column` | `column-maximize`, `toggle-column-maximize` | — | Toggle: the column is as wide as the view (also for a column of one window); toggling again restores its width |
-| `set-column-width` | `set-window-width` | `"50%"`, `"+10%"`, `"-10%"`, `"1200"`, `"+100"` | niri's size argument (below); wiri's `"1/3"`, `"2/3"`, `"full"` and `"cycle"` work too. A floating window is resized |
+| `set-column-width` | `set-window-width` | `"50%"`, `"+10%"`, `"-10%"`, `"1200"`, `"+100"` | niri's size argument (below); panereel's `"1/3"`, `"2/3"`, `"full"` and `"cycle"` work too. A floating window is resized |
 | `set-window-height` | — | the same | The window's height in its column (the others keep their proportions); a floating window is resized. A column of one window always fills the view |
 | `reset-window-height` | — | — | The window gets an equal share of its column again |
 | `switch-preset-column-width` | `column-width-preset`, `column-width-cycle` | — | niri: the column takes the next width of a third, a half, two thirds of the view (the first one wider than it is; it goes on from there when it was switched last) |
@@ -537,15 +497,15 @@ Names are matched case-insensitively and `_`, `-` and spaces are ignored, so `Br
 | `move-window-to-tiling` | — | — | Put a floating window back into a column (nothing happens when it is tiled) |
 | `scroll-left` | — | — | Scroll workspace left |
 | `scroll-right` | — | — | Scroll workspace right |
-| `quit` | `exit` | — | Exit wiri |
-| `switch-workspace` | `workspace` | `n` | Focus the `n`-th workspace from the top of the monitor (`Ctrl+Alt+1`–`9`); a number past the last workspace is the last one |
+| `quit` | `exit` | — | Exit panereel |
+| `switch-workspace` | `workspace` | `n` | Focus the `n`-th workspace from the top of the monitor (`Win+Alt+1`–`9`); a number past the last workspace is the last one |
 | `focus-workspace-down` | `focus-workspace-next`, `workspace-next` | — | The workspace below (no wrapping) |
 | `focus-workspace-up` | `focus-workspace-prev`, `workspace-prev` | — | The workspace above (no wrapping) |
 | `focus-workspace-previous` | `focus-workspace-back` | — | niri: the workspace you were on before this one |
 | `focus-workspace` | — | `N` or `"name"` | niri: a number is the index of the workspace on the monitor, a quoted string is the name of a workspace (`focus-workspace 2` is the second workspace, `focus-workspace "2"` the one named 2) |
 | `move-workspace` | — | `n` | Move window to workspace `n` |
 | `spawn` | `exec` | `"cmd"` | Launch a program |
-| `maximize` | — | — | wiri's older name: maximize the window to the edges (it is `maximize-window-to-edges` that only sets, not toggles) |
+| `maximize` | — | — | panereel's older name: maximize the window to the edges (it is `maximize-window-to-edges` that only sets, not toggles) |
 | `minimize` | — | — | Minimize window |
 | `center-window` | — | — | Center window |
 | `switch-monitor` | — | — | Focus next monitor |
@@ -557,7 +517,7 @@ Names are matched case-insensitively and `_`, `-` and spaces are ignored, so `Br
 | `move-column-to-monitor-right` | — | — | Move the column to the monitor on the right |
 | `refresh` | — | — | Re-apply layout |
 | `column-toggle-tabbed` | `toggle-column-tabbed-display` | — | Switch the focused column between normal and tabbed display |
-| `set-column-display` | — | `"normal"` or `"tabbed"` | niri: set the focused column's display; choosing the current mode does nothing (the selected tab and the focus stay). `wiri-ctl set-column-display tabbed` and the typed `{"Action":{"SetColumnDisplay":{"display":"Tabbed"}}}` do the same |
+| `set-column-display` | — | `"normal"` or `"tabbed"` | niri: set the focused column's display; choosing the current mode does nothing (the selected tab and the focus stay). `panereel-ctl set-column-display tabbed` and the typed `{"Action":{"SetColumnDisplay":{"display":"Tabbed"}}}` do the same |
 | `overview` | `overview-toggle`, `zoom-out`, `toggle-overview` | — | Enter/exit overview |
 | `open-overview` | — | — | Enter overview (nothing happens when it is open) |
 | `overview-exit` | `exit-overview`, `close-overview` | — | Leave overview (nothing happens when it is closed or already closing) |
@@ -589,13 +549,13 @@ A fullscreen or maximized window stays a participant of the strip, like in niri:
   floating window can be fullscreen (it covers the monitor and gets its rectangle back) but not maximized;
   floating a fullscreen or maximized tile ends both.  A minimized window comes back as it was.
 * **Applications are followed, not fought.**  A window that covers its monitor on its own (a video player,
-  F11 in a browser, a game that goes borderless) is fullscreen for wiri too: its frame is not touched, the
-  taskbar goes, and when it shrinks again wiri tiles it.  When the maximize button of a title bar is pressed
-  (or the caption double-clicked), wiri takes the native maximized state away at once and keeps the window
+  F11 in a browser, a game that goes borderless) is fullscreen for panereel too: its frame is not touched, the
+  taskbar goes, and when it shrinks again panereel tiles it.  When the maximize button of a title bar is pressed
+  (or the caption double-clicked), panereel takes the native maximized state away at once and keeps the window
   maximized to the edges instead; the button again gives the window its tile back.  A window that opens
   already maximized or as big as its monitor is treated the same.
 * The window rules `open-fullscreen`, `open-maximized` (the column as wide as the view) and
-  `open-maximized-to-edges` do the same when a window opens.  `wiri-ctl window-list` reports
+  `open-maximized-to-edges` do the same when a window opens.  `panereel-ctl window-list` reports
   `fullscreen` and `maximized` for every window.
 
 ### Workspaces
@@ -619,24 +579,24 @@ named workspace: it exists from the start, in the order declared, and stays when
 | `"1200"` | the window gets 1200 px (the border around it comes on top) |
 | `"+100"` / `"-100"` | 100 px more or less than now |
 
-A column that is maximized loses that state when it gets a width of its own.  `wiri-ctl
-set-column-width 50%` and `wiri-ctl action set-window-height 70%` take the same words.
+A column that is maximized loses that state when it gets a width of its own.  `panereel-ctl
+set-column-width 50%` and `panereel-ctl action set-window-height 70%` take the same words.
 
 ### Porting a niri `binds {}` block
 
 A niri `binds {}` block loads as written: `Mod+T { spawn "alacritty"; }`, with niri's properties
 (`repeat=false`, `cooldown-ms=`, `hotkey-overlay-title=`, `allow-when-locked=`).  `Mod` is the
-`input { mod-key }` modifier (Ctrl+Alt unless set), `focus-workspace 2` is an index and
-`focus-workspace "2"` a name, and the size argument is niri's.  What wiri cannot do is reported when the
-config is loaded, with its line (`wiri-ctl validate-config` lists it): a niri action wiri lacks, a mouse
+`input { mod-key }` modifier (Win+Alt in the shipped preset), `focus-workspace 2` is an index and
+`focus-workspace "2"` a name, and the size argument is niri's.  What panereel cannot do is reported when the
+config is loaded, with its line (`panereel-ctl validate-config` lists it): a niri action panereel lacks, a mouse
 or wheel trigger, an AltGr modifier and a media key are warnings and only that bind is dropped; a
-misspelled action or key is an error.  wiri's older line form (`Mod+Shift+T spawn "wt.exe"`) still works.
+misspelled action or key is an error.  panereel's older line form (`Mod+Shift+T spawn "wt.exe"`) still works.
 
 ---
 
 ## 6. IPC Protocol
 
-wiri exposes a **named pipe** at `\\.\pipe\wiri_control_<user>_<session>` for external control via the `wiri-ctl` CLI tool.  The name carries the user and the session the daemon runs in, so that a second user logged in on the same machine does not collide with the first one; `WIRI_PIPE` overrides it.
+panereel exposes a **named pipe** at `\\.\pipe\panereel_control_<user>_<session>` for external control via the `panereel-ctl` CLI tool.  The name carries the user and the session the daemon runs in, so that a second user logged in on the same machine does not collide with the first one; `PANEREEL_PIPE` overrides it.
 
 ### Connection
 
@@ -710,31 +670,31 @@ workspace and window with niri's fields, which window has the focus, how the con
 `window_opened_or_changed`, `window_closed`, `window_focus_changed`, `window_urgency_changed`,
 `window_layouts_changed`, `workspace_activated`, `workspace_active_window_changed`, `workspace_urgency_changed`,
 `workspaces_changed` and `overview_opened_or_closed` as things change.  A client that keeps a model from them
-never has to ask or to poll.  wiri's older events (`window_opened`, `window_focused`, `workspace_switched`,
+never has to ask or to poll.  panereel's older events (`window_opened`, `window_focused`, `workspace_switched`,
 `column_focused`, ...) are still sent.  Everything is in [IPC_PROTOCOL.md](IPC_PROTOCOL.md) (§6.2) and
 [IPC_SCHEMA.json](IPC_SCHEMA.json).
 
-### Using wiri-ctl
+### Using panereel-ctl
 
 ```sh
-wiri-ctl tile 123456          # Tile a window (by HWND)
-wiri-ctl workspace 2          # Switch to workspace 2
-wiri-ctl list                 # List all windows
-wiri-ctl focus 123456         # Focus a window
-wiri-ctl close 123456         # Close a window
-wiri-ctl state                # Dump engine state
-wiri-ctl windows              # The managed windows, in niri's shape
-wiri-ctl window-list          # The managed windows, in wiri's older shape
-wiri-ctl workspaces           # The workspaces, in niri's shape
-wiri-ctl focused-window       # The window that has the keyboard focus
-wiri-ctl overview-state       # Whether the overview is open
-wiri-ctl version              # The version of the daemon
-wiri-ctl action focus-column-left
-wiri-ctl action set-column-width +10%
-wiri-ctl action fullscreen-window --id 123456
-wiri-ctl action focus-workspace '"2"'   # the workspace named 2 (words in literal double quotes are names)
-wiri-ctl events --stream                # the state, then every change, one JSON object per line
-wiri-ctl events --stream --filter window_focus_changed,workspace_activated
+panereel-ctl tile 123456          # Tile a window (by HWND)
+panereel-ctl workspace 2          # Switch to workspace 2
+panereel-ctl list                 # List all windows
+panereel-ctl focus 123456         # Focus a window
+panereel-ctl close 123456         # Close a window
+panereel-ctl state                # Dump engine state
+panereel-ctl windows              # The managed windows, in niri's shape
+panereel-ctl window-list          # The managed windows, in panereel's older shape
+panereel-ctl workspaces           # The workspaces, in niri's shape
+panereel-ctl focused-window       # The window that has the keyboard focus
+panereel-ctl overview-state       # Whether the overview is open
+panereel-ctl version              # The version of the daemon
+panereel-ctl action focus-column-left
+panereel-ctl action set-column-width +10%
+panereel-ctl action fullscreen-window --id 123456
+panereel-ctl action focus-workspace '"2"'   # the workspace named 2 (words in literal double quotes are names)
+panereel-ctl events --stream                # the state, then every change, one JSON object per line
+panereel-ctl events --stream --filter window_focus_changed,workspace_activated
 ```
 
 ---
@@ -1191,7 +1151,7 @@ KDL configuration system with file watching.
 A dependency-free KDL reader (nodes, arguments, properties, children, `/-`, comments, raw strings,
 escapes, numbers, a BOM) that returns `Document { nodes }` with the `line:column` of every node,
 argument and property, or the first `SyntaxError`.  It reads niri's KDL v1 and the v2 spellings where
-they agree, plus wiri's older bare words and `key=value` lines.  Why not the `kdl` crate: niri's syntax
+they agree, plus panereel's older bare words and `key=value` lines.  Why not the `kdl` crate: niri's syntax
 is v1 while the crate reads v2 (and pulls `miette` and `winnow`), and Phase 4 counts binary weight.
 
 #### `decode.rs` — document → `Config`
@@ -1200,13 +1160,13 @@ is v1 while the crate reads v2 (and pulls `miette` and `winnow`), and Phase 4 co
 `Decoded { config, issues, includes }`.  Every issue is a `ValidationIssue { severity, file, line,
 column, message }`: an *error* means the file is rejected, a *warning* means part of it is ignored.
 It knows niri's sections and keys (so an unsupported one is a warning and a typo is an error with a
-"did you mean"), wiri's older spellings, the `include` resolution (relative to the including file,
+"did you mean"), panereel's older spellings, the `include` resolution (relative to the including file,
 cycle and depth checks, the include list for the watcher) and the bind grammar.
 
 #### `parse.rs` — entry points
 
 `parse_kdl_config(text)`, `validate_kdl_config(text)` and `validate_config_file(path)` — the names the
-rest of the code and `wiri-ctl validate-config` use, all over `decode.rs`.
+rest of the code and `panereel-ctl validate-config` use, all over `decode.rs`.
 
 #### `loader.rs` — Config Loader
 
@@ -1246,8 +1206,8 @@ pub enum IpcMessage {
 
 **`IpcError`** — Typed error enum: `ConnectionFailed`, `ReadError`, `WriteError`, `SerializationError`, `PipeCreationFailed`, `ClientDisconnected`, `Timeout`, `InvalidMessage`, `WindowsError`.
 
-**Pipe path:** `\\.\pipe\wiri_control_<user>_<session>` — the pipe of the user and the session
-the daemon runs in (`wiri::ipc::pipe_path()`; `WIRI_PIPE` overrides the name).
+**Pipe path:** `\\.\pipe\panereel_control_<user>_<session>` — the pipe of the user and the session
+the daemon runs in (`panereel::ipc::pipe_path()`; `PANEREEL_PIPE` overrides the name).
 
 ### 7.7 Hooks (`src/hooks/`)
 
@@ -1440,7 +1400,7 @@ notify file watcher: a change to the config or to a file it includes
 ### Project Layout
 
 ```
-WM/wiri/
+WM/panereel/
 ├── src/
 │   ├── main.rs              # Entry point, event loop, initialization
 │   ├── lib.rs               # Module declarations
@@ -1503,7 +1463,7 @@ cargo test
 cargo test test_monitor_add_window
 
 # Run with logging
-RUST_LOG=debug cargo run
+RUST_LOG=debug cargo run --bin panereel
 
 # Build with feature flags
 cargo build --features "tray"    # tray enabled (default)
@@ -1620,15 +1580,15 @@ cargo test --release
 
 ```sh
 # Verbose mode
-wiri -v
+panereel -v
 
 # Environment variable logging
-RUST_LOG=wiri=debug wiri
-RUST_LOG=wiri::layout=trace wiri
-RUST_LOG=wiri::input=debug wiri
+RUST_LOG=panereel=debug panereel
+RUST_LOG=panereel::layout=trace panereel
+RUST_LOG=panereel::input=debug panereel
 
 # Check log file (PowerShell)
-Get-Content $env:LOCALAPPDATA\wiri\wiri.log -Tail 50
+Get-Content $env:LOCALAPPDATA\panereel\panereel.log -Tail 50
 ```
 
 Common debugging areas:

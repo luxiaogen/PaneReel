@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $FixtureRoot = (Get-Item -LiteralPath $FixtureRoot).FullName
-$id = [IO.File]::ReadAllText((Join-Path $FixtureRoot '.wiri-setup-fixture'))
+$id = [IO.File]::ReadAllText((Join-Path $FixtureRoot '.panereel-setup-fixture'))
 $SetupPath = (Get-Item -LiteralPath $SetupPath).FullName
 if ($id -cnotmatch '\A[0-9a-f]{32}\z' -or
     [IO.Path]::GetFileName($SetupPath) -notlike ('*-fixture-' + $id + '.exe') -or
@@ -34,7 +34,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-public static class WiriSetupPreview {
+public static class PaneReelSetupPreview {
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     private struct StartupInfo {
         public int cb; public string reserved; public string desktop; public string title;
@@ -160,7 +160,7 @@ public static class WiriSetupPreview {
         Directory.CreateDirectory(temporaryRoot);
         IntPtr oldDpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
         // A new desktop is never switched onto the owner's visible desktop.
-        string desktopName = "WiriSetupPreview-" + Guid.NewGuid().ToString("N");
+        string desktopName = "PaneReelSetupPreview-" + Guid.NewGuid().ToString("N");
         IntPtr desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
         if (desktop == IntPtr.Zero) throw new Win32Exception();
         ProcessInfo process = new ProcessInfo();
@@ -169,7 +169,7 @@ public static class WiriSetupPreview {
             StartupInfo startup = new StartupInfo(); startup.cb = Marshal.SizeOf(startup);
             startup.desktop = "WinSta0\\" + desktopName; startup.flags = 1; startup.showWindow = 5;
             string log = Path.Combine(output, "preview.log");
-            StringBuilder command = new StringBuilder("\"" + setup + "\" /SP- /DIR=\"" + Path.Combine(root, "Programs", "Wiri preview") + "\" /LOG=\"" + log + "\"");
+            StringBuilder command = new StringBuilder("\"" + setup + "\" /SP- /DIR=\"" + Path.Combine(root, "Programs", "PaneReel preview") + "\" /LOG=\"" + log + "\"");
             Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string)entry.Value;
             variables["TEMP"] = temporaryRoot; variables["TMP"] = temporaryRoot;
@@ -210,5 +210,5 @@ public static class WiriSetupPreview {
     }
 }
 '@
-[WiriSetupPreview]::Run($SetupPath, $FixtureRoot, $out)
+[PaneReelSetupPreview]::Run($SetupPath, $FixtureRoot, $out)
 Get-ChildItem -LiteralPath $out -Filter '*.png' | Select-Object FullName,Length

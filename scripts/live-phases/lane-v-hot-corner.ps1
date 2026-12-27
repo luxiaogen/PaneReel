@@ -25,7 +25,7 @@
     }
     function HCAction([string]$name) {
         if ($null -eq $hcOwned -or $hcOwned.HasExited) { throw 'Owned H64 daemon is not alive' }
-        $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$hcOwned.Id
+        $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$hcOwned.Id
         try { } finally { $wire.Dispose() }
         $null=Ctl ('h64-'+$name) @('action',$name)
     }
@@ -49,7 +49,7 @@ animations { off; }
 binds { Mod+Q { close-window; }; }
 '@
     try {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count) { throw 'H64 refuses an existing daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count) { throw 'H64 refuses an existing daemon' }
         if (-not ('LaneVCornerNative' -as [type])) {
             Add-Type -TypeDefinition @'
 using System;
@@ -103,7 +103,7 @@ public static class LaneVCornerNative {
         HCGate 'h64_config_syntax' ($validated.rc -eq 0 -and $validated.text -match 'ok \(no issues\)') $validated
         HCMove ($hcBounds[0]+45) ($hcBounds[1]+45)
         [IO.File]::WriteAllText($cfg,$hcBase,(New-Object Text.UTF8Encoding($false)))
-        $hcOwned=Start-Wiri (Join-Path $hcDir 'stderr.log') (Join-Path $hcDir 'stdout.log')
+        $hcOwned=Start-PaneReel (Join-Path $hcDir 'stderr.log') (Join-Path $hcDir 'stdout.log')
         $null=$hcOwned.Handle
         Start-Sleep -Seconds 3
         $hcForm=[TestForms]::Open('lane-v-hot-corner',150,130,180)
@@ -152,7 +152,7 @@ public static class LaneVCornerNative {
     finally {
         if ($null -ne $hcOwned -and -not $hcOwned.HasExited) {
             try {
-                $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$hcOwned.Id
+                $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$hcOwned.Id
                 try { $wire.Send('{"type":"quit"}'+"`n") } finally { $wire.Dispose() }
             } catch { $hcChecks['quitError']=[string]$_ }
             if (-not $hcOwned.WaitForExit(3500)) { $hcOwned.Kill(); $null=$hcOwned.WaitForExit(5000) }

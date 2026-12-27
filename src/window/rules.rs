@@ -3,7 +3,7 @@ use crate::config::WindowRule;
 use crate::window::ResolvedWindowRules;
 
 /// The workspace a rule sends a window to, as `(position, name)`: niri's
-/// `open-on-workspace "web"` is a name, wiri's `open-in-workspace 2` a position, and the
+/// `open-on-workspace "web"` is a name, panereel's `open-in-workspace 2` a position, and the
 /// older `workspace "2"` / `workspace "web"` is either (a number is a position).  `None`
 /// when the rule does not say.
 fn rule_workspace(rule: &WindowRule) -> Option<(Option<i32>, Option<String>)> {
@@ -46,7 +46,7 @@ pub fn resolve_window_rules(rules: &[WindowRule], ctx: &MatcherContext<'_>) -> R
                 resolved.open_in_workspace = number;
                 resolved.open_on_workspace = name;
             }
-            // wiri's older pixel sizes first: a niri `default-*` block of the same rule wins
+            // panereel's older pixel sizes first: a niri `default-*` block of the same rule wins
             // over them, and a later rule over an earlier one whichever kind it uses.
             if let Some(px) = rule.default_width {
                 resolved.default_width_px = Some(px);

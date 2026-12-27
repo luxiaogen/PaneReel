@@ -132,7 +132,7 @@ impl OverviewBanner {
         }
         let state = self.state.clone();
         match std::thread::Builder::new()
-            .name("wiri-overview-banner".into())
+            .name("panereel-overview-banner".into())
             .spawn(move || run_window_loop(state))
         {
             Ok(_) => true,
@@ -206,7 +206,7 @@ fn wide(s: &str) -> Vec<u16> {
 
 fn run_window_loop(state: Arc<BannerState>) {
     unsafe {
-        let class_name = wide("WiriOverviewBanner");
+        let class_name = wide("PaneReelOverviewBanner");
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
             .expect("GetModuleHandleW failed");
 

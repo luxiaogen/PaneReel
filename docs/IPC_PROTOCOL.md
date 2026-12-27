@@ -1,11 +1,10 @@
-# wiri IPC Protocol — Integration Reference
+# PaneReel IPC Protocol — Integration Reference
 
-**Schema version: 1.3**  
-Last updated: 2026-10-28
+**Schema version: 1.3**
 
-This document is the canonical reference for third-party integrations with wiri.
+This document is the canonical reference for third-party integrations with PaneReel.
 Target audiences: aurora, crest, custom scripts, and any external tool that wants
-to query or control wiri at runtime.
+to query or control PaneReel at runtime.
 
 ---
 
@@ -25,10 +24,10 @@ to query or control wiri at runtime.
 
 ## 1. Overview
 
-wiri exposes a **named-pipe IPC server** at:
+panereel exposes a **named-pipe IPC server** at:
 
 ```
-\\.\pipe\wiri_control_<user>_<session>
+\\.\pipe\panereel_control_<user>_<session>
 ```
 
 The name carries the user and the session the daemon runs in, because a pipe
@@ -39,8 +38,8 @@ create its pipe, and its clients would have talked to the first user's daemon.
 (`ProcessIdToSessionId`); both are made safe for a pipe name (letters, digits,
 `-`, `_` and `.` are kept, everything else becomes `_`).
 
-`WIRI_PIPE` overrides the name: set it to the full pipe path
-(`\\.\pipe\wiri_control_alice_1`) and both the daemon and the clients use it.
+`PANEREEL_PIPE` overrides the name: set it to the full pipe path
+(`\\.\pipe\panereel_control_alice_1`) and both the daemon and the clients use it.
 That is what the tests use, and what a client that was told where the daemon
 listens uses.
 
@@ -48,7 +47,7 @@ The protocol accepts **one UTF-8 JSON value per line**, with one compact JSON re
 per line. Keep the connection open to send more requests, including after an error.
 A connection switched to `EventStream` / `subscribe_events` is dedicated to events.
 
-For existing clients, a complete first wiri-envelope JSON value **without a newline** is still a
+For existing clients, a complete first panereel-envelope JSON value **without a newline** is still a
 one-shot request: the daemon replies and closes, so old `read_to_end` clients work.
 Write the newline together with the JSON value when using the persistent protocol;
 without a delimiter a complete first value is indistinguishable from a legacy request.
@@ -58,7 +57,7 @@ limited to 64 KiB; an oversized line is drained and answered with an error, afte
 which the next line is usable. Unknown variants and invalid fields return an error;
 unknown future fields are ignored. No idle read timer is used.
 
-`WIRI_PIPE` is exported to spawned children. The event stream acknowledges the
+`PANEREEL_PIPE` is exported to spawned children. The event stream acknowledges the
 subscription, replays current state, then sends changes until disconnected. A silent
 disconnect releases the subscription immediately.
 
@@ -71,13 +70,13 @@ The named pipe is created with a DACL that limits access to:
 | Principal              | Access  | SDDL  |
 |------------------------|---------|-------|
 | `BUILTIN\Administrators` | Full  | `(A;;GA;;;BA)` |
-| Object owner (wiri process user) | Full | `(A;;GA;;;OW)` |
+| Object owner (panereel process user) | Full | `(A;;GA;;;OW)` |
 
 Other local users on a shared workstation **cannot connect** to
-`\\.\pipe\wiri_control_<user>_<session>`. Connections from non-elevated
+`\\.\pipe\panereel_control_<user>_<session>`. Connections from non-elevated
 processes running as the same user succeed because ownership matches.
 
-If wiri cannot build the custom DACL at startup it falls back to the default
+If panereel cannot build the custom DACL at startup it falls back to the default
 pipe security (inherited from the process token), logging a warning.
 
 ---
@@ -92,7 +91,7 @@ pipe security (inherited from the process token), logging a warning.
 
 ### 3.2 Serde tagging
 
-Wiri requests (`IpcMessage`) and events (`IpcEvent`) retain serde's
+PaneReel requests (`IpcMessage`) and events (`IpcEvent`) retain serde's
 **adjacent tagging** scheme:
 
 ```json
@@ -102,7 +101,7 @@ Wiri requests (`IpcMessage`) and events (`IpcEvent`) retain serde's
 For unit variants (no fields), the `"data"` key is omitted.
 
 Niri's externally tagged spelling is also accepted. It selects niri replies and
-niri events on that connection, without changing wiri's existing envelopes:
+niri events on that connection, without changing panereel's existing envelopes:
 
 ```json
 "Windows"
@@ -114,10 +113,10 @@ niri events on that connection, without changing wiri's existing envelopes:
 ```
 
 `"EventStream"` acknowledges with `{"Ok":"Handled"}` then streams external events
-such as `{"WindowFocusChanged":{"id":123}}`. Wiri-only events are omitted in that
+such as `{"WindowFocusChanged":{"id":123}}`. PaneReel-only events are omitted in that
 dialect. Niri's unit requests and typed supported actions use their PascalCase names;
 unsupported requests/actions/flags return a descriptive error rather than disconnecting.
-Wiri replies include additive `schema_version: "1.3"`; niri envelopes keep one key.
+PaneReel replies include additive `schema_version: "1.3"`; niri envelopes keep one key.
 `return_error` / `"ReturnError"` deliberately returns an error without altering state.
 
 ### 3.3 Example round-trip (one-shot)
@@ -180,7 +179,7 @@ activating or reordering the window, then paint and show normally.
 
 The query leaves focus and layout state as they were. The result describes the
 current strip and can become stale if focus, workspace, rules or display
-geometry change before show. Wiri still admits the window and applies its usual
+geometry change before show. PaneReel still admits the window and applies its usual
 rules at show.
 
 `rect` may be `null`, including for a window on another desktop, an already
@@ -188,7 +187,7 @@ visible or managed window, a float or dialog, an inactive workspace, an
 animated or otherwise unsettled layout, or an unavailable native size or frame
 sample. Cap the entire pipe exchange to a short deadline such as 65 ms and
 continue pumping sent Win32 messages on the UI thread while waiting for the
-reply. Wiri uses `WM_GETMINMAXINFO` to account for native size limits. Fall back
+reply. PaneReel uses `WM_GETMINMAXINFO` to account for native size limits. Fall back
 to normal show on a null result, invalid reply, absent or older daemon, or
 timeout. Discard replies that arrive after show.
 
@@ -325,12 +324,12 @@ Response `result.path`: resolved file path, or null for clipboard-only (`screens
 
 #### `capture_window`
 
-Capture a wiri-tracked window with the same PNG/clipboard pipeline as `screenshot_window`.
+Capture a panereel-tracked window with the same PNG/clipboard pipeline as `screenshot_window`.
 Only works for windows tracked by the engine (unlike `screenshot_window`).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `window_hwnd` | `integer` | yes | Must be tracked by wiri |
+| `window_hwnd` | `integer` | yes | Must be tracked by panereel |
 | `path` | `string \| null` | no | Output PNG path; null = `screenshot-path` setting |
 
 Response `result.path`: resolved file path, or null for clipboard-only (`screenshot-path null`).
@@ -477,7 +476,7 @@ Set the active workspace's layout mode.
 | `preset_load` | `name: string` | Apply a saved preset |
 | `preset_delete` | `name: string` | Delete a saved preset |
 | `layout_export` | — | Export the current layout as JSON |
-| `save_snapshot` | `name: string` | Save full monitor/workspace/column/tile state to `%APPDATA%\wiri\snapshots\<name>.json` |
+| `save_snapshot` | `name: string` | Save full monitor/workspace/column/tile state to `%APPDATA%\panereel\snapshots\<name>.json` |
 | `load_snapshot` | `name: string` | Restore a snapshot; missing HWNDs are skipped |
 | `list_snapshots` | — | List all saved snapshot names |
 | `delete_snapshot` | `name: string` | Delete a saved snapshot |
@@ -502,9 +501,9 @@ Set the active workspace's layout mode.
 | `get_state` | — | Full engine state: windows + workspaces |
 | `subscribe_events` | `event_types: string[]` | Subscribe to live events (see §6) |
 | `reload_config` | — | Hot-reload config.kdl |
-| `quit` | — | Gracefully shut down the wiri daemon |
+| `quit` | — | Gracefully shut down the panereel daemon |
 | `spawn_command` | `command: string`, `args?: string[]` | Spawn an external process; with `args` the arguments are passed intact, without it `command` is split like a Windows command line (quoted paths with spaces work) and the program is searched on PATH |
-| `run_action` (also `action`) | `name: string` (also `action`), `args?: (string \| number \| boolean)[]`, `quoted?: boolean[]` | Run any action by its niri name as if its key were pressed (`wiri-ctl action focus-column-left`, `wiri-ctl action set-column-width +10%`); `args` are the words after the action name in a `binds {}` line; see [§4.8](#48-running-actions) |
+| `run_action` (also `action`) | `name: string` (also `action`), `args?: (string \| number \| boolean)[]`, `quoted?: boolean[]` | Run any action by its niri name as if its key were pressed (`panereel-ctl action focus-column-left`, `panereel-ctl action set-column-width +10%`); `args` are the words after the action name in a `binds {}` line; see [§4.8](#48-running-actions) |
 | `list_bindings` | — | List all registered Win32 hotkey bindings (raw: id, modifiers, vk_code) |
 | `get_bindings` | — | List bindings as human-readable `chord + action` table |
 | `set_auto_tile_threshold` | `threshold: usize \| null` | Window count above which auto-tile activates; null = disabled |
@@ -527,13 +526,13 @@ the pipe, with the arguments it takes in a `binds {}` line.  The message is also
 
 | Part | Meaning |
 |---|---|
-| `name` | The niri name of the action (`focus-column-left`, `consume-or-expel-window-left`, `move-column-to-workspace`, ...), or one of wiri's older spellings.  An unknown name is `{"success":false,"error":"unknown action or bad arguments: ..."}` |
+| `name` | The niri name of the action (`focus-column-left`, `consume-or-expel-window-left`, `move-column-to-workspace`, ...), or one of panereel's older spellings.  An unknown name is `{"success":false,"error":"unknown action or bad arguments: ..."}` |
 | `args` | The words after the name in a `binds {}` line, in order.  A string is a word; a number or a boolean stands for its text (`2` is the same as `"2"`) so that a client in a typed language can send what niri's own arguments are |
 | `quoted` | `quoted[i]` is true when `args[i]` was written in double quotes: `focus-workspace 2` is the second workspace, `focus-workspace "2"` the workspace named "2".  Omitted: none |
 | `--id <hwnd>` (`--id=<hwnd>`; `--window-id` where niri spells it so) | Names the window to act on using its window-object `id` (HWND). `focus-window` focuses it; `close-window` closes it without first focusing it. `fullscreen-window` (including `toggle-fullscreen`/`fullscreen`), `set-window-height`, `set-window-width`, `maximize-window-to-edges` and `toggle-window-rule-opacity` act directly on the target, preserving the current focus even when its workspace is inactive. Window transfers resolve the explicit window through their workspace-action path. Other actions using the legacy target fallback still focus the window before acting. `spawn`, `spawn-sh` and their aliases never read `--id`: every word after the name belongs to the program that is started (niri `spawn -- tool --id 5`). An id that is not a managed window is an error |
 
-`wiri-ctl action <name> [args...]` sends the same request.  A word in literal double quotes is a
-`quoted` word (`wiri-ctl action focus-workspace '"2"'` in a shell that keeps the inner quotes).
+`panereel-ctl action <name> [args...]` sends the same request.  A word in literal double quotes is a
+`quoted` word (`panereel-ctl action focus-workspace '"2"'` in a shell that keeps the inner quotes).
 
 Success is `{"success":true}`: the action ran as if its key had been pressed.  Whatever it changed
 (the focus, the workspaces, the windows) reaches `subscribe_events` clients as events.
@@ -567,7 +566,7 @@ layout constraints apply.
 Each action accepts optional `id` (alias `window_id`); omission or null selects
 the focused window. An explicit ID must identify a managed window and fit the
 positive native handle range. Explicit `SetWindowWidth` and `SetWindowHeight`
-act directly and preserve focus. Wiri's optional ID extension on `SetColumnWidth`
+act directly and preserve focus. PaneReel's optional ID extension on `SetColumnWidth`
 retains the legacy focus-before-action behavior. `focus:false` is unsupported for
 these size actions.
 
@@ -637,9 +636,9 @@ dispatch; they do not use the legacy focus-before-action fallback above.
 
 ### 4.9 niri's request/reply forms
 
-Requests answer with **niri's** shapes, alongside wiri's own: the same objects the
+Requests answer with **niri's** shapes, alongside panereel's own: the same objects the
 event stream describes (niri's `Workspace` and `Window`), so that a client written
-against niri reads them without knowing wiri.  They are answered from the engine's
+against niri reads them without knowing panereel.  They are answered from the engine's
 current state, with the same code that builds the state a new subscriber of the
 event stream is told first.
 
@@ -668,7 +667,7 @@ The workspace objects are niri's `Workspace`:
 | `is_focused` | `boolean` | The workspace is the active one of the focused monitor |
 | `active_window_id` | `integer \| null` | The window that is the active one of the workspace; **null** when it has none |
 
-The window objects are niri's `Window`, plus what wiri adds:
+The window objects are niri's `Window`, plus what panereel adds:
 
 | Field | Type | Description |
 |---|---|---|
@@ -682,14 +681,14 @@ The window objects are niri's `Window`, plus what wiri adds:
 | `is_urgent` | `boolean` | The window asks for attention |
 | `layout` | `object` | Logical geometry: column/tile indices from 1 (null for floating/minimized), `tile_size`, `window_size`, `tile_pos_in_workspace_view`, `window_offset_in_tile` |
 | `focus_timestamp` | `object \| null` | `{secs,nanos}` since daemon startup, from a monotonic clock; null until first observed focus |
-| `class_name` | `string` | The Win32 window class (wiri's addition) |
-| `output` | `string \| null` | The device name of the monitor the window is on (wiri's addition) |
-| `is_fullscreen` | `boolean` | The window covers its monitor (wiri's addition) |
-| `is_maximized` | `boolean` | Maximized to the edges of the work area (wiri's addition) |
-| `is_minimized` | `boolean` | The window is minimized (wiri's addition) |
+| `class_name` | `string` | The Win32 window class (panereel's addition) |
+| `output` | `string \| null` | The device name of the monitor the window is on (panereel's addition) |
+| `is_fullscreen` | `boolean` | The window covers its monitor (panereel's addition) |
+| `is_maximized` | `boolean` | Maximized to the edges of the work area (panereel's addition) |
+| `is_minimized` | `boolean` | The window is minimized (panereel's addition) |
 
 Window layouts describe the engine's target geometry before offscreen parking, in
-output-scale logical pixels. Window size excludes wiri's inset, but includes native
+output-scale logical pixels. Window size excludes panereel's inset, but includes native
 Win32 decorations (not a Wayland client-surface size). Minimized/absent-output view
 positions are null. Duplicate foreground reports do not restamp focus; closing a
 window removes its history. Timestamps are not wall clock or cross-restart values.
@@ -731,15 +730,15 @@ window removes its history. Timestamps are not wall clock or cross-restart value
 {"success":true,"result":{"version":"0.1.0 (commit 1234567)"}}
 ```
 
-The `wiri-ctl` subcommands are `wiri-ctl workspaces`, `wiri-ctl windows`,
-`wiri-ctl focused-window`, `wiri-ctl overview-state` and `wiri-ctl version`;
+The `panereel-ctl` subcommands are `panereel-ctl workspaces`, `panereel-ctl windows`,
+`panereel-ctl focused-window`, `panereel-ctl overview-state` and `panereel-ctl version`;
 each of them prints the readable form, and `--json` prints the raw reply.
 
 ---
 
 ### 4.10 IPC 1.3 queries, interactive picks and temporary outputs
 
-| Request / CLI subcommand | Wiri `result` payload |
+| Request / CLI subcommand | PaneReel `result` payload |
 |---|---|
 | `outputs` | `{"outputs":{name:Output,...}}` |
 | `focused-output` | `{"focused_output":Output or null}` |
@@ -769,7 +768,7 @@ Actions include `on`, `off`, `mode WIDTHxHEIGHT[@HZ]`, `scale NUMBER|auto`,
 `transform normal|90|180|270` and `position X Y`. It calls the existing conservative
 CCD executor for only that target and commits an in-memory override on success.
 Reloading the config discards overrides; no config/registry persistence, global
-reload or primary-display change occurs. Scale is wiri layout scale, **not Windows
+reload or primary-display change occurs. Scale is panereel layout scale, **not Windows
 DPI**. Unsupported flips/custom timings/VRR/max-bpc and unsafe topology requests
 return errors. External success is `{"Ok":{"OutputConfigChanged":"Applied"}}`.
 Physical output changes and multi-monitor paths are synthetic-unit-tested only;
@@ -800,8 +799,8 @@ External event examples (after `"EventStream"` and `{"Ok":"Handled"}`):
 
 ### 4.11 CLI and reusable Rust client
 
-`wiri-ctl msg <command>` is an optional niri-style prefix. `--json` keeps the wiri
-success/result envelope (including `schema_version`). `window-list` keeps wiri's
+`panereel-ctl msg <command>` is an optional niri-style prefix. `--json` keeps the panereel
+success/result envelope (including `schema_version`). `window-list` keeps panereel's
 legacy geometry records; `windows` gives niri Window records. `event-stream` aliases
 `events --stream`; `request-error` exercises ReturnError.
 
@@ -837,7 +836,7 @@ entirely on success.
 }
 ```
 
-`wiri-ctl` exits with status 1 when `success` is `false`.
+`panereel-ctl` exits with status 1 when `success` is `false`.
 
 ### 5.3 Subscription ack
 
@@ -879,11 +878,11 @@ The filter applies to the state events of §6.2 as well.
 
 ### 6.2 The state first (niri's contract)
 
-wiri's event stream follows niri's: **a client that subscribes is told the whole state first and then
+panereel's event stream follows niri's: **a client that subscribes is told the whole state first and then
 what changes, so it never has to ask.**  Right after the ack the stream carries, in this order,
 
 1. `workspaces_changed` - every workspace of every monitor,
-2. `windows_changed` - every window wiri manages (`is_focused` says which one has the keyboard focus),
+2. `windows_changed` - every window panereel manages (`is_focused` says which one has the keyboard focus),
 3. `overview_opened_or_closed` - whether the overview is open,
 4. `keyboard_layouts_changed` - loaded names and foreground-thread current index,
 5. `config_loaded` - how the config loaded at startup or the last time it was reloaded,
@@ -909,12 +908,12 @@ and the windows on `windows_changed`, and applying the other events to them:
 | `overview_opened_or_closed` `{is_open}` | the overview is open or not |
 
 The events are derived from the state of the layout engine, not from what happened to produce it:
-whatever changes a window or workspace - a key, `wiri-ctl`, the mouse, an application, a config reload -
+whatever changes a window or workspace - a key, `panereel-ctl`, the mouse, an application, a config reload -
 produces the same events, once, after the change is complete.  Nothing is computed while nobody is
 subscribed.
 
 The window object and the workspace object are niri's `Window` and `Workspace`, in snake_case, with
-what wiri adds:
+what panereel adds:
 
 **Window**
 
@@ -925,7 +924,7 @@ what wiri adds:
 | `app_id` | `string` or `null` | File name of the window's program (`WindowsTerminal.exe`): the closest thing Windows has to a Wayland `app_id`, and what the `app-id` of a window rule matches first.  `null` when it cannot be read (an elevated program) |
 | `pid` | `u32` or `null` | Process id |
 | `workspace_id` | `u64` or `null` | The workspace the window is on (`Workspace.id`); a floating or minimized window is on the workspace it floats on or comes back to |
-| `is_focused` | `bool` | The window has the keyboard focus (wiri manages the window the OS says is in the foreground) |
+| `is_focused` | `bool` | The window has the keyboard focus (panereel manages the window the OS says is in the foreground) |
 | `is_floating` | `bool` | |
 | `is_urgent` | `bool` | The window asked for attention |
 | `layout.pos_in_scrolling_layout` | `[column, tile]` or `null` | Both counted from 1; null for floating/minimized windows |
@@ -934,9 +933,9 @@ what wiri adds:
 | `layout.tile_pos_in_workspace_view` | `[number, number]` or `null` | Output-local logical position; null when no view is known |
 | `layout.window_offset_in_tile` | `[number, number]` | Logical border inset; zero for floating/fullscreen/maximized windows |
 | `focus_timestamp` | `{secs,nanos}` or `null` | Monotonic daemon-relative most recent focus; null until observed |
-| `class_name` | `string` | wiri: the Win32 window class |
-| `output` | `string` or `null` | wiri: device name of the monitor the window is on (`\\.\DISPLAY1`) |
-| `is_fullscreen`, `is_maximized`, `is_minimized` | `bool` | wiri: fullscreen; maximized to the edges of the work area (`maximize-window-to-edges`); minimized |
+| `class_name` | `string` | panereel: the Win32 window class |
+| `output` | `string` or `null` | panereel: device name of the monitor the window is on (`\\.\DISPLAY1`) |
+| `is_fullscreen`, `is_maximized`, `is_minimized` | `bool` | panereel: fullscreen; maximized to the edges of the work area (`maximize-window-to-edges`); minimized |
 
 **Workspace**
 
@@ -957,10 +956,10 @@ or `path: null` for clipboard-only or a disk-save failure. It is a change event,
 initial state, and can be selected with `events --stream --filter screenshot_captured`.
 Hotkeys, tray and both window-capture requests share the event path.
 
-Differences from niri: wiri requests select the adjacent envelope (`{"type","data"}`),
+Differences from niri: panereel requests select the adjacent envelope (`{"type","data"}`),
 while external requests select niri's externally tagged events. Window ids are HWNDs;
 Windows decorations count in window sizes. Cast and touchpad-toggle events remain unsupported.
-The extra fields marked wiri above and older wiri events (`window_opened`, `window_focused`,
+The extra fields marked panereel above and older panereel events (`window_opened`, `window_focused`,
 `workspace_switched`, `column_focused`, `window_moved`, ...) are retained.
 
 ---
@@ -1011,7 +1010,7 @@ niri's `WorkspaceActiveWindowChanged`: `{"workspace_id": 4294967296, "active_win
 
 ### `windows_changed`
 
-niri's `WindowsChanged`: `{"windows": [Window, ...]}`, every window wiri manages by ascending `id`.
+niri's `WindowsChanged`: `{"windows": [Window, ...]}`, every window panereel manages by ascending `id`.
 Replaces what the client knew.  **When:** as part of the state a new subscriber is told first (§6.2).
 
 ---
@@ -1022,14 +1021,14 @@ niri's `WindowOpenedOrChanged`: `{"window": Window}`.
 
 **When:** a window appeared, or its `title`, `app_id`, `workspace_id`, `is_floating`, `is_fullscreen`,
 `is_maximized`, `is_minimized` changed.  Focus, urgency and the place in the strip have events of their
-own; the window object always shows their current value.  wiri's own `window_opened` is sent as well
+own; the window object always shows their current value.  panereel's own `window_opened` is sent as well
 when a window is added.
 
 ---
 
 ### `window_focus_changed`
 
-niri's `WindowFocusChanged`: `{"id": 328756}`, or `{"id": null}` when no window that wiri manages has the
+niri's `WindowFocusChanged`: `{"id": 328756}`, or `{"id": null}` when no window that panereel manages has the
 keyboard focus (the Start menu, an elevated program).  **When:** the window that has the focus changed.
 
 ---
@@ -1037,7 +1036,7 @@ keyboard focus (the Start menu, an elevated program).  **When:** the window that
 ### `window_urgency_changed`
 
 niri's `WindowUrgencyChanged`: `{"id": 328756, "urgent": true}`.  **When:** the window's urgency changed.
-wiri's `window_urgent` is sent as well when Windows reports the attention request.
+panereel's `window_urgent` is sent as well when Windows reports the attention request.
 
 ---
 
@@ -1106,7 +1105,7 @@ Emitted when a new window is tiled by the engine.
 
 ### `window_closed`
 
-niri's `WindowClosed`: a window that wiri managed is gone.
+niri's `WindowClosed`: a window that panereel managed is gone.
 
 ```json
 {"type":"window_closed","data":{"window_hwnd":328756,"id":328756}}
@@ -1117,7 +1116,7 @@ niri's `WindowClosed`: a window that wiri managed is gone.
 | `window_hwnd` | `integer` | HWND of the closed window |
 | `id` | `u64` | The same number, under niri's name (new in 1.1) |
 
-**When:** the window is destroyed or taken out of the layout.  Sent for the windows wiri managed (before
+**When:** the window is destroyed or taken out of the layout.  Sent for the windows panereel managed (before
 1.1 it was sent for every window that was destroyed, managed or not).
 
 ---
@@ -1135,9 +1134,9 @@ niri's `WorkspaceActivated`: a workspace became the active one of its monitor.
 | `id` | `u64` | `Workspace.id` of the workspace |
 | `focused` | `bool` | The workspace is now the focused one (the active workspace of the focused monitor): no other workspace is focused any more, but each stays active on its own monitor |
 
-**When:** a workspace is activated on any monitor (a key, `wiri-ctl`, the mouse wheel, a window that was
+**When:** a workspace is activated on any monitor (a key, `panereel-ctl`, the mouse wheel, a window that was
 asked for), and when the focus moves to another monitor (`focused: true` for the active workspace of that
-monitor).  Before 1.1 this event was declared with a different payload and never sent.  wiri's
+monitor).  Before 1.1 this event was declared with a different payload and never sent.  panereel's
 `workspace_switched` (below) goes on being sent for the focused monitor.
 
 ---
@@ -1180,8 +1179,8 @@ Emitted when keyboard focus moves to a different window.
 Emitted when the configuration file is reloaded (niri's `ConfigLoaded { failed }`).
 
 ```json
-{"type":"config_loaded","data":{"config_path":"C:\\Users\\user\\AppData\\Roaming\\wiri\\config.kdl","failed":false,"error":null,"warnings":2}}
-{"type":"config_loaded","data":{"config_path":"C:\\Users\\user\\AppData\\Roaming\\wiri\\config.kdl","failed":true,"error":"C:\\Users\\user\\AppData\\Roaming\\wiri\\config.kdl:12:5: error: unknown option 'gapz' in 'layout' (did you mean 'gaps'?)","warnings":0}}
+{"type":"config_loaded","data":{"config_path":"C:\\Users\\user\\AppData\\Roaming\\panereel\\config.kdl","failed":false,"error":null,"warnings":2}}
+{"type":"config_loaded","data":{"config_path":"C:\\Users\\user\\AppData\\Roaming\\panereel\\config.kdl","failed":true,"error":"C:\\Users\\user\\AppData\\Roaming\\panereel\\config.kdl:12:5: error: unknown option 'gapz' in 'layout' (did you mean 'gaps'?)","warnings":0}}
 ```
 
 | Field | Type | Description |
@@ -1189,13 +1188,13 @@ Emitted when the configuration file is reloaded (niri's `ConfigLoaded { failed }
 | `config_path` | `string` | Absolute path of the config file |
 | `failed` | `bool` | True when the file has errors: it was **not** applied and the last good config stays in use |
 | `error` | `string` or `null` | When `failed`: `file:line:column: error: message` of the first error, with `(+N more)` when there are others; `file` is the included file when the error is in one |
-| `warnings` | `number` | How many things in the file wiri ignores (niri options it lacks, binds that cannot work on Windows) |
+| `warnings` | `number` | How many things in the file panereel ignores (niri options it lacks, binds that cannot work on Windows) |
 
 **When:** the file watcher saw the config (or a file it includes) change and 200 ms of quiet passed,
 the `reload_config` request was processed, or **Reload config** was chosen in the tray menu.  A tray
 balloon with the same text is shown when `failed` is true.  Also the last thing of the state a new
 subscriber is told first (§6.2): how the config loaded at startup, or the last reload since.  After a
-config with errors at startup it is `failed: true` and wiri runs on its defaults.
+config with errors at startup it is `failed: true` and panereel runs on its defaults.
 
 ---
 
@@ -1324,13 +1323,13 @@ use std::io::{Read, Write};
 use std::fs::OpenOptions;
 
 fn main() {
-    // The pipe of this user in this session; `WIRI_PIPE` overrides the name.
-    let path = wiri::ipc::pipe_path();
+    // The pipe of this user in this session; `PANEREEL_PIPE` overrides the name.
+    let path = panereel::ipc::pipe_path();
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
         .open(&path)
-        .expect("wiri not running");
+        .expect("panereel not running");
 
     let req = r#"{"type":"get_state"}"#;
     pipe.write_all(req.as_bytes()).unwrap();
@@ -1353,12 +1352,12 @@ use std::io::Write;
 use std::fs::OpenOptions;
 
 fn main() {
-    let path = wiri::ipc::pipe_path();
+    let path = panereel::ipc::pipe_path();
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
         .open(&path)
-        .expect("wiri not running");
+        .expect("panereel not running");
 
     let sub = r#"{"type":"subscribe_events","data":{"event_types":[]}}"#;
     pipe.write_all(sub.as_bytes()).unwrap();
@@ -1402,9 +1401,9 @@ def session_id():
     return sid.value
 
 
-# The pipe of this user in this session; WIRI_PIPE overrides the name.
+# The pipe of this user in this session; PANEREEL_PIPE overrides the name.
 user = re.sub(r'[^A-Za-z0-9._-]', '_', getpass.getuser())
-PIPE = os.environ.get('WIRI_PIPE') or r'\\.\pipe\wiri_control_%s_%d' % (user, session_id())
+PIPE = os.environ.get('PANEREEL_PIPE') or r'\\.\pipe\panereel_control_%s_%d' % (user, session_id())
 
 handle = win32file.CreateFile(
     PIPE,
@@ -1437,8 +1436,8 @@ import win32file
 import json
 import os
 
-# The same name as in 7.3 (WIRI_PIPE, or wiri_control_<user>_<session>).
-PIPE = os.environ.get('WIRI_PIPE') or r'\\.\pipe\wiri_control_alice_1'
+# The same name as in 7.3 (PANEREEL_PIPE, or panereel_control_<user>_<session>).
+PIPE = os.environ.get('PANEREEL_PIPE') or r'\\.\pipe\panereel_control_alice_1'
 
 handle = win32file.CreateFile(
     PIPE,
@@ -1482,13 +1481,13 @@ win32file.CloseHandle(handle)
 ### 7.5 PowerShell — one-shot query
 
 ```powershell
-# The pipe of this user in this session; WIRI_PIPE overrides the name.
+# The pipe of this user in this session; PANEREEL_PIPE overrides the name.
 $user = ($env:USERNAME -replace '[^A-Za-z0-9._-]', '_')
 $session = (Get-Process -Id $PID).SessionId
-$pipeName = if ($env:WIRI_PIPE) {
-    $env:WIRI_PIPE -replace '^\\\\\.\\pipe\\', ''
+$pipeName = if ($env:PANEREEL_PIPE) {
+    $env:PANEREEL_PIPE -replace '^\\\\\.\\pipe\\', ''
 } else {
-    "wiri_control_${user}_${session}"
+    "panereel_control_${user}_${session}"
 }
 
 $pipe = [System.IO.Pipes.NamedPipeClientStream]::new(
@@ -1516,10 +1515,10 @@ $response | ConvertFrom-Json | ConvertTo-Json -Depth 10
 # The same name as in 7.5.
 $user = ($env:USERNAME -replace '[^A-Za-z0-9._-]', '_')
 $session = (Get-Process -Id $PID).SessionId
-$pipeName = if ($env:WIRI_PIPE) {
-    $env:WIRI_PIPE -replace '^\\\\\.\\pipe\\', ''
+$pipeName = if ($env:PANEREEL_PIPE) {
+    $env:PANEREEL_PIPE -replace '^\\\\\.\\pipe\\', ''
 } else {
-    "wiri_control_${user}_${session}"
+    "panereel_control_${user}_${session}"
 }
 
 $pipe = [System.IO.Pipes.NamedPipeClientStream]::new(
@@ -1551,20 +1550,20 @@ try {
 
 ---
 
-### 7.7 `wiri-ctl` — streaming from the command line
+### 7.7 `panereel-ctl` — streaming from the command line
 
 ```
 # Pretty-print events (default human format):
-wiri-ctl events
+panereel-ctl events
 
 # Raw newline-delimited JSON (pipe-friendly):
-wiri-ctl events --stream
+panereel-ctl events --stream
 
 # Filter to specific types:
-wiri-ctl events --stream --filter workspace_switched,window_focused
+panereel-ctl events --stream --filter workspace_switched,window_focused
 
 # Pipe to jq:
-wiri-ctl events --stream | jq -r '.type + " " + (.data | tostring)'
+panereel-ctl events --stream | jq -r '.type + " " + (.data | tostring)'
 ```
 
 ---
@@ -1574,7 +1573,7 @@ wiri-ctl events --stream | jq -r '.type + " " + (.data | tostring)'
 The schema is currently at **version 1.2**.  1.2 (2026-10-25) adds niri's request/reply forms
 (§4.9: `workspaces`, `windows`, `focused_window`, `overview_state` and `version`, each answering with
 niri's own shapes) and the pipe name of the user and the session
-(`\\.\pipe\wiri_control_<user>_<session>`, `WIRI_PIPE` overrides it).
+(`\\.\pipe\panereel_control_<user>_<session>`, `PANEREEL_PIPE` overrides it).
 
 1.1 (2026-10-25) adds niri's event stream (§6.2: the
 state first, then `windows_changed`, `window_opened_or_changed`, `window_focus_changed`,
@@ -1657,7 +1656,7 @@ for event in events():                      # one JSON object per line
 2. Open a second connection with `subscribe_events` to track changes.
 3. Merge events into your local model.
 
-(With wiri 1.1 the first step is not needed: the subscription itself starts with the state.)
+(With panereel 1.1 the first step is not needed: the subscription itself starts with the state.)
 
 ### Detect when a specific app opens
 
@@ -1673,25 +1672,25 @@ if event.get("type") == "window_opened":
 ### Trigger a layout snapshot before switching contexts
 
 ```bash
-wiri-ctl save-snapshot work-session
-wiri-ctl switch-workspace 5
+panereel-ctl save-snapshot work-session
+panereel-ctl switch-workspace 5
 ```
 
 ### Poll-free focus tracking
 
 ```powershell
 # Print the title of every window that receives focus.
-wiri-ctl events --stream --filter window_focused | ForEach-Object {
+panereel-ctl events --stream --filter window_focused | ForEach-Object {
     $ev  = $_ | ConvertFrom-Json
     $hwnd = $ev.data.window_hwnd
-    # Use wiri-ctl or Win32 API to look up the title from HWND.
+    # Use panereel-ctl or Win32 API to look up the title from HWND.
     Write-Host "Focused: hwnd=$hwnd"
 }
 ```
 
 ### `reserve_area` — Reserve screen-edge space for external bars
 
-Requests that wiri subtract the given pixel count from each monitor's tiling
+Requests that panereel subtract the given pixel count from each monitor's tiling
 work area on the specified edge.  Useful for status bars (e.g. crest), pinned
 panels, or other persistent overlays that need dedicated space that tiles must
 not overlap.
@@ -1720,8 +1719,8 @@ not overlap.
 **Behaviour notes:**
 
 - The reservation is **in-memory only** — it is not written to `config.kdl` and
-  resets when wiri restarts.
-- External bars should re-issue `reserve_area` on every wiri reconnect (e.g.
+  resets when panereel restarts.
+- External bars should re-issue `reserve_area` on every panereel reconnect (e.g.
   subscribe to `config_loaded` to detect daemon restarts and reapply).
 - Pass `pixels: 0` to release a previous reservation.
 - The reserved area is applied **before** the `outer-gaps` inset, so the two
@@ -1730,18 +1729,18 @@ not overlap.
 - `monitor_id` is accepted but ignored in v1 — the reservation is global across
   all monitors.  Per-monitor reservations are planned for a future release.
 
-**`wiri-ctl` equivalent:**
+**`panereel-ctl` equivalent:**
 ```
-wiri-ctl reserve-area top 32
-wiri-ctl reserve-area top 0     # release
+panereel-ctl reserve-area top 32
+panereel-ctl reserve-area top 0     # release
 ```
 
 ---
 
 ### aurora / crest integration checklist
 
-1. Open `\\.\pipe\wiri_control_<user>_<session>` with `GENERIC_READ | GENERIC_WRITE`
-   (the pipe of this user in this session; `WIRI_PIPE` names another one).
+1. Open `\\.\pipe\panereel_control_<user>_<session>` with `GENERIC_READ | GENERIC_WRITE`
+   (the pipe of this user in this session; `PANEREEL_PIPE` names another one).
 2. Send `subscribe_events` with the event types you care about.
 3. Parse the ack (skip if `subscription_id` is present).
 4. Read events in a background thread/task; dispatch by `"type"`.

@@ -7,15 +7,15 @@
 //! (`ColumnWidth`, `scrolling.rs:4961-4972`) is only what the next configure asks for - and
 //! it is asked again for the same value, so a client that keeps its own size is not fought.
 //!
-//! wiri applies the same rule for a window that resizes itself once it has been laid out:
+//! panereel applies the same rule for a window that resizes itself once it has been laid out:
 //! `note_window_self_resized` records the size the window chose, the column is laid out as
-//! wide as that (so the target rectangle equals what the window already is, and wiri never
+//! wide as that (so the target rectangle equals what the window already is, and panereel never
 //! asks again), and the neighbours reflow around it.
 use super::*;
 
 impl TilingEngine {
     /// The window `id` resized itself: an `EVENT_OBJECT_LOCATIONCHANGE` whose size is not the
-    /// rectangle wiri's own SetWindowPos batch left there.  Returns true when the layout
+    /// rectangle panereel's own SetWindowPos batch left there.  Returns true when the layout
     /// changed (and has been re-applied).
     pub fn note_window_self_resized(&mut self, id: WindowId, backend: &BackendHandle) -> bool {
         if self.edge_states.contains_key(&id) {
@@ -44,10 +44,10 @@ impl TilingEngine {
     /// inset and the backend adds the invisible DWM shadow margin on the way to
     /// SetWindowPos, so the visible frame of the result is exactly the recorded rectangle.
     /// Comparing anything else (a raw `GetWindowRect`) would see that margin on every window
-    /// and mistake wiri's own placement for the window's choice.
+    /// and mistake panereel's own placement for the window's choice.
     pub(crate) fn adopt_self_resize(&mut self, id: WindowId, observed: Rect) -> bool {
         if self.applying_batch || self.frame_in_progress {
-            // wiri's own batch or animation frame put the window there.
+            // panereel's own batch or animation frame put the window there.
             return false;
         }
         if self.native_moves.contains_key(&id) || self.animating_rects.contains_key(&id) {
@@ -73,7 +73,7 @@ impl TilingEngine {
             // A transition is re-placing windows for its own snapshots.
             return false;
         }
-        // Only a size that differs from the rectangle wiri applied last is the window's own
+        // Only a size that differs from the rectangle panereel applied last is the window's own
         // doing.  An unknown target (never applied, or invalidated by a reload) proves
         // nothing, so it is not adopted either.
         let Some(prior) = self
@@ -93,7 +93,7 @@ impl TilingEngine {
         let cfg = self
             .effective_config_for_workspace(output, workspace_id)
             .clone();
-        // The visible frame wiri records is the tile shrunk by the border inset
+        // The visible frame panereel records is the tile shrunk by the border inset
         // (`resolved_window_geometry`), so the window's own size in tile space is the
         // observed size plus that inset on both sides - the same conversion
         // `remember_column_width_spec` makes for a window that opens at its own size.

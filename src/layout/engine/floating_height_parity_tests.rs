@@ -304,7 +304,7 @@ fn parity_floating_height_fixed_presets_scale_logical_pixels_without_tile_border
     let (engine, backend, _, id) = height_fixture(vec![SizeSpec::Fixed(300)], 200, 1.5);
     engine.write().config.border_width = 10;
     let _ = run_height_action(&engine, &backend, true, Some(id));
-    // 300 logical px at 150%; floating windows do not add a Wiri tile border.
+    // 300 logical px at 150%; floating windows do not add a PaneReel tile border.
     assert_eq!(float_rect(&engine, id), Rect::new(30, 40, 450, 450));
 }
 

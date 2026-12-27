@@ -153,7 +153,7 @@ impl WorkspaceIndicator {
         }
         let state = self.state.clone();
         match std::thread::Builder::new()
-            .name("wiri-ws-indicator".into())
+            .name("panereel-ws-indicator".into())
             .spawn(move || run_window_loop(state))
         {
             Ok(_) => true,
@@ -251,7 +251,7 @@ fn primary_monitor_scale() -> f64 {
 fn run_window_loop(state: Arc<IndicatorState>) {
     unsafe {
         // ----- Register window class ----------------------------------------
-        let class_name = wide("WiriWorkspaceIndicator");
+        let class_name = wide("PaneReelWorkspaceIndicator");
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)
             .expect("GetModuleHandleW failed");
 
@@ -305,7 +305,7 @@ fn run_window_loop(state: Arc<IndicatorState>) {
         )
         .expect("CreateWindowExW failed");
 
-        // `block-out-from` on wiri's own overlays (see `window::block_out`).
+        // `block-out-from` on panereel's own overlays (see `window::block_out`).
         crate::window::block_out::apply_to(
             crate::window::block_out::Overlay::WorkspaceIndicator,
             hwnd.0 as isize,

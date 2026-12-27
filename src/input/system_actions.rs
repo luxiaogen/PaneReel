@@ -26,7 +26,7 @@ pub enum SystemAction {
     PowerOffMonitors,
     PowerOnMonitors,
     Suspend,
-    /// niri `toggle-touchpad`: turn wiri's touchpad handling (and the OS state where there is
+    /// niri `toggle-touchpad`: turn panereel's touchpad handling (and the OS state where there is
     /// one) on or off for this session, and tell the event stream.
     ToggleTouchpad,
 }
@@ -256,7 +256,7 @@ pub fn request_quit(skip: bool, quit: impl FnOnce() + Send + 'static) -> Result<
         return Ok(());
     }
     let spawned = std::thread::Builder::new()
-        .name("wiri-quit-confirmation".into())
+        .name("panereel-quit-confirmation".into())
         .spawn(move || {
             if confirm_quit() {
                 quit();
@@ -282,8 +282,8 @@ fn confirm_quit() -> bool {
     unsafe {
         MessageBoxW(
             None,
-            windows::core::w!("Quit wiri?"),
-            windows::core::w!("wiri"),
+            windows::core::w!("Quit PaneReel?"),
+            windows::core::w!("PaneReel"),
             MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND,
         ) == IDYES
     }
@@ -305,7 +305,7 @@ pub(crate) fn execute(
                 .or_else(|| engine.window_for_non_focusing_action(foreground))
                 .ok_or("no focused managed window")?;
             if !engine.tiled_windows().contains_key(&window) {
-                return Err("window is not managed by wiri".into());
+                return Err("window is not managed by panereel".into());
             }
             let urgent = match mode {
                 Urgency::Set => true,
@@ -349,7 +349,7 @@ pub(crate) fn execute(
 }
 
 /// niri `toggle-touchpad`: the state lives in `pointer_settings` (combined with `input {
-/// touchpad { off } }` and reset on restart), the event stream is told, and wiri's own raw-input
+/// touchpad { off } }` and reset on restart), the event stream is told, and panereel's own raw-input
 /// reading of the touchpad is reconfigured.
 ///
 /// The Raw Input window belongs to the hotkey thread, so the reconfiguration is handed to it
@@ -379,12 +379,12 @@ fn toggle_touchpad(
 /// Accept real power requests off-thread: suspend does not return until wake, and
 /// a broadcast's timeout is per recipient rather than a single global deadline.
 fn request_power(action: &SystemAction) -> Result<(), String> {
-    if cfg!(test) || std::env::var_os("WIRI_SYSTEM_ACTIONS_DRY_RUN").is_some() {
+    if cfg!(test) || std::env::var_os("PANEREEL_SYSTEM_ACTIONS_DRY_RUN").is_some() {
         return power(action);
     }
     let action = action.clone();
     std::thread::Builder::new()
-        .name("wiri-power-action".into())
+        .name("panereel-power-action".into())
         .spawn(move || {
             if let Err(error) = power(&action) {
                 tracing::warn!("Power action failed: {}", error);
@@ -406,7 +406,7 @@ fn power(action: &SystemAction) -> Result<(), String> {
     if cfg!(test) {
         return Ok(());
     }
-    if let Some(path) = std::env::var_os("WIRI_SYSTEM_ACTIONS_DRY_RUN") {
+    if let Some(path) = std::env::var_os("PANEREEL_SYSTEM_ACTIONS_DRY_RUN") {
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -718,7 +718,7 @@ mod tests {
             "{:?}",
             sink.texts()
         );
-        assert_eq!(crate::a11y::QUIT_DIALOG, "Quit wiri? Yes or No.");
+        assert_eq!(crate::a11y::QUIT_DIALOG, "Quit PaneReel? Yes or No.");
     }
     #[test]
     fn power_is_safe_in_unit_tests() {

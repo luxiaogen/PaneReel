@@ -114,7 +114,7 @@ impl TilingEngine {
         focus: bool,
         backend: &BackendHandle,
     ) {
-        // wiri `unified-grid` rule 5: remember where this vertical arrow started so a
+        // panereel `unified-grid` rule 5: remember where this vertical arrow started so a
         // perpendicular arrow pressed while it is still held continues from here.
         self.note_grid_vertical(!down, true);
         let Some((window, output, workspace)) = self.workspace_move_window(window, backend) else {
@@ -198,7 +198,7 @@ impl TilingEngine {
         );
     }
 
-    /// wiri `unified-grid` rule 3: the same transfer, inserted at the column index the
+    /// panereel `unified-grid` rule 3: the same transfer, inserted at the column index the
     /// moved window's own strip x falls into instead of next to the active column.
     pub(super) fn transfer_workspace_window_at(
         &mut self,
@@ -400,7 +400,7 @@ impl TilingEngine {
         focus: bool,
         backend: &BackendHandle,
     ) {
-        // wiri `unified-grid` rule 5: arm the diagonal chord from this vertical arrow.
+        // panereel `unified-grid` rule 5: arm the diagonal chord from this vertical arrow.
         self.note_grid_vertical(!down, true);
         let Some((output, workspace, column)) = self.active_workspace_column() else {
             return;
@@ -432,7 +432,7 @@ impl TilingEngine {
         self.transfer_workspace_column_at(source, destination, focus, backend, None);
     }
 
-    /// wiri `unified-grid` rule 3: insert at the index the moved column's own x falls into.
+    /// panereel `unified-grid` rule 3: insert at the index the moved column's own x falls into.
     pub(super) fn transfer_workspace_column_at(
         &mut self,
         source: (OutputId, i32, usize),
@@ -574,7 +574,7 @@ impl TilingEngine {
         self.insert_workspace_column_at(output, workspace, column, position);
     }
 
-    /// Insert a column at an explicit index (wiri `unified-grid` rule 3: the index the
+    /// Insert a column at an explicit index (panereel `unified-grid` rule 3: the index the
     /// anchor x falls into, not niri's "next to the active column").
     pub(super) fn insert_workspace_column_at(
         &mut self,

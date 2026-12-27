@@ -339,7 +339,7 @@ pub fn configure(engine: Arc<RwLock<TilingEngine>>, backend: BackendHandle) {
         return;
     }
     unsafe {
-        let class = w!("WiriDragGestures");
+        let class = w!("PaneReelDragGestures");
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             lpszClassName: class,
@@ -405,7 +405,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
 mod tests {
     use super::*;
     #[test]
-    fn drag_needs_distance_held_foreign_capture_and_no_wiri_grab() {
+    fn drag_needs_distance_held_foreign_capture_and_no_panereel_grab() {
         let a = Point::new(100, 100);
         let b = Point::new(130, 100);
         assert!(is_drag(a, b, true, true, false));

@@ -2,7 +2,7 @@
 //!
 //! The shell hides the taskbar by itself for a window that looks fullscreen to it (no frame,
 //! the size of its monitor), but only when it looks at the window at the right moment: a window
-//! that wiri stripped and placed over the monitor, or one that an application made fullscreen on
+//! that panereel stripped and placed over the monitor, or one that an application made fullscreen on
 //! its own, is not always noticed, and the taskbar stays on top of its bottom edge.
 //! `ITaskbarList2::MarkFullscreenWindow` tells the shell: this window is fullscreen (the taskbar
 //! is hidden while it is the foreground window) or it is not any more.

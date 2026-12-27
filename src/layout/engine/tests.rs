@@ -1293,7 +1293,7 @@ fn test_toggle_floating_twice_puts_the_same_window_back() {
         Some(WindowId::new(100)),
         "the engine focus moved on to the remaining tile"
     );
-    // ...and wiri does not hand the foreground to that tile behind the user's back.
+    // ...and panereel does not hand the foreground to that tile behind the user's back.
     assert_eq!(engine.last_activated, Some(WindowId::new(100)));
 
     // The OS still says: the floating window is what the user is looking at.
@@ -1378,7 +1378,7 @@ fn test_action_target_is_the_os_foreground_tile_not_the_engine_focus() {
     let mut engine = engine_with_two_tiles();
     assert_eq!(focus_window_of(&engine), Some(WindowId::new(101)));
 
-    // The user clicked 100 and the OS says so, but wiri has not heard the event yet.
+    // The user clicked 100 and the OS says so, but panereel has not heard the event yet.
     let target = engine
         .resolve_action_target_for(foreground(100, 100), false, &be)
         .expect("a target");
@@ -1460,7 +1460,7 @@ fn test_strict_action_target_refuses_an_unmanaged_foreground_window() {
 fn test_action_target_falls_back_to_the_engine_focus() {
     let be = BackendHandle::default_for_test();
     let mut engine = engine_with_two_tiles();
-    // The desktop, the taskbar and wiri's own windows are never a target.
+    // The desktop, the taskbar and panereel's own windows are never a target.
     let ignorable = Some(ForegroundWindow {
         hwnd: 5,
         root_owner: 5,
@@ -1530,7 +1530,7 @@ fn test_state_target_is_the_topmost_floating_window_when_no_tile_is_left() {
 }
 
 #[test]
-fn test_toggle_floating_for_ignores_a_window_wiri_does_not_manage() {
+fn test_toggle_floating_for_ignores_a_window_panereel_does_not_manage() {
     let be = BackendHandle::default_for_test();
     let mut engine = engine_with_two_tiles();
     engine.toggle_floating_for(WindowId::new(999), &be);
@@ -2293,7 +2293,7 @@ fn test_a_minimized_window_leaves_no_gap_and_comes_back_in_its_place() {
     assert!(engine.is_minimized(WindowId::new(101)));
     assert!(
         engine.tiled_windows().contains_key(&WindowId::new(101)),
-        "wiri still knows the window"
+        "panereel still knows the window"
     );
     assert_eq!(column_windows(&engine, oid), vec![vec![100], vec![102]]);
     assert!(engine.locate_window(WindowId::new(101)).is_none());
@@ -4628,7 +4628,7 @@ fn test_focus_previous_window_no_previous_noop() {
 }
 
 #[test]
-fn the_tray_capture_finds_the_window_wiri_has_focused() {
+fn the_tray_capture_finds_the_window_panereel_has_focused() {
     let mut engine = make_engine();
     assert_eq!(engine.focused_window_hwnd(), None);
     let backend = BackendHandle::default_for_test();
@@ -7718,7 +7718,7 @@ fn edge_auto_minimize_restores_at_minimum_without_touching_user_minimize() {
     assert_eq!(plan(1001, auto), EdgeAction::Hold);
     let visible = Rect::new(680, 0, 320, 600);
     assert_eq!(plan(680, auto), EdgeAction::Restore(visible));
-    // No Drift-owned minimize means no native restore, even at the threshold.
+    // No PaneReel-owned minimize means no native restore, even at the threshold.
     assert_eq!(plan(680, None), EdgeAction::Place(visible));
 }
 
@@ -7895,7 +7895,7 @@ fn test_restorable_bounds_rescues_windows_left_off_screen() {
     // Partly off the edge but still plenty visible: kept.
     let edge = Rect::new(-300, 40, 520, 380);
     assert_eq!(restorable_bounds(edge, &work, 0), edge);
-    // Parked below the screen by an earlier, killed wiri: brought back,
+    // Parked below the screen by an earlier, killed panereel: brought back,
     // centred, at its own size.
     let parked = Rect::new(4, 836, 445, 711);
     let rescued = restorable_bounds(parked, &work, 0);
@@ -8879,7 +8879,7 @@ fn test_sync_os_foreground_mirrors_the_os_without_reactivating() {
         Some((0, 0))
     );
 
-    // Windows wiri does not manage are ignored.
+    // Windows panereel does not manage are ignored.
     assert_eq!(
         engine.sync_os_foreground(WindowId::new(555), &backend),
         None
@@ -8888,7 +8888,7 @@ fn test_sync_os_foreground_mirrors_the_os_without_reactivating() {
 }
 
 #[test]
-fn test_os_foreground_report_for_a_window_wiri_hid_does_not_undo_the_workspace_switch() {
+fn test_os_foreground_report_for_a_window_panereel_hid_does_not_undo_the_workspace_switch() {
     // Switching workspace hides the windows of the old one.  Windows then picks a
     // replacement foreground window - very often one of those windows, whose
     // report arrives after the switch.  Following it would switch back.
@@ -8936,7 +8936,7 @@ fn test_os_foreground_report_for_a_visible_window_on_another_workspace_switches_
     engine.add_window(make_window(101, 0, 0), &backend);
     let oid = engine.focused_output().unwrap();
     engine.apply_all(&backend);
-    // Move the engine to workspace 1 without wiri hiding anything.
+    // Move the engine to workspace 1 without panereel hiding anything.
     engine
         .monitors_mut()
         .get_mut(&oid)
@@ -8960,7 +8960,7 @@ fn test_os_foreground_report_for_a_visible_window_on_another_workspace_switches_
 #[test]
 fn test_failed_activation_is_attempted_once_per_focus_target() {
     // HWNDs in unit tests are fake, so every activation fails - like a
-    // foreground lock that refuses wiri.  The layout pass must try once for
+    // foreground lock that refuses panereel.  The layout pass must try once for
     // a given focus target and then leave it alone.
     let mut engine = make_engine();
     let backend = BackendHandle::default_for_test();

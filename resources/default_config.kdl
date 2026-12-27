@@ -1,19 +1,20 @@
 // vim: filetype=kdl
 //
-// wiri default configuration
+// Extended configuration example for parser and compatibility tests.
+// New profiles and portable builds use resources/panereel.kdl.
 // ───────────────────────────────────────────────────────────────────────────
 // This is KDL, the syntax niri's config uses: a niri `binds {}` block, `window-rule`s, `include`
-// and `spawn-at-startup` lines paste in as they are.  Copy this file to %APPDATA%\wiri\config.kdl
-// and edit it.  wiri watches the file and reloads it a moment after you save; a mistake is reported
+// and `spawn-at-startup` lines paste in as they are.  Copy this file to %APPDATA%\panereel\config.kdl
+// and edit it.  panereel watches the file and reloads it a moment after you save; a mistake is reported
 // in a balloon from the tray icon (file, line and column) and the last good config stays.
-// `wiri-ctl validate-config` checks a file without loading it.
+// `panereel-ctl validate-config` checks a file without loading it.
 //
 //   // ...        a comment            /- node       comments out one node or a whole section
 //   r#"..."#      a raw string: no escapes, so Windows paths and regexes need no doubled backslashes
 //
 // A string that starts like a Windows path ("C:\Program Files\x") may keep its backslashes as they are.
 //
-// Reference: https://github.com/wiri-wm/wiri/blob/main/docs/SPEC.md
+// Reference: https://github.com/luxiaogen/PaneReel/blob/main/docs/SPEC.md
 //
 
 version "1.0"
@@ -28,7 +29,7 @@ input {
         // numlock              // turn NumLock on at startup
     }
     mouse {
-        // natural-scroll      // invert the wheel direction (macOS-style) for wiri's own wheel binds
+        // natural-scroll      // invert the wheel direction (macOS-style) for panereel's own wheel binds
         scroll-speed 1.0        // multiplier on the system wheel delta
     }
     // touch {
@@ -37,14 +38,14 @@ input {
     //     scroll-speed 1.0
     // }
 
-    // Touchpad swipes (wiri reads the precision touchpad itself): three fingers left or
+    // Touchpad swipes (panereel reads the precision touchpad itself): three fingers left or
     // right scroll the view, up or down switch workspace; four fingers up or down open and
     // close the overview.  Windows' own three- and four-finger swipes fire as well, so set
     // them to "Nothing" first (Settings > Bluetooth & devices > Touchpad).  `off` inside
     // the block turns the swipes off again; the touchpad itself keeps working.
     // touchpad { }
 
-    // niri: the window under the pointer gets the keyboard focus.  `focus-delay-ms` is wiri's own.
+    // niri: the window under the pointer gets the keyboard focus.  `focus-delay-ms` is panereel's own.
     // focus-follows-mouse
     // focus-delay-ms 150
     // warp-mouse-to-focus   // move the pointer to the middle of a window that was focused with the keyboard
@@ -63,7 +64,7 @@ input {
 // ───────────────────────────────────────────────────────────────────────────
 layout {
     // niri writes one number (`gaps 16`) for the gap between windows and around the screen;
-    // wiri can also tell them apart.
+    // panereel can also tell them apart.
     gaps {
         inner 16                // between tiled windows
         outer 8                 // from the screen edge
@@ -85,13 +86,13 @@ layout {
         // gap 6                // gap between window edge and ring (px)
     }
     shadow {
-        off                     // `on` draws a soft shadow under every window (wiri paints it)
+        off                     // `on` draws a soft shadow under every window (panereel paints it)
         // softness 20          // niri's name for the blur radius
         // spread 0
         // offset x=0 y=5
         // color "#00000070"
     }
-    // 3D depth (a wiri extension): every window floats on a soft shadow and the focused one
+    // 3D depth (a panereel extension): every window floats on a soft shadow and the focused one
     // floats higher, borders are lit from above, windows sink back while a workspace slides
     // (with animations on), and in the overview the workspaces away from the current one
     // recede.  With a `shadow {}` turned on, that shadow is the look of the other windows.
@@ -121,11 +122,11 @@ layout {
     // they leave the taskbar and Alt+Tab) or "cloak" (the shell cloaks them: they
     // stay in the taskbar and Alt+Tab but are not drawn, and Alt+Tab to one brings
     // its workspace along).  Cloaking relies on undocumented shell interfaces: if
-    // Windows does not offer them wiri logs that and hides the plain way.  If wiri
+    // Windows does not offer them panereel logs that and hides the plain way.  If panereel
     // is killed while windows are cloaked, start it again and it shows them.
     // hide-method "cloak"
 
-    // Dim unfocused windows (0.1-1.0, 1.0 = no dimming).  Dimming makes wiri
+    // Dim unfocused windows (0.1-1.0, 1.0 = no dimming).  Dimming makes panereel
     // turn every managed window into a layered window, which some apps (Windows
     // Terminal, Chromium) do not like - opt in with e.g. 0.92.
     dim-unfocused 1.0
@@ -160,20 +161,20 @@ animations {
 // ───────────────────────────────────────────────────────────────────────────
 // The "Important Hotkeys" sheet — niri's hotkey overlay.
 //
-// wiri shows it when it starts (any key press or click closes it) and the
+// panereel shows it when it starts (any key press or click closes it) and the
 // `show-hotkey-overlay` action opens it again.  Uncomment to change that:
 //
 // hotkey-overlay {
-//     skip-at-startup     // do not open the sheet when wiri starts
+//     skip-at-startup     // do not open the sheet when panereel starts
 //     hide-not-bound      // list only the hotkeys that are actually bound
 // }
 // ───────────────────────────────────────────────────────────────────────────
 // Keybindings.  `Mod` is Ctrl+Alt unless `input { mod-key }` says otherwise.
 // Mod+Shift+/ shows every shortcut on screen, grouped by what it does.
 //
-// These binds are added to wiri's built-in defaults by the `extend-defaults` line in
+// These binds are added to panereel's built-in defaults by the `extend-defaults` line in
 // `binds {}` below (a bind here wins when it uses the same keys as a built-in one).
-// `extend-defaults` is a wiri extension: like niri, a `binds {}` block without it counts
+// `extend-defaults` is a panereel extension: like niri, a `binds {}` block without it counts
 // alone, with no built-ins filled in.  Delete the line (or write `extend-defaults false`)
 // and only the binds written in this block are active.
 //
@@ -305,23 +306,23 @@ binds {
     Mod+Shift+WheelScrollDown { focus-column-right; }
     Mod+Shift+WheelScrollUp   { focus-column-left; }
 
-    // Wiri Settings: the shortcut guide's S key opens it on the shortcuts page.  A key of
+    // PaneReel Settings: the shortcut guide's S key opens it on the shortcuts page.  A key of
     // your own can too (pages: home, layout, shortcuts, applications, displays, diagnostics).
     // Mod+F1 { open-settings "shortcuts"; }
 
     // Screenshot: capture the full virtual desktop to a BMP file under
-    // %USERPROFILE%\Pictures\wiri-<timestamp>.bmp (falls back to the
+    // %USERPROFILE%\Pictures\panereel-<timestamp>.bmp (falls back to the
     // current working directory if Pictures is not writable).
     Mod+P { screenshot; }
 
     // Window screenshot: capture only the focused window via
     // PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT).  The file lands under
-    // %USERPROFILE%\Pictures\wiri-window-<hwnd>-<timestamp>.bmp.
+    // %USERPROFILE%\Pictures\panereel-window-<hwnd>-<timestamp>.bmp.
     Mod+Shift+S { screenshot-window; }
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-// Programs to start with wiri.  One line per program, each argument its own string.
+// Programs to start with panereel.  One line per program, each argument its own string.
 // ───────────────────────────────────────────────────────────────────────────
 // spawn-at-startup "wt.exe"
 // spawn-at-startup "explorer.exe" "shell:startup"
@@ -338,11 +339,11 @@ binds {
 
 // ───────────────────────────────────────────────────────────────────────────
 // Output configuration — uncomment and adjust for your monitors.  The name is
-// the Windows device name (`\\.\DISPLAY1`, see `wiri-ctl list-monitors`).
+// the Windows device name (`\\.\DISPLAY1`, see `panereel-ctl list-monitors`).
 // ───────────────────────────────────────────────────────────────────────────
 // output "Primary" {
 //     scale 1.0
-//     // off                      // niri: keep wiri off this monitor
+//     // off                      // niri: keep panereel off this monitor
 //     // focus-at-startup
 //     // variable-refresh-rate
 //     // transform "normal"       // normal | 90 | 180 | 270

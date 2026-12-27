@@ -31,7 +31,7 @@ pub fn detect() -> Vec<String> {
         hits.push(
             "Intel HotKey Service detected — Ctrl+Alt+Arrows are likely \
              captured by the graphics driver and will rotate the screen \
-             instead of firing wiri bindings. Disable in Intel Graphics \
+             instead of firing PaneReel bindings. Disable in Intel Graphics \
              Control Panel → Options → Hot Keys, or rebind in config.kdl."
                 .to_string(),
         );
@@ -48,7 +48,7 @@ pub fn detect() -> Vec<String> {
     if has_amd_radeon_registry() {
         hits.push(
             "AMD Radeon software detected — Radeon Settings can capture \
-             Ctrl+Alt+Arrows for screen rotation. If wiri bindings don't \
+             Ctrl+Alt+Arrows for screen rotation. If PaneReel bindings don't \
              fire, disable rotation hotkeys in Radeon Settings or rebind \
              in config.kdl."
                 .to_string(),

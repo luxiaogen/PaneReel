@@ -24,7 +24,7 @@ $h17Gates = @('h17_spring_resize_has_intermediate_frame', 'h17_resize_reaches_re
 foreach ($gate in $h17Gates) { $summary[$gate] = $false }
 $h17Daemon = $null; $h17Forms = @(); $h17Evidence = [ordered]@{}
 try {
-    $h17Daemon = Start-WiriWithConfig $h17Config (Join-Path $D 'wiri.stderr17.log')
+    $h17Daemon = Start-PaneReelWithConfig $h17Config (Join-Path $D 'panereel.stderr17.log')
     foreach ($i in 1..2) { $h17Forms += [TestForms]::Open("h17-$i", 120, (90 + $i * 30), 160); Start-Sleep -Milliseconds 1800 }
     $h = $h17Forms[-1]; FocusForm $h
     $before = Rc $h
@@ -53,8 +53,8 @@ try {
     $h17Clock = [Diagnostics.Stopwatch]::StartNew()
     $h17SeenMs = -1
     do {
-        $h17Layers = @([LT]::TopLevel() | Where-Object { [LT]::Class($_) -eq 'WiriAnimationLayer' -and [LT]::IsWindowVisible($_) })
-        $h17SlideY = if ($h17Layers.Count -eq 1) { [H17AnimationProbe]::GetProp($h17Layers[0], 'WiriAnimationIncomingY').ToInt64() } else { 0 }
+        $h17Layers = @([LT]::TopLevel() | Where-Object { [LT]::Class($_) -eq 'PaneReelAnimationLayer' -and [LT]::IsWindowVisible($_) })
+        $h17SlideY = if ($h17Layers.Count -eq 1) { [H17AnimationProbe]::GetProp($h17Layers[0], 'PaneReelAnimationIncomingY').ToInt64() } else { 0 }
         $h17SlideCloaked = [LT]::Cloaked($h)
         if ($h17Layers.Count -eq 1 -and $h17SlideY -gt 0 -and $h17SlideCloaked -gt 0) { $h17SeenMs = $h17Clock.ElapsedMilliseconds; break }
         Start-Sleep -Milliseconds 15
@@ -65,10 +65,10 @@ try {
     # distinguish admission failure from absent/foreign/duplicate hosts.
     $h17LayerEvidence = @($h17Layers | ForEach-Object {
         @{ hwnd=$_.ToInt64(); pid=[LT]::Pid($_)
-           kind=[H17AnimationProbe]::GetProp($_, 'WiriAnimationKind').ToInt64()
-           incoming_y=[H17AnimationProbe]::GetProp($_, 'WiriAnimationIncomingY').ToInt64()
-           outgoing_y=[H17AnimationProbe]::GetProp($_, 'WiriAnimationOutgoingY').ToInt64()
-           thumbnails=[H17AnimationProbe]::GetProp($_, 'WiriAnimationThumbnailCount').ToInt64() }
+           kind=[H17AnimationProbe]::GetProp($_, 'PaneReelAnimationKind').ToInt64()
+           incoming_y=[H17AnimationProbe]::GetProp($_, 'PaneReelAnimationIncomingY').ToInt64()
+           outgoing_y=[H17AnimationProbe]::GetProp($_, 'PaneReelAnimationOutgoingY').ToInt64()
+           thumbnails=[H17AnimationProbe]::GetProp($_, 'PaneReelAnimationThumbnailCount').ToInt64() }
     })
     Shot 'h17-workspace-slide'
     Start-Sleep -Milliseconds 1800; $after = Rc $h
@@ -89,6 +89,6 @@ try {
 } catch { $_ | Out-String | Set-Content (Join-Path $D 'h17-motion-error.txt') }
 finally {
     foreach ($h in $h17Forms) { if ([LT]::IsWindow($h)) { [TestForms]::CloseForm($h) } }
-    if ($null -ne $h17Daemon) { Stop-WiriGracefully $h17Daemon 'h17' }
+    if ($null -ne $h17Daemon) { Stop-PaneReelGracefully $h17Daemon 'h17' }
     $h17Evidence | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $D 'h17-motion.json')
 }

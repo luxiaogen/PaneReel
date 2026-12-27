@@ -1,10 +1,10 @@
-//! Crash-safe record of the windows wiri has hidden and of where its windows were.
+//! Crash-safe record of the windows panereel has hidden and of where its windows were.
 //!
 //! Windows on inactive workspaces are hidden with `SW_HIDE`.  A hidden window
-//! has no taskbar button and cannot be reached with Alt+Tab, so if wiri dies
+//! has no taskbar button and cannot be reached with Alt+Tab, so if panereel dies
 //! (crash, `taskkill`, power loss while hidden) those windows - and whatever
 //! unsaved work they hold - are stranded.  Every hide is therefore written to
-//! `%LOCALAPPDATA%\wiri\hidden.json` as it happens, and the next start (or a
+//! `%LOCALAPPDATA%\panereel\hidden.json` as it happens, and the next start (or a
 //! graceful quit, or a panic) shows them again.
 //!
 //! The file stores `(hwnd, pid, window class)`: HWND values are recycled by
@@ -12,9 +12,9 @@
 //! against the live window, and a recycled handle that now belongs to a
 //! different process or class is left alone.
 //!
-//! The same file remembers, for every window wiri manages, the rectangle it had
-//! before wiri first moved it.  A graceful quit puts the windows back there; after
-//! a crash the restarted wiri meets the windows where the dead one left them (tiled,
+//! The same file remembers, for every window panereel manages, the rectangle it had
+//! before panereel first moved it.  A graceful quit puts the windows back there; after
+//! a crash the restarted panereel meets the windows where the dead one left them (tiled,
 //! or parked below the screen), and without this record "quit" could only guess:
 //! it used to stack every window it found parked in the middle of the screen.
 
@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tracing::{info, warn};
 
-/// One window wiri has hidden.
+/// One window panereel has hidden.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HiddenWindow {
     pub hwnd: isize,
@@ -37,7 +37,7 @@ pub struct HiddenWindow {
     pub cloaked: bool,
 }
 
-/// Where one managed window was before wiri first moved it (`GetWindowRect`).
+/// Where one managed window was before panereel first moved it (`GetWindowRect`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OriginalWindow {
     pub hwnd: isize,
@@ -77,28 +77,29 @@ pub struct WindowProbe {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct HiddenFile {
-    /// The wiri process that wrote the file (diagnostics only).
-    wiri_pid: u32,
+    /// The panereel process that wrote the file (diagnostics only).
+    #[serde(alias = "wiri_pid")]
+    panereel_pid: u32,
     windows: Vec<HiddenWindow>,
-    /// Where the managed windows were before wiri first moved them.  Files written
+    /// Where the managed windows were before panereel first moved them.  Files written
     /// before this existed have none.
     #[serde(default)]
     originals: Vec<OriginalWindow>,
 }
 
 /// Serialise the hidden set.
-pub fn to_json(windows: &[HiddenWindow], wiri_pid: u32) -> String {
-    to_json_with_originals(windows, &[], wiri_pid)
+pub fn to_json(windows: &[HiddenWindow], panereel_pid: u32) -> String {
+    to_json_with_originals(windows, &[], panereel_pid)
 }
 
 /// Serialise the hidden set and the original rectangles.
 pub fn to_json_with_originals(
     windows: &[HiddenWindow],
     originals: &[OriginalWindow],
-    wiri_pid: u32,
+    panereel_pid: u32,
 ) -> String {
     let file = HiddenFile {
-        wiri_pid,
+        panereel_pid,
         windows: windows.to_vec(),
         originals: originals.to_vec(),
     };
@@ -110,7 +111,7 @@ fn parse_file(text: &str) -> HiddenFile {
 }
 
 /// Parse a file written by [`to_json`].  Anything unreadable yields an empty
-/// list: a corrupt record must never stop wiri from starting.
+/// list: a corrupt record must never stop panereel from starting.
 pub fn from_json(text: &str) -> Vec<HiddenWindow> {
     parse_file(text).windows
 }
@@ -163,10 +164,10 @@ pub fn select_originals(
 /// persistence is on, the file that mirrors them.
 struct Registry {
     windows: Vec<HiddenWindow>,
-    /// Where every window wiri manages was before it first moved it.
+    /// Where every window panereel manages was before it first moved it.
     originals: Vec<OriginalWindow>,
     /// What the previous run recorded: a window it knew gets that rectangle back as its
-    /// original when it is added again (it is not where it was: the dead wiri moved it).
+    /// original when it is added again (it is not where it was: the dead panereel moved it).
     seeds: Vec<OriginalWindow>,
     path: Option<PathBuf>,
     /// While a [`Batch`] lives, changes only mark the record dirty.
@@ -216,9 +217,9 @@ impl Registry {
         Some(self.seeds.swap_remove(at))
     }
 
-    /// Note where `hwnd` was before wiri first moved it.  `bounds` is where the window is
+    /// Note where `hwnd` was before panereel first moved it.  `bounds` is where the window is
     /// now; when the previous run knew the window, its record wins (the window is where
-    /// the dead wiri put it).  Returns the rectangle to remember and whether the record
+    /// the dead panereel put it).  Returns the rectangle to remember and whether the record
     /// changed.
     fn record_original(
         &mut self,
@@ -316,9 +317,10 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// `%LOCALAPPDATA%\wiri\hidden.json`.
+/// `%LOCALAPPDATA%\panereel\hidden.json`.
 pub fn default_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("wiri").join("hidden.json"))
+    std::env::var_os("LOCALAPPDATA")
+        .map(|dir| PathBuf::from(dir).join("panereel").join("hidden.json"))
 }
 
 /// Mirror the record into `path` from now on.  Never called by unit tests,
@@ -327,7 +329,7 @@ pub fn enable_persistence(path: PathBuf) {
     REGISTRY.lock().path = Some(path);
 }
 
-/// Note that wiri hid (`hidden = true`) or showed (`false`) `hwnd`; `cloaked` says that the
+/// Note that panereel hid (`hidden = true`) or showed (`false`) `hwnd`; `cloaked` says that the
 /// window is hidden by cloaking, not by `SW_HIDE`.
 pub fn note_hidden(hwnd: isize, hidden: bool, cloaked: bool) {
     let mut registry = REGISTRY.lock();
@@ -364,8 +366,8 @@ pub fn note_hidden(hwnd: isize, hidden: bool, cloaked: bool) {
     }
 }
 
-/// Note where `hwnd` was before wiri first moved it, and return the rectangle the engine
-/// should treat as that place: `bounds` (where the window is now), unless the previous wiri
+/// Note where `hwnd` was before panereel first moved it, and return the rectangle the engine
+/// should treat as that place: `bounds` (where the window is now), unless the previous panereel
 /// run - which may have been killed, and moved the window - had recorded the window, in
 /// which case its record is returned.
 pub fn record_original(hwnd: isize, pid: u32, class: &str, bounds: Rect) -> Rect {
@@ -398,7 +400,7 @@ pub fn clear_originals() {
     }
 }
 
-/// The windows wiri currently has hidden.
+/// The windows panereel currently has hidden.
 pub fn snapshot() -> Vec<HiddenWindow> {
     REGISTRY.lock().windows.clone()
 }
@@ -428,7 +430,7 @@ pub fn probe_window(hwnd: isize) -> Option<WindowProbe> {
 }
 
 /// Show `hwnd` again without activating it (and uncloak it when it was hidden by cloaking:
-/// the wiri that cloaked it may have died, so this does not go by what this run knows).
+/// the panereel that cloaked it may have died, so this does not go by what this run knows).
 fn show_again(hwnd: isize, cloaked: bool) {
     if crate::window::source_placement_bound(hwnd) {
         return;
@@ -445,7 +447,7 @@ fn show_again(hwnd: isize, cloaked: bool) {
 
 /// Show every window recorded in `path` that is still hidden, and take over what the
 /// record knows about where the windows were.  Run at startup, after persistence is
-/// enabled and before wiri enumerates the desktop, so the windows a previous run
+/// enabled and before panereel enumerates the desktop, so the windows a previous run
 /// stranded come back and are tiled like any other.  The record is rewritten at once:
 /// the windows shown again are no longer hidden, and the original rectangles of the
 /// windows that are still there are kept (they are handed back to the engine by
@@ -500,11 +502,11 @@ pub fn restore_from_file(path: &Path) -> usize {
     restorable.len()
 }
 
-/// Show every window wiri currently has hidden and clear the record.  Used on
+/// Show every window panereel currently has hidden and clear the record.  Used on
 /// graceful quit and from the panic hook; `restore_from_file` handles the
-/// case where wiri was killed and could not run any of this.  The original
+/// case where panereel was killed and could not run any of this.  The original
 /// rectangles stay in the record: after a panic the windows are still where
-/// wiri put them.
+/// panereel put them.
 pub fn restore_all_hidden() -> usize {
     let windows = {
         let mut registry = REGISTRY.lock();
@@ -549,7 +551,7 @@ mod tests {
             win(200, 8, "CASCADIA_HOSTING_WINDOW_CLASS"),
         ];
         let text = to_json(&windows, 4242);
-        assert!(text.contains("\"wiri_pid\": 4242"));
+        assert!(text.contains("\"panereel_pid\": 4242"));
         assert_eq!(from_json(&text), windows);
     }
 
@@ -577,7 +579,7 @@ mod tests {
 
     #[test]
     fn test_a_record_from_before_the_originals_existed_still_reads() {
-        // wiri 0.x wrote only the hidden windows; reading such a file must not fail and
+        // panereel 0.x wrote only the hidden windows; reading such a file must not fail and
         // must not invent rectangles.
         let old = r#"{ "wiri_pid": 5, "windows": [ { "hwnd": 1, "pid": 2, "class": "X" } ] }"#;
         assert_eq!(from_json(old), vec![win(1, 2, "X")]);
@@ -637,7 +639,7 @@ mod tests {
     fn test_a_cloaked_window_is_restored_although_it_is_visible() {
         // Cloaking leaves a window visible to the system, so "not visible" cannot be the test.
         let entries = vec![
-            cloaked_win(1, 10, "A"), // cloaked by a wiri that died: uncloak it
+            cloaked_win(1, 10, "A"), // cloaked by a panereel that died: uncloak it
             win(2, 10, "A"),         // hidden the plain way and visible again: leave it
             cloaked_win(3, 10, "A"), // cloaked, but the handle is now another process's window
         ];
@@ -716,7 +718,7 @@ mod tests {
         registry.insert(win(1, 10, "A"));
         registry.persist(); // must not panic or create files
 
-        let dir = std::env::temp_dir().join(format!("wiri-hidden-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("panereel-hidden-test-{}", std::process::id()));
         let path = dir.join("hidden.json");
         registry.path = Some(path.clone());
         registry.persist();
@@ -744,9 +746,9 @@ mod tests {
     }
 
     #[test]
-    fn test_a_window_the_dead_wiri_knew_gets_its_old_place_back() {
+    fn test_a_window_the_dead_panereel_knew_gets_its_old_place_back() {
         // The previous run recorded window 7 at (100,120) 800x600 and then moved it; the
-        // restarted wiri meets it parked below the screen.
+        // restarted panereel meets it parked below the screen.
         let mut registry = Registry::new();
         registry.seeds = vec![orig(7, 10, "A", 100, 120, 800, 600)];
         let parked = Rect::new(4, 836, 445, 711);
@@ -796,13 +798,13 @@ mod tests {
 
     #[test]
     fn test_the_record_survives_without_hidden_windows_and_goes_when_empty() {
-        let dir = std::env::temp_dir().join(format!("wiri-orig-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("panereel-orig-test-{}", std::process::id()));
         let path = dir.join("hidden.json");
         let mut registry = Registry::new();
         registry.path = Some(path.clone());
         registry.record_original(1, 10, "A", Rect::new(5, 6, 700, 500));
         registry.persist();
-        // No window is hidden, but the originals are what a restarted wiri needs.
+        // No window is hidden, but the originals are what a restarted panereel needs.
         let text = std::fs::read_to_string(&path).expect("record written");
         assert!(from_json(&text).is_empty());
         assert_eq!(
@@ -817,7 +819,7 @@ mod tests {
 
     #[test]
     fn test_a_batch_writes_the_record_once() {
-        let dir = std::env::temp_dir().join(format!("wiri-batch-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("panereel-batch-test-{}", std::process::id()));
         let path = dir.join("hidden.json");
         let mut registry = Registry::new();
         registry.path = Some(path.clone());

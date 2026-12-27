@@ -30,28 +30,28 @@ function Snapshot-Value([string]$KeyPath, [string]$Name) {
 $Bin = (Get-Item -LiteralPath $Bin).FullName
 $BaselineConfig = (Get-Item -LiteralPath $BaselineConfig).FullName
 $ReloadConfig = (Get-Item -LiteralPath $ReloadConfig).FullName
-$daemonPath = (Get-Item -LiteralPath (Join-Path $Bin 'wiri.exe')).FullName
-$settingsPath = (Get-Item -LiteralPath (Join-Path $Bin 'wiri-settings.exe')).FullName
+$daemonPath = (Get-Item -LiteralPath (Join-Path $Bin 'panereel.exe')).FullName
+$settingsPath = (Get-Item -LiteralPath (Join-Path $Bin 'panereel-settings.exe')).FullName
 $id = [Guid]::NewGuid().ToString('N')
 if (-not $EvidenceRoot) {
     $EvidenceRoot = Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) ('.scratch\native-settings-desktop-' + $id)
 }
 $root = [IO.Path]::GetFullPath($EvidenceRoot)
 Assert (-not (Test-Path -LiteralPath $root)) 'EvidenceRoot must be a new, owned directory.'
-Assert (-not ('WiriNativeDesktop' -as [type])) 'Use a fresh PowerShell process for each qualification.'
+Assert (-not ('PaneReelNativeDesktop' -as [type])) 'Use a fresh PowerShell process for each qualification.'
 
 $nativeSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'private-desktop.cs'))
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $nativeSource
 
-$userPipe = [WiriNativeDesktop]::UserPipe()
-Assert ([WiriNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon pipe exists. Nothing was started or stopped.'
-if (-not [string]::IsNullOrWhiteSpace($env:WIRI_PIPE)) {
-    Assert ([WiriNativeDesktop]::PipeAbsent($env:WIRI_PIPE.Trim())) 'The inherited daemon pipe exists. Nothing was started or stopped.'
+$userPipe = [PaneReelNativeDesktop]::UserPipe()
+Assert ([PaneReelNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon pipe exists. Nothing was started or stopped.'
+if (-not [string]::IsNullOrWhiteSpace($env:PANEREEL_PIPE)) {
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($env:PANEREEL_PIPE.Trim())) 'The inherited daemon pipe exists. Nothing was started or stopped.'
 }
-$pipe = '\\.\pipe\wiri_settings_desktop_' + $id
-Assert ([WiriNativeDesktop]::PipeAbsent($pipe)) 'The unique fixture pipe unexpectedly exists.'
+$pipe = '\\.\pipe\panereel_settings_desktop_' + $id
+Assert ([PaneReelNativeDesktop]::PipeAbsent($pipe)) 'The unique fixture pipe unexpectedly exists.'
 New-Item -ItemType Directory -Path $root | Out-Null
-[IO.File]::WriteAllText((Join-Path $root '.wiri-native-desktop-fixture'), $id)
+[IO.File]::WriteAllText((Join-Path $root '.panereel-native-desktop-fixture'), $id)
 New-Item -ItemType Directory -Path (Join-Path $root 'Local'), (Join-Path $root 'Roaming') | Out-Null
 $config = Join-Path $root 'config.kdl'
 $reload = Join-Path $root 'reload.kdl'
@@ -60,16 +60,16 @@ $reload = Join-Path $root 'reload.kdl'
 Assert ((Get-FileHash -LiteralPath $config).Hash -ne (Get-FileHash -LiteralPath $reload).Hash) 'Baseline and reload fixture configurations must differ.'
 $environment = @{}
 foreach ($entry in $FixtureEnvironment.GetEnumerator()) { $environment[$entry.Key] = [string]$entry.Value }
-$environment['WIRI_PIPE'] = $pipe
-$environment['WIRI_CONFIG'] = $config
+$environment['PANEREEL_PIPE'] = $pipe
+$environment['PANEREEL_CONFIG'] = $config
 $environment['NIRI_CONFIG'] = $config
 $environment['APPDATA'] = Join-Path $root 'Roaming'
 $environment['LOCALAPPDATA'] = Join-Path $root 'Local'
 $pathBefore = Snapshot-Value 'Environment' 'Path'
-$startupBefore = Snapshot-Value 'Software\Microsoft\Windows\CurrentVersion\Run' 'Wiri'
+$startupBefore = Snapshot-Value 'Software\Microsoft\Windows\CurrentVersion\Run' 'PaneReel'
 
 # This executable is only a lifecycle witness. It has a real top-level Win32
-# window on the private desktop and does not load Wiri or any owner document.
+# window on the private desktop and does not load PaneReel or any owner document.
 $witnessSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'private-desktop-witness.cs'))
 $witnessPath = Join-Path $root 'witness.exe'
 Add-Type -TypeDefinition $witnessSource -OutputAssembly $witnessPath -OutputType WindowsApplication
@@ -85,7 +85,7 @@ function Wait-Window($Session, $Process, [string]$Class) {
 }
 function Read-Status($Process) {
     Assert ($Process.Alive) 'The explicit fixture daemon already exited.'
-    $reply = [WiriNativeDesktop]::Request($pipe, $Process.Id, '{"type":"settings_status"}') | ConvertFrom-Json
+    $reply = [PaneReelNativeDesktop]::Request($pipe, $Process.Id, '{"type":"settings_status"}') | ConvertFrom-Json
     Assert ($reply.success -eq $true) 'The fixture daemon rejected SettingsStatus.'
     $identity = $reply.result
     Assert ($identity.pid -eq $Process.Id) 'SettingsStatus PID does not match the owned process and OS pipe owner.'
@@ -140,34 +140,34 @@ $result = [ordered]@{
     observed = @(); forced_cleanup = @(); error = $null
 }
 try {
-    $session = [WiriNativeDesktop]::new($id, @($daemonPath, $settingsPath, $witnessPath))
+    $session = [PaneReelNativeDesktop]::new($id, @($daemonPath, $settingsPath, $witnessPath))
     $result['desktop'] = $session.Name
     foreach ($fixture in @($config, $reload)) {
         $validation = $session.Launch($daemonPath, @('--config', $fixture, 'validate'), $environment)
         Assert ($validation.Wait(15000)) 'Owned offline config validation timed out.'
-        Assert ($validation.ExitCode -eq 0) "Fixture config did not pass Wiri validation: $fixture"
+        Assert ($validation.ExitCode -eq 0) "Fixture config did not pass PaneReel validation: $fixture"
     }
     $witness = $session.Launch($witnessPath, @(), $environment)
-    $witnessWindow = Wait-Window $session $witness 'WiriLifecycleWitness'
+    $witnessWindow = Wait-Window $session $witness 'PaneReelLifecycleWitness'
     $session.Capture($witnessWindow, (Join-Path $root '00-witness-before.png'))
 
     # First launch uses only the fixture APPDATA. Null override entries remove
     # inherited selectors, rather than leaving an empty environment variable.
     $firstEnvironment = $environment.Clone()
-    $firstEnvironment['WIRI_CONFIG'] = $null
+    $firstEnvironment['PANEREEL_CONFIG'] = $null
     $firstEnvironment['NIRI_CONFIG'] = $null
-    $defaultConfig = Join-Path $root 'Roaming\wiri\config.kdl'
+    $defaultConfig = Join-Path $root 'Roaming\panereel\config.kdl'
     Assert (-not (Test-Path -LiteralPath $defaultConfig)) 'The first-launch fixture default config already exists.'
     $firstSettings = $session.Launch($settingsPath, @(), $firstEnvironment)
-    $firstWindow = Wait-Window $session $firstSettings 'WiriSettingsWindow'
-    Save-SettingsState $session $firstWindow '00-first-launch-settings' { param($text) $text.Contains('Wiri is stopped.') -and $text.Contains($ExpectedVersion) -and $text.Contains($defaultConfig) }
+    $firstWindow = Wait-Window $session $firstSettings 'PaneReelSettingsWindow'
+    Save-SettingsState $session $firstWindow '00-first-launch-settings' { param($text) $text.Contains('PaneReel is stopped.') -and $text.Contains($ExpectedVersion) -and $text.Contains($defaultConfig) }
     Assert (Test-Path -LiteralPath $defaultConfig -PathType Leaf) 'First launch did not create the fixture default config.'
     $validation = $session.Launch($daemonPath, @('--config', $defaultConfig, 'validate'), $firstEnvironment)
     Assert ($validation.Wait(15000)) 'Owned first-launch default validation timed out.'
-    Assert ($validation.ExitCode -eq 0) 'The generated first-launch config did not pass the real Wiri validator.'
+    Assert ($validation.ExitCode -eq 0) 'The generated first-launch config did not pass the real PaneReel validator.'
     Start-Sleep -Milliseconds 750
-    Assert ([WiriNativeDesktop]::PipeAbsent($pipe)) 'First launch unexpectedly started a fixture daemon.'
-    Assert ([WiriNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon appeared; it will not be controlled.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($pipe)) 'First launch unexpectedly started a fixture daemon.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon appeared; it will not be controlled.'
     Assert-NoChildren $session
     $result['first_launch_settings_pid'] = $firstSettings.Id
     $result['first_launch_config'] = $defaultConfig
@@ -181,11 +181,11 @@ try {
     $result.observed += 'First launch without config selectors created a valid fixture Roaming config and left both daemon pipes absent; closing its window ended its process.'
 
     $settings = $session.Launch($settingsPath, @('--config', $config), $environment)
-    $settingsWindow = Wait-Window $session $settings 'WiriSettingsWindow'
-    Save-SettingsState $session $settingsWindow '01-settings-stopped' { param($text) $text.Contains('Wiri is stopped.') -and $text.Contains($ExpectedVersion) -and $text.Contains($settingsPath) -and $text.Contains($config) }
+    $settingsWindow = Wait-Window $session $settings 'PaneReelSettingsWindow'
+    Save-SettingsState $session $settingsWindow '01-settings-stopped' { param($text) $text.Contains('PaneReel is stopped.') -and $text.Contains($ExpectedVersion) -and $text.Contains($settingsPath) -and $text.Contains($config) }
     Start-Sleep -Milliseconds 750
-    Assert ([WiriNativeDesktop]::PipeAbsent($pipe)) 'Opening Settings unexpectedly started a fixture daemon.'
-    Assert ([WiriNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon appeared; it will not be controlled.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($pipe)) 'Opening Settings unexpectedly started a fixture daemon.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($userPipe)) 'An actual user/session daemon appeared; it will not be controlled.'
     Assert-NoChildren $session
     $result.observed += 'Opening native Settings showed the matching build and left both daemon pipes absent.'
 
@@ -199,7 +199,7 @@ try {
     Save-SettingsState $session $settingsWindow '02-settings-running' { param($text) $text.Contains("Process $($daemon.Id)") -and $text.Contains($daemonPath) -and $text.Contains($config) -and $text.Contains($ExpectedVersion) }
     $censusWatch = [Diagnostics.Stopwatch]::StartNew()
     do {
-        $census = [WiriNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"windows"}') | ConvertFrom-Json
+        $census = [PaneReelNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"windows"}') | ConvertFrom-Json
         Assert ($census.success -eq $true) 'The owned daemon rejected the window census.'
         $managed = @($census.result.windows)
         Assert (@($managed | Where-Object { $_.pid -ne $witness.Id }).Count -eq 0) 'The private daemon managed a window outside the owned witness.'
@@ -215,7 +215,7 @@ try {
     [IO.File]::WriteAllBytes($stagedConfig, [IO.File]::ReadAllBytes($reload))
     [IO.File]::Replace($stagedConfig, $config, (Join-Path $root 'config.before-reload.kdl'))
     $beforeReload = Read-Status $daemon
-    $reloadReply = [WiriNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"reload_config"}') | ConvertFrom-Json
+    $reloadReply = [PaneReelNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"reload_config"}') | ConvertFrom-Json
     Assert ($reloadReply.success -eq $true) 'The owned daemon rejected the explicit IPC reload.'
     $reloaded = Wait-Status $daemon ([long]$beforeReload.config_revision)
     $result['revision_before_reload'] = $beforeReload.config_revision
@@ -233,8 +233,8 @@ try {
         $stopClicked = $session.TryClickStop($settingsWindow)
         if (-not $stopClicked) { Start-Sleep -Milliseconds 100 }
     } while (-not $stopClicked -and $stopWatch.ElapsedMilliseconds -lt 15000)
-    Assert ($stopClicked) 'The native Home Stop Wiri button did not become enabled for the matching owned daemon.'
-    $result['stop_method'] = 'native Home Stop Wiri button and production controller'
+    Assert ($stopClicked) 'The native Home Stop PaneReel button did not become enabled for the matching owned daemon.'
+    $result['stop_method'] = 'native Home Stop PaneReel button and production controller'
     $daemonExitedAfterStop = $daemon.Wait(15000)
     $result['daemon_exited_after_native_stop'] = $daemonExitedAfterStop
     if (-not $daemonExitedAfterStop) {
@@ -248,24 +248,24 @@ try {
             Read-Status $daemon | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $root '04-native-stop-failed-status.json') -Encoding UTF8
         } catch { $result['stop_failure_status_error'] = $_.Exception.ToString() }
     }
-    Assert ($daemonExitedAfterStop) 'The owned daemon did not exit after clicking native Stop Wiri.'
+    Assert ($daemonExitedAfterStop) 'The owned daemon did not exit after clicking native Stop PaneReel.'
     Assert ($daemon.ExitCode -eq 0) "The owned daemon exited with $($daemon.ExitCode)."
     $stopWatch.Restart()
     do {
         $stopText = $session.Text($settingsWindow)
-        $stopConfirmed = $stopText.Contains('Wiri stopped. Your application windows remain open.')
+        $stopConfirmed = $stopText.Contains('PaneReel stopped. Your application windows remain open.')
         if (-not $stopConfirmed) { Start-Sleep -Milliseconds 100 }
     } while (-not $stopConfirmed -and $stopWatch.ElapsedMilliseconds -lt 15000)
     [IO.File]::WriteAllText((Join-Path $root '04-native-stop-controller.txt'), $stopText)
     $session.Capture($settingsWindow, (Join-Path $root '04-native-stop-controller.png'))
     Assert ($stopConfirmed) 'The native Stop controller did not report observed graceful process exit.'
-    Assert ([WiriNativeDesktop]::PipeAbsent($pipe)) 'The fixture pipe remained after graceful daemon exit.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($pipe)) 'The fixture pipe remained after graceful daemon exit.'
     Assert ($witness.Alive) 'The owned witness application exited when the manager stopped.'
-    Assert (($session.FindWindow($witness, 'WiriLifecycleWitness')) -ne [IntPtr]::Zero) 'The witness application window did not survive manager shutdown.'
+    Assert (($session.FindWindow($witness, 'PaneReelLifecycleWitness')) -ne [IntPtr]::Zero) 'The witness application window did not survive manager shutdown.'
     $session.Capture($witnessWindow, (Join-Path $root '04-witness-after-stop.png'))
-    Save-SettingsState $session $settingsWindow '04-settings-stopped-again' { param($text) $text.Contains('Wiri is stopped.') }
+    Save-SettingsState $session $settingsWindow '04-settings-stopped-again' { param($text) $text.Contains('PaneReel is stopped.') }
     Assert-NoChildren $session
-    $result.observed += 'The real native Stop Wiri button/controller observed graceful daemon exit; the fixture pipe disappeared and the managed witness application and its window stayed alive.'
+    $result.observed += 'The real native Stop PaneReel button/controller observed graceful daemon exit; the fixture pipe disappeared and the managed witness application and its window stayed alive.'
 
     $session.CloseWindow($settingsWindow)
     $settingsExited = $settings.Wait(10000)
@@ -273,7 +273,7 @@ try {
     $result['settings_window_exists_after_close'] = $session.WindowExists($settings, $settingsWindow)
     Assert ($settingsExited) 'Native Settings did not exit after closing its window.'
     Assert ($settings.ExitCode -eq 0) "Native Settings exited with $($settings.ExitCode)."
-    Assert ([WiriNativeDesktop]::PipeAbsent($pipe)) 'Closing Settings unexpectedly created a fixture daemon.'
+    Assert ([PaneReelNativeDesktop]::PipeAbsent($pipe)) 'Closing Settings unexpectedly created a fixture daemon.'
     $session.CloseWindow($witnessWindow)
     Assert ($witness.Wait(5000)) 'The owned witness did not close normally.'
     Assert ($witness.ExitCode -eq 0) 'The owned witness did not exit cleanly.'
@@ -289,7 +289,7 @@ try {
     if ($null -ne $daemon -and $daemon.Alive) {
         try {
             $null = Read-Status $daemon
-            $null = [WiriNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"quit"}')
+            $null = [PaneReelNativeDesktop]::Request($pipe, $daemon.Id, '{"type":"quit"}')
             $null = $daemon.Wait(3000)
         } catch { }
     }
@@ -301,10 +301,10 @@ try {
     }
     try {
         $pathUnchanged = (Snapshot-Value 'Environment' 'Path') -ceq $pathBefore
-        $startupUnchanged = (Snapshot-Value 'Software\Microsoft\Windows\CurrentVersion\Run' 'Wiri') -ceq $startupBefore
+        $startupUnchanged = (Snapshot-Value 'Software\Microsoft\Windows\CurrentVersion\Run' 'PaneReel') -ceq $startupBefore
         $result['actual_user_path_unchanged'] = $pathUnchanged
         $result['actual_user_startup_unchanged'] = $startupUnchanged
-        $result['actual_user_pipe_absent_after'] = [WiriNativeDesktop]::PipeAbsent($userPipe)
+        $result['actual_user_pipe_absent_after'] = [PaneReelNativeDesktop]::PipeAbsent($userPipe)
         $result['daemon_image_unchanged'] = (Get-FileHash -LiteralPath $daemonPath).Hash -ceq $result.daemon_sha256
         $result['settings_image_unchanged'] = (Get-FileHash -LiteralPath $settingsPath).Hash -ceq $result.settings_sha256
         if (-not $pathUnchanged -or -not $startupUnchanged -or -not $result.actual_user_pipe_absent_after -or

@@ -85,7 +85,7 @@ fn check_level(
                     .unwrap_or_default()
             )
         } else if parent == "animations" && key == "window-resize" {
-            // Wiri's legacy boolean and niri's animation block are separate fields.
+            // PaneReel's legacy boolean and niri's animation block are separate fields.
             format!("{}:{}", key, node.children.is_some())
         } else {
             key.clone()
@@ -360,7 +360,7 @@ mod tests {
         assert_eq!(
             errors("layout { preset-window-heights { fixed -1; } }"),
             1,
-            "wiri stores u32; a negative fixed size is reported, not wrapped"
+            "panereel stores u32; a negative fixed size is reported, not wrapped"
         );
         assert_eq!(
             errors("window-rule { default-column-width { proportion 0.25; } }"),

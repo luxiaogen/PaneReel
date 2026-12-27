@@ -35,9 +35,9 @@
     $bsProcess = $null
     $bsForm = [IntPtr]::Zero
     $bsSavedCursor = $null
-    $bsSavedPipe = $env:WIRI_PIPE
+    $bsSavedPipe = $env:PANEREEL_PIPE
     $bsSavedConfig = if (Test-Path -LiteralPath $cfg) { [IO.File]::ReadAllText($cfg) } else { $null }
-    $bsPipe = '\\.\pipe\wiri_live_h83_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+    $bsPipe = '\\.\pipe\panereel_live_h83_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
     $bsOldDpi = [IntPtr]::Zero
     $bsNativeReady = $false
     function BSEvidence {
@@ -139,7 +139,7 @@ $extra
         if (-not $ownsLiveLock -or -not $testRoaming -or -not $testLocal) {
             throw 'H83 requires the parent desktop mutex and isolated profile'
         }
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'H83 refuses to start beside any existing daemon'
         }
         if (-not ('H83ButtonScrollProbe' -as [type])) {
@@ -309,23 +309,23 @@ public static class H83ButtonScrollProbe {
         $bsOldDpi = [H83ButtonScrollProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
         if ($bsOldDpi -eq [IntPtr]::Zero) { throw 'H83 cannot establish physical-pixel observation context' }
         $bsSavedCursor = [H83ButtonScrollProbe]::Cursor()
-        $env:WIRI_PIPE = $bsPipe
+        $env:PANEREEL_PIPE = $bsPipe
         $bsInitial = BSConfig ''
         [IO.File]::WriteAllText($cfg, $bsInitial, (New-Object Text.UTF8Encoding($false)))
         $bsOldRoaming = $env:APPDATA; $bsOldLocal = $env:LOCALAPPDATA
-        $bsOldPointerDry = $env:WIRI_POINTER_SETTINGS_DRY_RUN
+        $bsOldPointerDry = $env:PANEREEL_POINTER_SETTINGS_DRY_RUN
         try {
             $env:APPDATA = $testRoaming; $env:LOCALAPPDATA = $testLocal
             # No configured SPI options; retain a dry-run backend as an extra
             # barrier against future fixture changes acquiring global settings.
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = Join-Path $bsDir 'pointer-audit.ndjson'
-            $bsProcess = Start-Process -FilePath $wiri -ArgumentList @('-v', '--no-startup-overlay', '-c', (Q $cfg)) `
-                -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $bsDir 'wiri.stderr.log') `
-                -RedirectStandardOutput (Join-Path $bsDir 'wiri.stdout.log')
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = Join-Path $bsDir 'pointer-audit.ndjson'
+            $bsProcess = Start-Process -FilePath $panereel -ArgumentList @('-v', '--no-startup-overlay', '-c', (Q $cfg)) `
+                -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $bsDir 'panereel.stderr.log') `
+                -RedirectStandardOutput (Join-Path $bsDir 'panereel.stdout.log')
             $null = $bsProcess.Handle
         } finally {
             $env:APPDATA = $bsOldRoaming; $env:LOCALAPPDATA = $bsOldLocal
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = $bsOldPointerDry
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $bsOldPointerDry
         }
         $bsDetails['daemon_pid'] = $bsProcess.Id; $bsDetails['pipe'] = $bsPipe
         $bsReady = $false
@@ -467,7 +467,7 @@ public static class H83ButtonScrollProbe {
             if ($null -ne $bsSavedConfig) { [IO.File]::WriteAllText($cfg, $bsSavedConfig, (New-Object Text.UTF8Encoding($false))) }
             elseif (Test-Path -LiteralPath $cfg) { Remove-Item -LiteralPath $cfg -Force }
         } catch { BSCleanupError 'config-restore' $_ }
-        $env:WIRI_PIPE = $bsSavedPipe
+        $env:PANEREEL_PIPE = $bsSavedPipe
         if ($bsOldDpi -ne [IntPtr]::Zero) {
             try {
                 if ([H83ButtonScrollProbe]::SetThreadDpiAwarenessContext($bsOldDpi) -eq [IntPtr]::Zero) { throw 'DPI context restore failed' }

@@ -1,8 +1,8 @@
-//! Screen-reader announcements — wiri's counterpart of niri's `src/a11y.rs`.
+//! Screen-reader announcements — panereel's counterpart of niri's `src/a11y.rs`.
 //!
 //! niri exposes an AccessKit tree and announces workspace switches, the overview, the
 //! Alt-Tab selection, config errors and so on through it (wiki:Accessibility).  Windows
-//! has no AccessKit, so wiri raises **UI Automation notification events** instead: a
+//! has no AccessKit, so panereel raises **UI Automation notification events** instead: a
 //! hidden, never-activated tool window with a minimal UIA provider (`WM_GETOBJECT` +
 //! `UiaReturnRawElementProvider`) raises `UiaRaiseNotificationEvent` for every
 //! announcement.  Narrator and NVDA read those out; the window is never shown, never
@@ -22,7 +22,7 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
 
-/// Announcements are on by default, as in niri (which has no config key for them).  wiri
+/// Announcements are on by default, as in niri (which has no config key for them).  panereel
 /// accepts a top-level `accessibility false` (or `off`) to turn them off.
 static ENABLED: AtomicBool = AtomicBool::new(true);
 
@@ -44,9 +44,9 @@ pub fn enabled() -> bool {
 
 pub const OVERVIEW_OPENED: &str = "Overview opened";
 pub const OVERVIEW_CLOSED: &str = "Overview closed";
-/// The exit confirmation (`MessageBoxW` "Quit wiri?") has no accessible children of its
+/// The exit confirmation (`MessageBoxW` "Quit PaneReel?") has no accessible children of its
 /// own, so the text the dialog shows is what gets announced.
-pub const QUIT_DIALOG: &str = "Quit wiri? Yes or No.";
+pub const QUIT_DIALOG: &str = "Quit PaneReel? Yes or No.";
 pub const SCREENSHOT_UI: &str = "Screenshot: drag to select, Space to confirm, Escape to cancel.";
 pub const HOTKEY_LIST: &str = "Important hotkeys shown";
 
@@ -194,7 +194,7 @@ mod uia {
     use super::AnnounceSink;
 
     /// The provider window's class name.  The `h77_*` live gates find the window by it.
-    pub const PROVIDER_CLASS: &str = "WiriAnnounce";
+    pub const PROVIDER_CLASS: &str = "PaneReelAnnounce";
 
     /// Wake the provider thread: one message per queued announcement.
     const WM_ANNOUNCE: u32 = WM_APP + 1;
@@ -237,7 +237,7 @@ mod uia {
         fn start(self: &Arc<Self>) {
             let thread_provider = Arc::clone(self);
             let spawned = std::thread::Builder::new()
-                .name("wiri-a11y".into())
+                .name("panereel-a11y".into())
                 .spawn(move || run(thread_provider));
             if let Err(error) = spawned {
                 tracing::warn!(%error, "screen-reader announcements unavailable");
@@ -288,7 +288,7 @@ mod uia {
                 ..Default::default()
             };
             let _ = RegisterClassExW(&window_class);
-            let title = wide("wiri");
+            let title = wide("PaneReel");
             let module = windows::Win32::Foundation::HINSTANCE::from(instance);
             // Never activated, never in Alt+Tab, fully transparent, one pixel in the dead
             // corner of the primary monitor: it exists only for its UIA element, and a
@@ -367,7 +367,7 @@ mod uia {
             let title = wide(&text);
             let _ = SetWindowTextW(hwnd, PCWSTR(title.as_ptr()));
             let activity = BSTR::from(format!(
-                "wiri.announce.{}",
+                "panereel.announce.{}",
                 provider.activity.fetch_add(1, Ordering::Relaxed)
             ));
             let display = BSTR::from(text.as_str());

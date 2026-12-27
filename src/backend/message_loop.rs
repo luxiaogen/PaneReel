@@ -58,7 +58,7 @@ const MOD_WIN: u32 = 0x0008;
 // `TilingEngine::is_over_gap` is implemented in `src/layout/engine.rs`.
 
 /// Resolve a `mod-key` config string to a (prefix, movement prefix) pair of Win32 modifier flags.
-/// A value wiri does not know falls back to Ctrl+Alt (config loading already warned about it).
+/// A value panereel does not know falls back to Ctrl+Alt (config loading already warned about it).
 fn resolve_mod_prefix(name: &str) -> (u32, u32) {
     let prefix = crate::input::mod_key_flags(name).unwrap_or(crate::input::DEFAULT_MOD_KEY);
     (prefix, prefix | crate::input::secondary_modifier(prefix))
@@ -66,7 +66,7 @@ fn resolve_mod_prefix(name: &str) -> (u32, u32) {
 
 /// Turn one config bind into a `(modifiers, vk, action)` hotkey row, or say why
 /// it cannot become one.  `mod_key` is what `Mod` stands for.  A bind with a
-/// modifier wiri does not understand is refused, never registered as the bare
+/// modifier panereel does not understand is refused, never registered as the bare
 /// key (which would steal that key from every application).
 fn bind_to_hotkey(
     bind: &crate::config::HotkeyBinding,
@@ -158,7 +158,7 @@ pub(crate) fn default_hotkeys(
         (prefix, 0xBB, Action::ResizeColumnRight),      // VK_OEM_PLUS
         // NOTE: Shift+H / Shift+L are repurposed below to Shrink/GrowColumnWidth
         // for niri parity. MoveToMonitorLeft/Right remain available via the
-        // KDL `binds {}` block (e.g. Ctrl+Alt+Comma+Shift) or wiri-ctl.
+        // KDL `binds {}` block (e.g. Ctrl+Alt+Comma+Shift) or panereel-ctl.
         // ((shift_prefix, 0x48, Action::MoveToMonitorLeft) replaced)
         // ((shift_prefix, 0x4C, Action::MoveToMonitorRight) replaced)
         // Niri-parity round-2: FocusPrevious (alt-tab MRU) and ToggleAlwaysOnTop.
@@ -392,7 +392,7 @@ fn build_hotkey_list(
 
 /// The bind table a config resolves to, without a running manager: the opt-in
 /// defaults with config chords replacing collisions, plus each bind's overlay title.
-/// Wiri Settings uses this to show exactly the keys the manager will register.
+/// PaneReel Settings uses this to show exactly the keys the manager will register.
 pub fn config_bindings(
     config: &crate::config::Config,
 ) -> Vec<crate::overlay::shortcut_guide::Binding> {
@@ -447,7 +447,7 @@ fn publish_recent_input(
     });
 }
 
-/// Chords that wiri must NEVER attempt to register.  These are reserved by
+/// Chords that panereel must NEVER attempt to register.  These are reserved by
 /// Windows for security- or system-critical functions and stealing them at
 /// the WM layer causes very bad user-visible behaviour (e.g. binding
 /// `MOD_WIN+L` would lock out the user's lock-screen shortcut).  Even when
@@ -474,8 +474,8 @@ fn is_system_critical_hotkey(mods: u32, vk: u32) -> Option<&'static str> {
 /// (`input::low_level_hook`) already delivers Escape to overview and resize
 /// mode *without consuming it*; registering it with `RegisterHotKey` as well
 /// would take Escape away from every application on the desktop (a registered
-/// hotkey is delivered to wiri only, never to the focused window), and made
-/// Escape unusable everywhere while wiri ran.
+/// hotkey is delivered to panereel only, never to the focused window), and made
+/// Escape unusable everywhere while panereel ran.
 fn is_overview_escape_binding(mods: u32, vk: u32, action: &Action) -> bool {
     mods == 0 && vk == 0x1B && matches!(action, Action::OverviewToggle | Action::OverviewExit)
 }
@@ -707,7 +707,7 @@ impl MessageLoop {
         // and the tray icon all pump here, and every action runs here.  The low-level keyboard
         // hook has a thread of its own and posts its work here (see `input::dispatch`).
         let spawned = std::thread::Builder::new()
-            .name("wiri-ui".to_string())
+            .name("panereel-ui".to_string())
             .spawn(move || {
                 Self::run_message_loop(running, engine, backend_handle, quit_tx);
             });
@@ -725,7 +725,7 @@ impl MessageLoop {
         let thread_id = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
 
         // Create a hidden window to own the hotkey registrations
-        let class_name: Vec<u16> = "WiriHotkeyWnd\0".encode_utf16().collect();
+        let class_name: Vec<u16> = "PaneReelHotkeyWnd\0".encode_utf16().collect();
         let wnd_class = WNDCLASSW {
             style: WNDCLASS_STYLES(0),
             lpfnWndProc: Some(Self::window_proc),
@@ -745,7 +745,7 @@ impl MessageLoop {
             let _ = RegisterClassW(&wnd_class);
         }
 
-        let window_name: Vec<u16> = "WiriHotkeyWindow\0".encode_utf16().collect();
+        let window_name: Vec<u16> = "PaneReelHotkeyWindow\0".encode_utf16().collect();
         let hwnd = unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
@@ -926,7 +926,7 @@ impl MessageLoop {
                                 execute_action(&action, &engine, &backend_handle, &quit_tx);
                             }
                             crate::input::dispatch::Work::ChordedAction(action) => {
-                                // wiri `unified-grid` rule 5: continue from the state the
+                                // panereel `unified-grid` rule 5: continue from the state the
                                 // first arrow started on, not from where it already moved.
                                 info!("KEYHOOK -> {:?} (chord)", action);
                                 engine.write().note_grid_chord();
@@ -1075,7 +1075,7 @@ impl MessageLoop {
 
     /// Diagnostic accessor: return a clone of the currently registered hotkey
     /// table (after the most recent `register_hotkeys` pass).  Used by the
-    /// `ListBindings` IPC handler so `wiri-ctl test-bindings` can tell users
+    /// `ListBindings` IPC handler so `panereel-ctl test-bindings` can tell users
     /// what the daemon really registered vs what their config asked for.
     pub fn current_bindings(&self) -> Vec<RegisteredBinding> {
         current_bindings()
@@ -1115,7 +1115,7 @@ fn execute_action(
 
 /// Run one action against the engine.  Hotkeys reach it through
 /// [`execute_action`] (which first drops key-repeat duplicates); the IPC
-/// `run_action` request calls it directly, so `wiri-ctl action <name>` behaves
+/// `run_action` request calls it directly, so `panereel-ctl action <name>` behaves
 /// exactly like pressing the bound key.
 pub(crate) fn perform_action(
     action: &Action,
@@ -1260,7 +1260,7 @@ pub(crate) fn perform_action_on(
         Action::WorkspaceAction(action) => engine.write().workspace_layout_action(action, backend),
         Action::MonitorAction(action) => engine.write().monitor_layout_action(action, backend),
         Action::Grid(step) => {
-            // wiri extension: the diagonal step of the unified XY grid. `note_grid_chord`
+            // panereel extension: the diagonal step of the unified XY grid. `note_grid_chord`
             // was set by the chorded dispatch; a direct bind runs from the current focus.
             let chorded = engine.read().grid_chord_pending();
             engine.write().apply_grid_action(*step, chorded, backend);
@@ -1311,7 +1311,7 @@ pub(crate) fn perform_action_on(
         Action::CloseWindow => match target {
             Some(t) => engine.write().close_target(t),
             None => {
-                info!("close-window: the focused window is not managed by wiri; nothing closed")
+                info!("close-window: the focused window is not managed by panereel; nothing closed")
             }
         },
         Action::Spawn(argv) => {
@@ -1386,7 +1386,7 @@ pub(crate) fn perform_action_on(
             engine.write().overview_select(backend);
         }
         Action::Maximize => {
-            // wiri's older `maximize`: the window fills the work area.  It is the engine's
+            // panereel's older `maximize`: the window fills the work area.  It is the engine's
             // maximized-to-edges state now (the window keeps its place in its column), not
             // the native one that the layout pass used to fight.
             // A floating window moves into the strip and is maximized there (niri: they
@@ -1512,7 +1512,7 @@ pub(crate) fn perform_action_on(
                     .switch_preset_window_height(forwards, backend),
             }
         }
-        // wiri's fractions are niri proportions of the view.
+        // panereel's fractions are niri proportions of the view.
         Action::ColumnWidthPresetQuarter
         | Action::ColumnWidthPresetThird
         | Action::ColumnWidthPresetHalf
@@ -1893,7 +1893,7 @@ pub(crate) fn perform_action_on(
             if let Err(error) = crate::settings::launch::open(*page, |hwnd| {
                 let _ = backend.activate_window(hwnd);
             }) {
-                warn!(%error, "Could not open Wiri Settings; repair the installation");
+                warn!(%error, "Could not open PaneReel Settings; repair the installation");
             }
         }
     }
@@ -2678,7 +2678,7 @@ mod tests {
             .collect();
         let expected = [
             "Show shortcut guide",
-            "Quit Wiri",
+            "Quit PaneReel",
             "Close window",
             "Focus left / right",
             "Move column left / right",

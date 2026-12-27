@@ -132,8 +132,8 @@ mod tests {
     use crate::config::decode::decode_text;
 
     #[test]
-    fn drift_preset_is_valid_and_enables_free_scroll() {
-        let preset = include_str!("../../../resources/drift.kdl");
+    fn panereel_preset_is_valid_and_enables_free_scroll() {
+        let preset = include_str!("../../../resources/panereel.kdl");
         let parsed = decode_text(preset, "", None);
         assert!(parsed.issues.is_empty(), "{:?}", parsed.issues);
         let cfg = parsed.config;

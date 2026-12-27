@@ -4,17 +4,17 @@
 #
 # What is checked here:
 #   hide-when-typing      ONLY in dry-run mode.  The daemon carries
-#                         WIRI_POINTER_SETTINGS_DRY_RUN, so lane P's Audited backend records
+#                         PANEREEL_POINTER_SETTINGS_DRY_RUN, so lane P's Audited backend records
 #                         the SPI_SETMOUSEVANISH write it *would* make and the restore instead
 #                         of making them.  The machine's real SPI_GETMOUSEVANISH value is read
 #                         before the first daemon and after the last one and must be unchanged.
-#   hide-after-inactive-ms one private daemon with a 400 ms timeout.  wiri hides the pointer by
+#   hide-after-inactive-ms one private daemon with a 400 ms timeout.  panereel hides the pointer by
 #                         replacing the system cursors with a transparent one (SetSystemCursor),
 #                         which leaves the cursor HANDLE that GetCursorInfo reports unchanged
 #                         (the arrow stays 65539 and CURSOR_SHOWING stays set): only the IMAGE
 #                         behind the handle changes.  So the lane reads the image (GetIconInfo
 #                         + the mask bits) and asks "does this cursor draw anything?".  It must
-#                         draw something first, nothing once wiri logs that it hid the pointer,
+#                         draw something first, nothing once panereel logs that it hid the pointer,
 #                         something again after an injected move, nothing again after the next
 #                         idle period, and something once more after a graceful quit that
 #                         happened while the pointer was hidden.  This is the one place in the
@@ -118,21 +118,21 @@
             Stderr  = Join-Path $lastDir ($name + '.stderr')
             Stdout  = Join-Path $lastDir ($name + '.stdout')
             Audit   = $audit
-            Pipe    = '\\.\pipe\wiri_live_last_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+            Pipe    = '\\.\pipe\panereel_live_last_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
             Process = $null
         }
-        $lastSavedDry = $env:WIRI_POINTER_SETTINGS_DRY_RUN
+        $lastSavedDry = $env:PANEREEL_POINTER_SETTINGS_DRY_RUN
         $lastSavedRoaming = $env:APPDATA
         $lastSavedLocal = $env:LOCALAPPDATA
         $lastSavedProfile = $env:USERPROFILE
-        $env:WIRI_PIPE = $daemon.Pipe
-        $env:WIRI_POINTER_SETTINGS_DRY_RUN = $audit
+        $env:PANEREEL_PIPE = $daemon.Pipe
+        $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $audit
         $arguments = @('-v', '--no-autostart', '-c', ('"' + $configPath + '"'))
         try {
             $env:APPDATA = Join-Path $lastDir 'roaming'
             $env:LOCALAPPDATA = Join-Path $lastDir 'local'
             $env:USERPROFILE = $lastDir
-            $daemon.Process = Start-Process -FilePath $wiri -ArgumentList $arguments -PassThru `
+            $daemon.Process = Start-Process -FilePath $panereel -ArgumentList $arguments -PassThru `
                 -RedirectStandardError $daemon.Stderr -RedirectStandardOutput $daemon.Stdout
             $null = $daemon.Process.Handle
         } finally {
@@ -140,7 +140,7 @@
             $env:LOCALAPPDATA = $lastSavedLocal
             $env:USERPROFILE = $lastSavedProfile
             # Only this lane's child ever sees the dry-run switch.
-            $env:WIRI_POINTER_SETTINGS_DRY_RUN = $lastSavedDry
+            $env:PANEREEL_POINTER_SETTINGS_DRY_RUN = $lastSavedDry
         }
         # Owned from the moment it exists: the record is written before anything can throw.
         $lastDaemons.Add($daemon)
@@ -181,7 +181,7 @@
         return @($text -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
     }
     # `LaneLastNative.CursorState()` is "handle;flags;image;kind;WxH".  The handle and CURSOR_SHOWING
-    # do NOT change when wiri swaps the system cursors (SetSystemCursor replaces the contents of
+    # do NOT change when panereel swaps the system cursors (SetSystemCursor replaces the contents of
     # the cursor object, not its handle), so the state that matters is the third field:
     # "blank" (nothing of it can be seen), "visible", or "unreadable".
     function LastCursorImage([string]$state) {
@@ -193,7 +193,7 @@
 
     $lastDaemons = New-Object System.Collections.Generic.List[object]
     $lastDaemonRecords = New-Object System.Collections.Generic.List[object]
-    $lastSavedPipe = $env:WIRI_PIPE
+    $lastSavedPipe = $env:PANEREEL_PIPE
     $lastVanishBefore = $null
     $lastVanishAfter = $null
     $lastRpc = $null
@@ -264,7 +264,7 @@ public static class LaneLastNative {
     const uint SPI_SETCURSORS = 0x0057;
     /// What the system would draw for this cursor handle: "blank;mono;32x64" when no pixel of it
     /// can be seen (a monochrome cursor whose AND half is all ones and XOR half all zeros, which
-    /// is what wiri installs, or a colour cursor with neither alpha nor colour and an all-ones AND
+    /// is what panereel installs, or a colour cursor with neither alpha nor colour and an all-ones AND
     /// half), "visible;colour32;32x32" for a cursor that draws something, "unreadable" when the
     /// bitmaps cannot be read.  Read with GetIconInfo, because SetSystemCursor replaces the
     /// contents of the system cursor object and keeps its handle.
@@ -311,7 +311,7 @@ public static class LaneLastNative {
         }
     }
     /// "handle;flags;image;kind;WxH" for the cursor the system is drawing now, or "unreadable"
-    /// when GetCursorInfo fails.  The handle and the CURSOR_SHOWING flag stay the same while wiri
+    /// when GetCursorInfo fails.  The handle and the CURSOR_SHOWING flag stay the same while panereel
     /// hides the pointer; the image is what changes.
     public static string CursorState() {
         var info = new CURSORINFO();
@@ -375,7 +375,7 @@ cursor {
         $lastRpc = New-Object LaneHConnection $lastDaemon.Pipe, $lastDaemon.Process.Id
         $lastDetails['config'] = $lastConfigText
         # Registration happens on the hotkey thread at startup; the decode is the same parser
-        # `wiri-ctl validate-config` uses.
+        # `panereel-ctl validate-config` uses.
         $lastStylusLog = LastWaitLog $lastDaemon 'Tablet stylus binds: 3 registered' 25000
         $lastStylusRegistered = $lastStylusLog -match 'Tablet stylus binds: 3 registered'
         $lastVanishLog = LastWaitLog $lastDaemon 'hide-pointer-while-typing' 3000
@@ -390,7 +390,7 @@ cursor {
         $lastHiddenState = [LaneLastNative]::CursorState()
         $lastHideSawLog = [regex]::Matches($lastHideLog, 'cursor: pointer hidden').Count -ge 1
         # The handle is the same before and after (SetSystemCursor keeps it); what changes is
-        # the image behind it: something is drawn first and nothing once wiri says it hid it.
+        # the image behind it: something is drawn first and nothing once panereel says it hid it.
         LastGate 'h78_cursor_hides_after_inactive_ms' ($lastHideSawLog -and $lastMove1 -ge 1 -and
             (LastCursorImage $lastVisibleState) -eq 'visible' -and
             (LastCursorImage $lastHiddenState) -eq 'blank') ([ordered]@{
@@ -494,12 +494,12 @@ cursor {
         foreach ($lastEach in $lastDaemons) { LastStopDaemon $lastEach }
         foreach ($lastRecord in $lastDaemonRecords.ToArray()) {
             $lastLeft = Get-Process -Id $lastRecord.pid -ErrorAction SilentlyContinue
-            if ($null -ne $lastLeft -and $lastLeft.ProcessName -eq 'wiri') {
+            if ($null -ne $lastLeft -and $lastLeft.ProcessName -eq 'panereel') {
                 $lastDetails[($lastRecord.name + '-left-running')] = $true
                 Stop-Process -Id $lastRecord.pid -Force -ErrorAction SilentlyContinue
             }
         }
-        $env:WIRI_PIPE = $lastSavedPipe
+        $env:PANEREEL_PIPE = $lastSavedPipe
         # SAFETY, unconditionally: even if an assertion above threw while the pointer was
         # hidden, the machine gets its own cursors back.  This is the same call the product
         # makes on quit and is the only cursor write this lane performs itself.

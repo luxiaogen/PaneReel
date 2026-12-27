@@ -1,14 +1,14 @@
-# wiri live smoke test for test-laptop. Runs in the interactive session (scheduled task /it).
+# panereel live smoke test for test-laptop. Runs in the interactive session (scheduled task /it).
 #
 # Phase A  three plain WinForms windows (created inside this process, no extra consoles),
-#          driven over the wiri IPC CLI; positions, focus and screenshots recorded.
+#          driven over the panereel IPC CLI; positions, focus and screenshots recorded.
 # Phase B  real terminal windows (a visible console per cmd.exe = a Windows Terminal window with
-#          its XAML island child) - the situation that made wiri thrash.
-# Phase C  crash safety: switch to workspace 2 (hides the windows), kill wiri by PID, check the
-#          windows are still hidden, start wiri again, check they come back.
-# Phase G  real key presses: Escape reaches applications, Escape leaves overview without freezing wiri,
+#          its XAML island child) - the situation that made panereel thrash.
+# Phase C  crash safety: switch to workspace 2 (hides the windows), kill panereel by PID, check the
+#          windows are still hidden, start panereel again, check they come back.
+# Phase G  real key presses: Escape reaches applications, Escape leaves overview without freezing panereel,
 #          Ctrl+Alt+2 / Ctrl+Alt+1 hide and show the windows.
-# Phase H  Phase 1 scenarios, each under a config of its own (wiri is restarted for every one):
+# Phase H  Phase 1 scenarios, each under a config of its own (panereel is restarted for every one):
 #          H1 modifiers, H2 spawn, H3 actions follow the real foreground window (floats, dialogs),
 #          H4 minimized windows leave no gap, H5 floating windows belong to their workspace,
 #          H6 the niri column keymap (consume/expel, move-window, first/last, maximize-column), pressed
@@ -34,12 +34,12 @@
 #          others are neither hidden nor in the way (focusing one scrolls the fullscreen window off), the taskbar goes and
 #          comes back, maximize-window-to-edges fills the work area, the title bar's maximize button and an application that
 #          goes fullscreen on its own are followed, open-maximized-to-edges.
-#          H15 IPC parity (Phase 2A item 4): a subscriber to `wiri-ctl events --stream` is told the state first
+#          H15 IPC parity (Phase 2A item 4): a subscriber to `panereel-ctl events --stream` is told the state first
 #          (workspaces, windows, overview, config) and then every change as niri's events, once (a title, the focus, floating,
 #          fullscreen, a window moved to workspace 2, a workspace activated, the overview, a config reload, a window that opens
-#          and closes); `wiri-ctl action` takes niri's arguments, a quoted workspace word, a typed JSON request, and --id for the
+#          and closes); `panereel-ctl action` takes niri's arguments, a quoted workspace word, a typed JSON request, and --id for the
 #          window to act on; bad actions say what is wrong; a late subscriber and a filtered one are told the right state.
-# Phase D  close one window, `wiri-ctl quit`, check every window is visible again.
+# Phase D  close one window, `panereel-ctl quit`, check every window is visible again.
 #
 # The lane phase files under live-phases/ add the per-area desktop checks (H19-H99); each is
 # dot-sourced into this scope and records its own summary.json gates.  Lane MULTIMON (H99) needs a
@@ -47,71 +47,71 @@
 #
 # Two displays: this harness drives DISPLAY1 (the primary, 100%) and reads the whole desktop in
 # physical pixels (a per-monitor-v2 thread context, see ParkCursorAtPrimary).  Fixtures are kept on
-# the primary by parking the pointer there and returning wiri's focus to the primary before they
+# the primary by parking the pointer there and returning panereel's focus to the primary before they
 # open, so a second display cannot move them out from under an existing gate.
 #
-# Outputs (all in -Out, default C:\wiri-dev\live): summary.json, per-step *.txt / *.json, *.png
-# screenshots, wiri.stderr.log (+ wiri.stderr2.log for the restarted instance).  Parallel workers pass
+# Outputs (all in -Out, default C:\panereel-dev\live): summary.json, per-step *.txt / *.json, *.png
+# screenshots, panereel.stderr.log (+ panereel.stderr2.log for the restarted instance).  Parallel workers pass
 # their own -Out inside their worktree (.live\ is git-ignored) and -LockWaitMinutes to queue for the
 # desktop instead of failing while another run holds it.
-# WIRI_LIVE_ONLY=lane_a,lane_grid,... runs only those lanes (the phrases above always run); unset
+# PANEREEL_LIVE_ONLY=lane_a,lane_grid,... runs only those lanes (the phrases above always run); unset
 # keeps the full cycle unchanged.
 param(
-    [string]$Bin = 'C:\wiri-dev\wiri\target\release',
-    [string]$Out = 'C:\wiri-dev\live',
+    [string]$Bin = 'C:\panereel-dev\panereel\target\release',
+    [string]$Out = 'C:\panereel-dev\live',
     # Repeat the unchanged H3-H5 scenarios and H45; keep per-run evidence.
     [ValidateRange(1, 5)][int]$FloatRuns = 1,
-    # WIRI_LIVE_LOCK_WAIT_MIN lets a caller that cannot pass arguments (the official cycle goes through
+    # PANEREEL_LIVE_LOCK_WAIT_MIN lets a caller that cannot pass arguments (the official cycle goes through
     # record-live.ps1) queue for the desktop too.
-    [int]$LockWaitMinutes = $(if ($env:WIRI_LIVE_LOCK_WAIT_MIN) { [int]$env:WIRI_LIVE_LOCK_WAIT_MIN } else { 0 })
+    [int]$LockWaitMinutes = $(if ($env:PANEREEL_LIVE_LOCK_WAIT_MIN) { [int]$env:PANEREEL_LIVE_LOCK_WAIT_MIN } else { 0 })
 )
 
 # CI-only fail-fast: unexpected PowerShell errors must not leave DONE/summary claiming a pass.
 # Deliberate negative config/action tests handle their own errors; normal desktop runs are unchanged.
-$ErrorActionPreference = if ($env:WIRI_LIVE_CI -eq '1') { 'Stop' } else { 'Continue' }
+$ErrorActionPreference = if ($env:PANEREEL_LIVE_CI -eq '1') { 'Stop' } else { 'Continue' }
 # A live run drives the whole interactive desktop and shares one config, one IPC pipe and one evidence
 # directory: two at once (an official cycle and a scratch cycle, a manual run) spoil each other's results
 # without either noticing.  A machine-wide named mutex, held until this process ends (Windows frees it
 # even when the run is killed), makes the second run refuse at once.  The idea and the first version
 # of this lock: Codex Sol's commit ee41d27.
-$liveLock = New-Object System.Threading.Mutex($false, 'Global\wiri-live-test')
+$liveLock = New-Object System.Threading.Mutex($false, 'Global\panereel-live-test')
 $ownsLiveLock = $false
 # Native keyboard settings/layout requests are NEVER applied on the shared test laptop.
-$env:WIRI_KEYBOARD_DRY_RUN = '1'
+$env:PANEREEL_KEYBOARD_DRY_RUN = '1'
 try { $ownsLiveLock = $liveLock.WaitOne([TimeSpan]::FromMinutes([Math]::Max(0, $LockWaitMinutes))) }
 catch [System.Threading.AbandonedMutexException] { $ownsLiveLock = $true }
-if (-not $ownsLiveLock) { throw 'Another wiri live test is running on this machine; this run refuses to start (two runs would spoil each other).' }
+if (-not $ownsLiveLock) { throw 'Another panereel live test is running on this machine; this run refuses to start (two runs would spoil each other).' }
 # A lock protects cooperating runs, not an independently started user daemon.
 # Never stop someone else's process or overwrite their real profile/config.
-if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count -ne 0) {
-    throw 'An existing wiri instance is running; refusing to stop an unowned process.'
+if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count -ne 0) {
+    throw 'An existing panereel instance is running; refusing to stop an unowned process.'
 }
 # Keep inherited explicit config/pipe overrides away from the real profile.
 # Per-lane private daemons retain their own PID-verifying connection helpers.
-$env:WIRI_CONFIG = ''; $env:NIRI_CONFIG = ''
-$env:WIRI_PIPE = '\\.\pipe\wiri_live_main_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
+$env:PANEREEL_CONFIG = ''; $env:NIRI_CONFIG = ''
+$env:PANEREEL_PIPE = '\\.\pipe\panereel_live_main_' + $PID + '_' + [Guid]::NewGuid().ToString('N')
 $D = [System.IO.Path]::GetFullPath($Out)
-# Every wiri this run starts keeps its config and state in this run's evidence (Start-Wiri), so the
+# Every panereel this run starts keeps its config and state in this run's evidence (Start-PaneReel), so the
 # real user's config and recovery journal on a shared developer desktop are never reset.
 $testRoaming = Join-Path $D 'profile\roaming'
 $testLocal = Join-Path $D 'profile\local'
 # An interrupted run may have hidden real desktop windows. Preserve its recovery journal
 # while replacing evidence, so the first daemon restores them before enumerating windows.
-$previousRecoveryPath = Join-Path $testLocal 'wiri\hidden.json'
+$previousRecoveryPath = Join-Path $testLocal 'panereel\hidden.json'
 $previousRecovery = $null
 if (Test-Path $previousRecoveryPath) { $previousRecovery = [IO.File]::ReadAllBytes($previousRecoveryPath) }
 if (Test-Path $D) { Remove-Item -Recurse -Force $D }
 New-Item -ItemType Directory -Force $D | Out-Null
 New-Item -ItemType Directory -Force $testRoaming, $testLocal | Out-Null
-$wiri = Join-Path $Bin 'wiri.exe'
-$ctl = Join-Path $Bin 'wiri-ctl.exe'
+$panereel = Join-Path $Bin 'panereel.exe'
+$ctl = Join-Path $Bin 'panereel-ctl.exe'
 $steps = New-Object System.Collections.Generic.List[object]
 # Lane files are dot-sourced into this scope: a lane that reused the name `$steps` for its own samples
 # replaced this list with a fixed-size array, and every later Ctl call threw. Read-only keeps .Add()
 # working but turns such a reassignment into an error inside that lane's own try/catch.
 Set-Variable -Name steps -Option ReadOnly
-$log1 = Join-Path $D 'wiri.stderr.log'
-$log2 = Join-Path $D 'wiri.stderr2.log'
+$log1 = Join-Path $D 'panereel.stderr.log'
+$log2 = Join-Path $D 'panereel.stderr2.log'
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
@@ -215,7 +215,7 @@ public static class LT {
   // A matching class alone is insufficient: a focusable or opaque host still fails.
   public static bool IsPassiveDecoration(IntPtr h) {
     int style = GetLongValue(h, -20);
-    return Class(h) == "WiriDecor" && (style & 0x080800A0) == 0x080800A0 && (style & 0x00040000) == 0;
+    return Class(h) == "PaneReelDecor" && (style & 0x080800A0) == 0x080800A0 && (style & 0x00040000) == 0;
   }
   [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
   // The alpha (0 to 255) the window is drawn with: 255 for a window that is not layered, -1 when it cannot be read.
@@ -234,7 +234,7 @@ public static class LT {
 }
 
 // The shell's view of a window (IApplicationView): what Alt+Tab and the taskbar are made from.  The interface definitions
-// are the ones wiri uses for hide-method "cloak" (komorebi's, taken from AltTabAccessor, MIT); a method is only called when
+// are the ones panereel uses for hide-method "cloak" (komorebi's, taken from AltTabAccessor, MIT); a method is only called when
 // this script needs it, the others are there for the vtable layout.
 public static class ShellViews {
   [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -376,7 +376,7 @@ public static class TestForms {
     ready.WaitOne(15000);
     return handle;
   }
-  // A tool window (WS_EX_TOOLWINDOW): a window wiri does not manage.
+  // A tool window (WS_EX_TOOLWINDOW): a window panereel does not manage.
   public static IntPtr OpenTool(string title) {
     IntPtr handle = IntPtr.Zero;
     var ready = new ManualResetEvent(false);
@@ -499,16 +499,16 @@ function Shot([string]$name) {
 # thread, and nothing here changes a display setting.
 $dpiContextBefore = [LT]::SetThreadDpiAwarenessContext([IntPtr](-4))   # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 $primaryScreen = [System.Windows.Forms.Screen]::PrimaryScreen
-# Windows places a new CW_USEDEFAULT window on the display the pointer is on, and wiri tiles a window
+# Windows places a new CW_USEDEFAULT window on the display the pointer is on, and panereel tiles a window
 # on the display whose rectangle contains it: a fixture opened while the pointer rests on a second
 # display lands there and every gate that compares it with the primary's work area fails.  Park the
-# pointer on the primary and give wiri's focus back to the primary before fixtures are opened.  Both
+# pointer on the primary and give panereel's focus back to the primary before fixtures are opened.  Both
 # calls are read-only with respect to the display configuration; the pointer is not a system setting.
 function ParkCursorAtPrimary {
     $b = $primaryScreen.Bounds
     try { [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point ([int]($b.Left + $b.Width / 2)), ([int]($b.Top + $b.Height / 2)) } catch { }
 }
-# A live run keeps one daemon per phase; naming the primary output in wiri's own focus makes
+# A live run keeps one daemon per phase; naming the primary output in panereel's own focus makes
 # `focus-workspace` and the workspace-stack gates act on the primary, as they did on one display.
 function FocusPrimaryOutput([string]$tag) {
     $out = $primaryScreen.DeviceName
@@ -520,12 +520,12 @@ function PrepareFixtureDesktop([string]$tag) {
     FocusPrimaryOutput $tag
 }
 
-# Every wiri-ctl call gets 5 s; a hung IPC call is recorded as rc=timeout instead of blocking the run.
+# Every panereel-ctl call gets 5 s; a hung IPC call is recorded as rc=timeout instead of blocking the run.
 function Ctl([string]$name, [string[]]$ctlArgs) {
     $outFile = Join-Path $D "$name.txt"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     # A process this script starts itself keeps its handle, so its exit code is always known (Start-Process's
-    # object lost it when wiri-ctl exited before the handle was opened: rc came back empty on a hosted runner).
+    # object lost it when panereel-ctl exited before the handle was opened: rc came back empty on a hosted runner).
     $psi = New-Object Diagnostics.ProcessStartInfo $ctl
     $psi.Arguments = $ctlArgs -join ' '    # joined as Start-Process -ArgumentList joins them
     $psi.UseShellExecute = $false
@@ -633,7 +633,7 @@ function WaitForeground($h, [int]$minMs, [int]$maxMs) {
     }
     return ([LT]::GetForegroundWindow() -eq $h)
 }
-# Press wiri's close chord only while $h is the foreground window (asking wiri to focus it once more first): a
+# Press panereel's close chord only while $h is the foreground window (asking panereel to focus it once more first): a
 # close that lands elsewhere closes the wrong window, such as a prompt that took the foreground or the terminal of
 # the CI runner itself (two hosted ARM64 runs died about 4m45s in, at these presses).  Returns whether it pressed.
 function CloseFocused($h, [string]$tag) {
@@ -647,27 +647,27 @@ function CloseFocused($h, [string]$tag) {
     Chord 'ctrl+alt+q'
     return $true
 }
-# The pipe of this user in this session (WIRI_PIPE overrides the name).
-function WiriPipeName {
-    if ($env:WIRI_PIPE) { return ($env:WIRI_PIPE -replace '^\\\\\.\\pipe\\', '') }
+# The pipe of this user in this session (PANEREEL_PIPE overrides the name).
+function PaneReelPipeName {
+    if ($env:PANEREEL_PIPE) { return ($env:PANEREEL_PIPE -replace '^\\\\\.\\pipe\\', '') }
     $user = ($env:USERNAME -replace '[^A-Za-z0-9._-]', '_')
-    return "wiri_control_${user}_$((Get-Process -Id $PID).SessionId)"
+    return "panereel_control_${user}_$((Get-Process -Id $PID).SessionId)"
 }
-function Start-Wiri([string]$stderrLog, [string]$stdoutLog) {
-    # Isolate wiri's files, not the environment of unrelated test applications
+function Start-PaneReel([string]$stderrLog, [string]$stdoutLog) {
+    # Isolate panereel's files, not the environment of unrelated test applications
     # (in particular Windows Terminal's font/minimum-size profile).
     $savedRoaming = $env:APPDATA; $savedLocal = $env:LOCALAPPDATA
     try {
         $env:APPDATA = $testRoaming; $env:LOCALAPPDATA = $testLocal
-        $p = Start-Process -FilePath $wiri -ArgumentList '-v', '--no-startup-overlay' -RedirectStandardError $stderrLog -RedirectStandardOutput $stdoutLog -PassThru
+        $p = Start-Process -FilePath $panereel -ArgumentList '-v', '--no-startup-overlay' -RedirectStandardError $stderrLog -RedirectStandardOutput $stdoutLog -PassThru
     } finally {
         $env:APPDATA = $savedRoaming; $env:LOCALAPPDATA = $savedLocal
     }
-    # Return once wiri serves its pipe (or has exited): a start took 4.3 s on the hosted ARM64 runner, longer than
+    # Return once panereel serves its pipe (or has exited): a start took 4.3 s on the hosted ARM64 runner, longer than
     # the fixed waits after it, against 20-50 ms on x64.
     # Listing \\.\pipe\ can throw on Windows PowerShell when another program's pipe name is not a valid path; the
     # callers' fixed waits then apply as before.
-    $pipe = "\\.\pipe\$(WiriPipeName)"
+    $pipe = "\\.\pipe\$(PaneReelPipeName)"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.ElapsedMilliseconds -lt 20000 -and -not $p.HasExited) {
         try { if ([IO.Directory]::GetFiles('\\.\pipe\') -contains $pipe) { break } } catch { break }
@@ -681,18 +681,18 @@ function Start-Wiri([string]$stderrLog, [string]$stdoutLog) {
 
 # ---- clean slate -----------------------------------------------------------------------------
 # Existing daemons were refused before initialization; only owned PIDs are stopped below.
-$cfg = Join-Path $testRoaming 'wiri\config.kdl'
+$cfg = Join-Path $testRoaming 'panereel\config.kdl'
 if (Test-Path $cfg) { Copy-Item $cfg (Join-Path $D 'config.kdl.before') -Force; Remove-Item $cfg -Force }   # test the generated default config
-$wiriData = Join-Path $testLocal 'wiri'
-foreach ($f in 'wiri.log', 'wiri.log.1', 'hidden.json') { Remove-Item (Join-Path $wiriData $f) -Force -ErrorAction SilentlyContinue }
+$panereelData = Join-Path $testLocal 'panereel'
+foreach ($f in 'panereel.log', 'panereel.log.1', 'hidden.json') { Remove-Item (Join-Path $panereelData $f) -Force -ErrorAction SilentlyContinue }
 if ($null -ne $previousRecovery) {
-    New-Item -ItemType Directory -Force $wiriData | Out-Null
-    [IO.File]::WriteAllBytes((Join-Path $wiriData 'hidden.json'), [byte[]]$previousRecovery)
+    New-Item -ItemType Directory -Force $panereelData | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $panereelData 'hidden.json'), [byte[]]$previousRecovery)
 }
 Shot '00-before'
 
-# Is wiri.exe a GUI-subsystem program (no console window of its own)?  PE optional header Subsystem: 2 = GUI, 3 = console.
-$bytes = [IO.File]::ReadAllBytes($wiri)
+# Is panereel.exe a GUI-subsystem program (no console window of its own)?  PE optional header Subsystem: 2 = GUI, 3 = console.
+$bytes = [IO.File]::ReadAllBytes($panereel)
 $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
 $subsystem = [BitConverter]::ToUInt16($bytes, $peOffset + 24 + 68)
 $ctlBytes = [IO.File]::ReadAllBytes($ctl)
@@ -701,22 +701,22 @@ $ctlSubsystem = [BitConverter]::ToUInt16($ctlBytes, [BitConverter]::ToInt32($ctl
 $topBefore = [LT]::TopLevel()
 $topAtStart = $topBefore   # the end of the run reports terminal windows that appeared after this snapshot
 [FgLog]::Start()
-$w = Start-Wiri $log1 (Join-Path $D 'wiri.stdout.log')
+$w = Start-PaneReel $log1 (Join-Path $D 'panereel.stdout.log')
 Start-Sleep -Seconds 4
 $steps.Add([pscustomobject]@{ step = 'start'; args = "pid $($w.Id)"; rc = $(if ($w.HasExited) { $w.ExitCode } else { 'running' }); bytes = 0 })
-$wiriNewWindows = @(NewTopLevel $topBefore | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Pid($_) -eq $w.Id) -and (-not [LT]::IsPassiveDecoration($_)) }).Count
-# A console-subsystem wiri.exe opens a console window (a Windows Terminal window here) the moment it starts.
-$wiriNewConsole = @(NewTopLevel $topBefore | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Class($_) -match 'CASCADIA|ConsoleWindowClass') }).Count
+$panereelNewWindows = @(NewTopLevel $topBefore | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Pid($_) -eq $w.Id) -and (-not [LT]::IsPassiveDecoration($_)) }).Count
+# A console-subsystem panereel.exe opens a console window (a Windows Terminal window here) the moment it starts.
+$panereelNewConsole = @(NewTopLevel $topBefore | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Class($_) -match 'CASCADIA|ConsoleWindowClass') }).Count
 Ctl '01-state' @('state') | Out-Null
 Ctl '01-bindings' @('test-bindings') | Out-Null
 
 # ---- Phase A: three plain windows -------------------------------------------------------------
-# The pointer is parked on the primary and wiri's focus is on the primary, so the fixtures open on
+# The pointer is parked on the primary and panereel's focus is on the primary, so the fixtures open on
 # the display every gate below measures (see ParkCursorAtPrimary).
 PrepareFixtureDesktop 'phase-a'
 $forms = @()
 foreach ($i in 1..3) {
-    $forms += [TestForms]::Open("wiri-test-$i", 40, (60 + 50 * $i), 120)
+    $forms += [TestForms]::Open("panereel-test-$i", 40, (60 + 50 * $i), 120)
     Start-Sleep -Milliseconds 900
 }
 Start-Sleep -Seconds 3
@@ -748,7 +748,7 @@ $topB = [LT]::TopLevel()
 PrepareFixtureDesktop 'phase-b'
 $cons = @()
 foreach ($i in 1..2) {
-    $cons += Start-Process -FilePath cmd.exe -ArgumentList '/k', "title wiri-con-$i" -PassThru
+    $cons += Start-Process -FilePath cmd.exe -ArgumentList '/k', "title panereel-con-$i" -PassThru
     Start-Sleep -Milliseconds 1200
 }
 Start-Sleep -Seconds 4
@@ -790,15 +790,15 @@ Shot '05-workspace1'
 # ---- Phase C: crash safety ---------------------------------------------------------------------
 Ctl '08-ws2-before-kill' @('switch-workspace', '2') | Out-Null
 Start-Sleep -Seconds 1
-$hiddenJson = Join-Path $wiriData 'hidden.json'
+$hiddenJson = Join-Path $panereelData 'hidden.json'
 $hiddenJsonBeforeKill = (Test-Path $hiddenJson)
 if ($hiddenJsonBeforeKill) { Copy-Item $hiddenJson (Join-Path $D '08-hidden.json') -Force }
 Stop-Process -Id $w.Id -Force            # a crash: no chance to restore anything
 Start-Sleep -Seconds 2
-FormInfo $forms | ConvertTo-Json | Set-Content (Join-Path $D '08-forms-wiri-dead.json')
+FormInfo $forms | ConvertTo-Json | Set-Content (Join-Path $D '08-forms-panereel-dead.json')
 $hiddenWhileDead = $forms.Count - (VisibleCount $forms)
 Shot '08-crash-hidden'
-$w2 = Start-Wiri $log2 (Join-Path $D 'wiri.stdout2.log')
+$w2 = Start-PaneReel $log2 (Join-Path $D 'panereel.stdout2.log')
 Start-Sleep -Seconds 5
 FormInfo $forms | ConvertTo-Json | Set-Content (Join-Path $D '09-forms-restarted.json')
 $visibleAfterRestart = VisibleCount $forms
@@ -810,7 +810,7 @@ if (Test-Path $hiddenJson) {
     try {
         $restartedJournal = Get-Content $hiddenJson -Raw | ConvertFrom-Json
         $formIds = @($forms | ForEach-Object { $_.ToInt64() })
-        $hiddenJsonAfterRestart = ($restartedJournal.wiri_pid -ne $w2.Id -or @($restartedJournal.windows | Where-Object { $formIds -contains $_.hwnd }).Count -gt 0)
+        $hiddenJsonAfterRestart = ($restartedJournal.panereel_pid -ne $w2.Id -or @($restartedJournal.windows | Where-Object { $formIds -contains $_.hwnd }).Count -gt 0)
     } catch { $hiddenJsonAfterRestart = $true }
 }
 Shot '09-crash-restored'
@@ -818,9 +818,9 @@ Ctl '09-windows-restarted' @('windows') | Out-Null
 $w = $w2    # the instance that is left running from here on
 
 # ---- Phase E: one hung application ---------------------------------------------------------------
-# A window whose UI thread stops answering must not stall wiri or its IPC (every wiri-ctl call
+# A window whose UI thread stops answering must not stall panereel or its IPC (every panereel-ctl call
 # below has to come back well inside two seconds while the window is hung).
-$hung = [TestForms]::OpenHung('wiri-hung', 12000)
+$hung = [TestForms]::OpenHung('panereel-hung', 12000)
 Start-Sleep -Milliseconds 1500
 $hungFirst = $steps.Count
 foreach ($i in 1..3) { Ctl "10-hung-windows-$i" @('windows') | Out-Null; Start-Sleep -Milliseconds 600 }
@@ -834,18 +834,18 @@ $hungFailures = @($hungSteps | Where-Object { $_.rc -ne 0 }).Count
 Shot '10-hung'
 Start-Sleep -Seconds 12      # let the hang end before the next phase
 Ctl '10-after-hang-windows' @('windows') | Out-Null
-$hungWindowTiled = @(Get-Content (Join-Path $D '10-after-hang-windows.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'wiri-hung' }).Count
+$hungWindowTiled = @(Get-Content (Join-Path $D '10-after-hang-windows.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'panereel-hung' }).Count
 
-# ---- Phase F: a real console - wiri attaches to it, wiri-ctl draws its tables there ---------------
+# ---- Phase F: a real console - panereel attaches to it, panereel-ctl draws its tables there ---------------
 $checkCmd = Join-Path $D 'console-check.cmd'
 @(
     '@echo off',
-    'title wiri-console-check',
-    'echo === wiri --version',
-    "start /wait `"`" `"$wiri`" --version",
-    'echo === wiri --not-a-flag',
-    "start /wait `"`" `"$wiri`" --not-a-flag",
-    'echo === wiri-ctl state',
+    'title panereel-console-check',
+    'echo === panereel --version',
+    "start /wait `"`" `"$panereel`" --version",
+    'echo === panereel --not-a-flag',
+    "start /wait `"`" `"$panereel`" --not-a-flag",
+    'echo === panereel-ctl state',
     "`"$ctl`" state",
     'echo === done'
 ) | Set-Content -Encoding ASCII $checkCmd
@@ -869,13 +869,13 @@ function Chord([string]$spec) {
     Start-Sleep -Milliseconds 90
     for ($i = $keys.Count - 1; $i -ge 0; $i--) { [LT]::Key($keys[$i], $true); Start-Sleep -Milliseconds 30 }
 }
-# Does a plain Escape reach an application while wiri runs?  (It used to be registered as a hotkey, which
+# Does a plain Escape reach an application while panereel runs?  (It used to be registered as a hotkey, which
 # takes the key away from every other program.)
 [TestForms]::ClearKeys()
-$keysForm = [TestForms]::OpenKeys('wiri-keys')
+$keysForm = [TestForms]::OpenKeys('panereel-keys')
 Start-Sleep -Milliseconds 1800
 # The keys must go to the form: if something else holds the foreground (a Start menu left open on a fresh
-# hosted runner), ask wiri to focus the form first.
+# hosted runner), ask panereel to focus the form first.
 if ([LT]::GetForegroundWindow() -ne $keysForm) {
     $null = Ctl '12-keys-focus' @('focus-window', [string][int64]$keysForm)
     $null = WaitForeground $keysForm 300 3000
@@ -888,7 +888,7 @@ Set-Content (Join-Path $D '12-keys-seen.txt') $keysSeen
 [TestForms]::CloseForm($keysForm)
 Start-Sleep -Milliseconds 1200
 
-# Overview on with the hotkey, off with Escape: wiri must keep answering (it used to deadlock).
+# Overview on with the hotkey, off with Escape: panereel must keep answering (it used to deadlock).
 Chord 'ctrl+alt+space'; Start-Sleep -Milliseconds 1500
 Shot '12-overview-on'
 Chord 'esc'; Start-Sleep -Milliseconds 1500
@@ -904,10 +904,10 @@ Chord 'ctrl+alt+1'; Start-Sleep -Milliseconds 1500
 $hotkeyBack = VisibleCount $forms
 Shot '12-hotkey-workspace-1'
 
-# ---- Phase H: Phase 1 scenarios - wiri restarted under a config of its own per scenario ------------------
+# ---- Phase H: Phase 1 scenarios - panereel restarted under a config of its own per scenario ------------------
 # The generated default config is kept for the record before it is overwritten.
 if (Test-Path $cfg) { Copy-Item $cfg (Join-Path $D 'config.kdl.generated') -Force }
-$log3 = Join-Path $D 'wiri.stderr3.log'
+$log3 = Join-Path $D 'panereel.stderr3.log'
 $pdir = Join-Path $D 'p1 dir'      # a directory with a space in its name
 New-Item -ItemType Directory -Force $pdir | Out-Null
 
@@ -919,13 +919,13 @@ function Q([string]$s) {
     $s = [regex]::Replace($s, '(\\+)$', '$1$1')
     return '"' + $s + '"'
 }
-function Stop-WiriGracefully($proc, [string]$tag) {
+function Stop-PaneReelGracefully($proc, [string]$tag) {
     Ctl "$tag-quit" @('quit') | Out-Null
     $null = $proc.WaitForExit(10000)
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
     Start-Sleep -Milliseconds 800
 }
-function Start-WiriWithConfig([string]$text, [string]$stderr, [switch]$NoDefaultBinds) {
+function Start-PaneReelWithConfig([string]$text, [string]$stderr, [switch]$NoDefaultBinds) {
     # Legacy scenarios explicitly exercise the shipped keymap. Their historical
     # implicit inheritance is now opt-in via a separate physical config part;
     # C2 replacement/empty-table probes use NoDefaultBinds or their own process.
@@ -935,11 +935,11 @@ function Start-WiriWithConfig([string]$text, [string]$stderr, [switch]$NoDefault
         $text = 'include r#"' + $fixtureDefaults + '"#' + "`n" + $text
     }
     [IO.File]::WriteAllText($cfg, $text, (New-Object Text.UTF8Encoding($false)))
-    $p = Start-Wiri $stderr ($stderr + '.out')
+    $p = Start-PaneReel $stderr ($stderr + '.out')
     Start-Sleep -Seconds 4
     return $p
 }
-# Poll for a file that a program started by wiri writes.
+# Poll for a file that a program started by panereel writes.
 function WaitFile([string]$path, [int]$sec) {
     for ($i = 0; $i -lt ($sec * 4) -and -not (Test-Path $path); $i++) { Start-Sleep -Milliseconds 250 }
     return (Test-Path $path)
@@ -965,8 +965,8 @@ $h1UnknownLog = Join-Path $D 'h1-unknown.err'
 $h1UnsupportedLog = Join-Path $D 'h1-unsupported.err'
 [IO.File]::WriteAllText($h1UnknownPath, 'binds { Hyper+F9 { close-window; }; }')
 [IO.File]::WriteAllText($h1UnsupportedPath, 'binds { Mod3+F8 { close-window; }; }')
-$h1UnknownProbe = Start-Process -FilePath $wiri -ArgumentList @('validate', '-c', (Q $h1UnknownPath)) -RedirectStandardError $h1UnknownLog -RedirectStandardOutput (Join-Path $D 'h1-unknown.out') -Wait -PassThru
-$h1UnsupportedProbe = Start-Process -FilePath $wiri -ArgumentList @('validate', '-c', (Q $h1UnsupportedPath)) -RedirectStandardError $h1UnsupportedLog -RedirectStandardOutput (Join-Path $D 'h1-unsupported.out') -Wait -PassThru
+$h1UnknownProbe = Start-Process -FilePath $panereel -ArgumentList @('validate', '-c', (Q $h1UnknownPath)) -RedirectStandardError $h1UnknownLog -RedirectStandardOutput (Join-Path $D 'h1-unknown.out') -Wait -PassThru
+$h1UnsupportedProbe = Start-Process -FilePath $panereel -ArgumentList @('validate', '-c', (Q $h1UnsupportedPath)) -RedirectStandardError $h1UnsupportedLog -RedirectStandardOutput (Join-Path $D 'h1-unsupported.out') -Wait -PassThru
 $h1UnknownRejected = ($h1UnknownProbe.ExitCode -ne 0) -and ((LogLines $h1UnknownLog 'unknown modifier').Count -gt 0)
 $h1UnsupportedRejected = ($h1UnsupportedProbe.ExitCode -ne 0) -and ((LogLines $h1UnsupportedLog 'no distinct Windows mapping').Count -gt 0)
 $h1Config = @"
@@ -977,8 +977,8 @@ binds {
     Mod+F7 refresh
 }
 "@
-Stop-WiriGracefully $w 'h1'
-$w3 = Start-WiriWithConfig $h1Config $log3
+Stop-PaneReelGracefully $w 'h1'
+$w3 = Start-PaneReelWithConfig $h1Config $log3
 $h1Raw = Ctl 'h1-bindings' @('--json', 'bindings')
 $h1Entries = @()
 try { $h1Entries = @(($h1Raw | ConvertFrom-Json).result) } catch { }
@@ -986,9 +986,9 @@ try { $h1Entries = @(($h1Raw | ConvertFrom-Json).result) } catch { }
 $h1StolenKeys = @($h1Entries | Where-Object { $_.vk_code -eq 119 -or $_.vk_code -eq 120 }).Count
 $h1ModBind = @($h1Entries | Where-Object { $_.vk_code -eq 118 -and $_.modifiers -eq 3 }).Count
 [TestForms]::ClearKeys()
-$h1Keys = [TestForms]::OpenKeys('wiri-keys-h1')
+$h1Keys = [TestForms]::OpenKeys('panereel-keys-h1')
 Start-Sleep -Milliseconds 1800
-# The keys must go to the form. FocusForm is defined further down this script, so ask wiri to focus
+# The keys must go to the form. FocusForm is defined further down this script, so ask panereel to focus
 # the form directly (as the Escape check above does) and press the chords only while it holds the foreground.
 if ([LT]::GetForegroundWindow() -ne $h1Keys) {
     $null = Ctl 'h1-keys-focus' @('focus-window', [string][int64]$h1Keys)
@@ -1051,9 +1051,9 @@ binds {
 }
 spawn-at-startup "powershell" "-NoProfile" "-File" "$argdump" "$pdir\startup-spawn.json" "start arg" "C:\Program Files\startup dir\\"
 "@
-$log4 = Join-Path $D 'wiri.stderr4.log'
-Stop-WiriGracefully $w 'h2'
-$w4 = Start-WiriWithConfig $h2Config $log4
+$log4 = Join-Path $D 'panereel.stderr4.log'
+Stop-PaneReelGracefully $w 'h2'
+$w4 = Start-PaneReelWithConfig $h2Config $log4
 $null = WaitFile (Join-Path $pdir 'startup-spawn.json') 12
 $spawnStartupArgsOk = SameList (ReadJsonArray (Join-Path $pdir 'startup-spawn.json')) @('start arg', 'C:\Program Files\startup dir\')
 Chord 'ctrl+alt+f7'
@@ -1076,7 +1076,7 @@ $spawnIpcLineOk = ($ipcLineText -eq 'ipc line')
 # CI-only dependency switch: null means SKIPPED, never a passing gate. All other spawn tests and
 # the cmd.exe console phases (B/F/H9) still run; a missing wt.exe remains a failure outside CI.
 $spawnWtWindow = $null
-if ($env:WIRI_LIVE_CI -ne '1' -or (Get-Command wt.exe -ErrorAction SilentlyContinue)) {
+if ($env:PANEREEL_LIVE_CI -ne '1' -or (Get-Command wt.exe -ErrorAction SilentlyContinue)) {
     $topBefore = [LT]::TopLevel()
     $shellsBefore = TerminalShells
     $null = Ctl 'h2-ipc-spawn-wt' @('spawn', 'wt.exe')
@@ -1098,21 +1098,21 @@ foreach ($floatRun in 1..$FloatRuns) {
 function Rc($h) { $v = [LT]::Visible($h); return [pscustomobject]@{ L = $v.L; T = $v.T; R = $v.R; B = $v.B; W = ($v.R - $v.L); H = ($v.B - $v.T) } }
 function Near([double]$a, [double]$b, [double]$tol) { return ([Math]::Abs($a - $b) -le $tol) }
 function AliveCount($hwnds) { @($hwnds | Where-Object { [LT]::IsWindow($_) }).Count }
-$log5 = Join-Path $D $(if ($FloatRuns -eq 1) { 'wiri.stderr5.log' } else { 'wiri.stderr5-run'+$floatRun+'.log' })
+$log5 = Join-Path $D $(if ($FloatRuns -eq 1) { 'panereel.stderr5.log' } else { 'panereel.stderr5-run'+$floatRun+'.log' })
 $h3Config = @"
 input {
     mod-key "ctrl-alt"
 }
 "@
-Stop-WiriGracefully $w 'h3'
-$w5 = Start-WiriWithConfig $h3Config $log5
+Stop-PaneReelGracefully $w 'h3'
+$w5 = Start-PaneReelWithConfig $h3Config $log5
 $w = $w5
 $scr = [System.Windows.Forms.Screen]::PrimaryScreen
 $sb = $scr.Bounds
 $swa = $scr.WorkingArea
 
-# The windows wiri manages, as `wiri-ctl --json window-list` reports them (hwnd, column, workspace,
-# floating).  `wiri-ctl windows` prints niri's shape since schema 1.2 (no column, `id` not `hwnd`).
+# The windows panereel manages, as `panereel-ctl --json window-list` reports them (hwnd, column, workspace,
+# floating).  `panereel-ctl windows` prints niri's shape since schema 1.2 (no column, `id` not `hwnd`).
 function WinList([string]$tag) {
     $raw = Ctl $tag @('--json', 'window-list')
     try { return @(($raw | ConvertFrom-Json).result) } catch { return @() }
@@ -1123,14 +1123,14 @@ function ColOf($list, $hwnd) { $e = WinOf $list $hwnd; if ($null -eq $e -or $nul
 
 # (a) a floating window that has the keyboard focus is what toggle-floating, move, fullscreen and close act on -
 # the engine's own focus is a tile behind it.
-$fa = [TestForms]::Open('wiri-h3-float', 90, 40, 140)
+$fa = [TestForms]::Open('panereel-h3-float', 90, 40, 140)
 Start-Sleep -Seconds 2
 $list0 = WinList 'h3-windows-before'
 $floatsBefore = @($list0 | Where-Object { $_.floating -eq $true }).Count
 Chord 'ctrl+alt+t'; Start-Sleep -Milliseconds 1800
 $h3FloatKeepsForeground = ([LT]::GetForegroundWindow() -eq $fa)
 $r1 = Rc $fa
-$init = [TestForms]::Initial['wiri-h3-float']
+$init = [TestForms]::Initial['panereel-h3-float']
 $h3FloatOwnSize = (Near $r1.W ($init.R - $init.L) 24) -and (Near $r1.H ($init.B - $init.T) 24)
 $h3FloatCentered = (Near (($r1.L + $r1.R) / 2) (($swa.Left + $swa.Right) / 2) 10) -and (Near (($r1.T + $r1.B) / 2) (($swa.Top + $swa.Bottom) / 2) 10)
 $list1 = WinList 'h3-windows-floated'
@@ -1174,7 +1174,7 @@ $null = Ctl 'h3-ipc-focus-float' @('focus-window', [string][int64]$fa)
 Start-Sleep -Milliseconds 1500
 $h3IpcFocusFloat = ([LT]::GetForegroundWindow() -eq $fa)
 
-# The same through IPC: `wiri-ctl action center-window` acts on the foreground floating window.
+# The same through IPC: `panereel-ctl action center-window` acts on the foreground floating window.
 $null = Ctl 'h3-ipc-center' @('action', 'center-window')
 Start-Sleep -Milliseconds 1200
 $r5 = Rc $fa
@@ -1186,9 +1186,9 @@ $h3TilesSurviveFloatClose = ((AliveCount $forms) -eq $tilesBefore)
 Shot 'h3-05-float-closed'
 
 # (b) a dialog has the focus: close-window closes the dialog, not the application window that owns it.
-$fb = [TestForms]::Open('wiri-h3-owner', 140, 90, 40)
+$fb = [TestForms]::Open('panereel-h3-owner', 140, 90, 40)
 Start-Sleep -Seconds 2
-$dlg = [TestForms]::OpenOwned($fb, 'wiri-h3-dialog')
+$dlg = [TestForms]::OpenOwned($fb, 'panereel-h3-dialog')
 Start-Sleep -Milliseconds 1500
 $h3DialogForeground = ($dlg -ne [IntPtr]::Zero) -and ([LT]::GetForegroundWindow() -eq $dlg)
 Shot 'h3-06-dialog'
@@ -1197,7 +1197,7 @@ $h3DialogClosed = ($dlg -ne [IntPtr]::Zero) -and -not [LT]::IsWindow($dlg)
 $h3OwnerSurvives = [LT]::IsWindow($fb)
 
 # (c) an unmanaged window (a tool window) has the focus: close-window must not guess and close a tile behind it.
-$tool = [TestForms]::OpenTool('wiri-h3-tool')
+$tool = [TestForms]::OpenTool('panereel-h3-tool')
 Start-Sleep -Milliseconds 1500
 $h3ToolForeground = ([LT]::GetForegroundWindow() -eq $tool)
 $aliveBefore = AliveCount (@($forms) + @($fb, $tool))
@@ -1214,10 +1214,10 @@ Start-Sleep -Milliseconds 1200
 function Minimize($h) { [void][LT]::PostMessage($h, 0x0112, [IntPtr]0xF020, [IntPtr]::Zero) }
 function Restore($h) { [void][LT]::PostMessage($h, 0x0112, [IntPtr]0xF120, [IntPtr]::Zero) }
 $m = @()
-foreach ($i in 1..3) { $m += [TestForms]::Open("wiri-h4-$i", (60 * $i), 120, 90); Start-Sleep -Milliseconds 1500 }
+foreach ($i in 1..3) { $m += [TestForms]::Open("panereel-h4-$i", (60 * $i), 120, 90); Start-Sleep -Milliseconds 1500 }
 Start-Sleep -Seconds 1
 $a1 = Rc $m[0]; $a2 = Rc $m[1]; $a3 = Rc $m[2]
-# The order and the gap are the strip's (wiri's window list): a column scrolled out of view is parked off the
+# The order and the gap are the strip's (panereel's window list): a column scrolled out of view is parked off the
 # screen, where its rectangle says nothing about its place (on a 1024 px screen two of these three fit).
 $l4 = WinList 'h4-windows-three'
 $h4OrderBefore = ((ColOf $l4 $m[0]) -ge 0) -and ((ColOf $l4 $m[1]) -eq ((ColOf $l4 $m[0]) + 1)) -and
@@ -1257,7 +1257,7 @@ $h4AllRestored = (@($m | Where-Object { [LT]::IsIconic($_) }).Count -eq 0)
 $h4OrderKept = ((ColOf $ld $m[0]) -ge 0) -and ((ColOf $ld $m[1]) -eq ((ColOf $ld $m[0]) + 1)) -and ((ColOf $ld $m[2]) -eq ((ColOf $ld $m[1]) + 1))
 Shot 'h4-05-restored-in-order'
 
-# (c) wiri-ctl focus-window brings a minimized window back
+# (c) panereel-ctl focus-window brings a minimized window back
 Minimize $m[1]; Start-Sleep -Milliseconds 1500
 $null = Ctl 'h4-ipc-focus-minimized' @('focus-window', [string][int64]$m[1])
 Start-Sleep -Milliseconds 1800
@@ -1277,7 +1277,7 @@ Start-Sleep -Milliseconds 1200
 
 function OverlapsRect($h, $rc) { $t = [LT]::Visible($h); return ($t.L -lt $rc.R -and $t.R -gt $rc.L -and $t.T -lt $rc.B -and $t.B -gt $rc.T) }
 # ---- H5: a floating window belongs to its workspace, stays above the tiles and keeps its geometry ----------------
-$ff = [TestForms]::Open('wiri-h5-float', 150, 60, 60)
+$ff = [TestForms]::Open('panereel-h5-float', 150, 60, 60)
 Start-Sleep -Seconds 2
 Chord 'ctrl+alt+t'; Start-Sleep -Milliseconds 1800          # the window in front floats
 $g0 = Rc $ff
@@ -1395,14 +1395,14 @@ Get-ChildItem $D -File | Where-Object { $_.Name -match '^h[345]-' } | Copy-Item 
 }
 
 # ---- H6: the niri column keymap behaves like niri, driven by the shipped default binds --------------------------
-$log6 = Join-Path $D 'wiri.stderr6.log'
+$log6 = Join-Path $D 'panereel.stderr6.log'
 $h6Config = @"
 input {
     mod-key "ctrl-alt"
 }
 "@
-Stop-WiriGracefully $w 'h6'
-$w6 = Start-WiriWithConfig $h6Config $log6
+Stop-PaneReelGracefully $w 'h6'
+$w6 = Start-PaneReelWithConfig $h6Config $log6
 $w = $w6
 # The binds of the niri keymap are registered (a chord that another program owns would be missing here).
 $h6BindsRaw = Ctl 'h6-bindings' @('--json', 'bindings')
@@ -1418,7 +1418,7 @@ $h6BindsRegistered = (HasBind 0xBC 3 'ConsumeWindowIntoColumn') -and (HasBind 0x
     (HasBind 0x24 7 'MoveColumnToFirst') -and (HasBind 0x23 7 'MoveColumnToLast') -and (HasBind 0x46 7 'MaximizeColumn')
 function TileOf($list, $hwnd) { $e = WinOf $list $hwnd; if ($null -eq $e -or $null -eq $e.tile) { return -1 } else { return [int]$e.tile } }
 function Press([string]$chord) { Chord $chord; Start-Sleep -Milliseconds 1400 }
-# Focus a window through wiri and wait (at least 1.3 s, for the strip to settle) until it is the foreground window.
+# Focus a window through panereel and wait (at least 1.3 s, for the strip to settle) until it is the foreground window.
 # Asked once more when another window took the foreground meanwhile (the hosted ARM64 runner keeps relaunching a
 # console prompt that does).
 function FocusForm($h) {
@@ -1430,7 +1430,7 @@ function FocusForm($h) {
 }
 # Three windows, one column each, the last three columns of the strip: s1 | s2 | s3
 $sf = @()
-foreach ($i in 1..3) { $sf += [TestForms]::Open("wiri-h6-$i", (50 * $i), 130, 200); Start-Sleep -Milliseconds 1500 }
+foreach ($i in 1..3) { $sf += [TestForms]::Open("panereel-h6-$i", (50 * $i), 130, 200); Start-Sleep -Milliseconds 1500 }
 Start-Sleep -Seconds 1
 $l0 = WinList 'h6-windows-start'
 $h6ThreeColumns = ((ColOf $l0 $sf[0]) -ge 0) -and ((ColOf $l0 $sf[1]) -eq ((ColOf $l0 $sf[0]) + 1)) -and ((ColOf $l0 $sf[2]) -eq ((ColOf $l0 $sf[1]) + 1))
@@ -1538,8 +1538,8 @@ Start-Sleep -Milliseconds 1500
 
 # ---- H7: niri's action names and argument grammar port as they are ------------------------------------------------
 # set-column-width "50%" / "+10%" / "-10%" / "600" / "+100", switch-preset-column-width, focus-workspace 2 (an
-# index) against focus-workspace "2" (a name), and niri's names through wiri-ctl.
-$log7 = Join-Path $D 'wiri.stderr7.log'
+# index) against focus-workspace "2" (a name), and niri's names through panereel-ctl.
+$log7 = Join-Path $D 'panereel.stderr7.log'
 $h7Config = @"
 input {
     mod-key "ctrl-alt"
@@ -1557,8 +1557,8 @@ binds {
     Mod+3 focus-workspace "2"
 }
 "@
-Stop-WiriGracefully $w 'h7'
-$w7 = Start-WiriWithConfig $h7Config $log7
+Stop-PaneReelGracefully $w 'h7'
+$w7 = Start-PaneReelWithConfig $h7Config $log7
 $w = $w7
 $h7BindWarnings = (LogLines $log7 'Config bind:').Count
 $h7BindsRaw = Ctl 'h7-bindings' @('--json', 'bindings')
@@ -1575,7 +1575,7 @@ $h7BindsRegistered = (H7Bind 0x70 'SetColumnWidth(SetProportion(50000))') -and (
 function WinW($h) { return (Rc $h).W }
 function WinH($h) { return (Rc $h).H }
 $sf = @()
-foreach ($i in 1..3) { $sf += [TestForms]::Open("wiri-h7-$i", (50 * $i), 90, 200); Start-Sleep -Milliseconds 1500 }
+foreach ($i in 1..3) { $sf += [TestForms]::Open("panereel-h7-$i", (50 * $i), 90, 200); Start-Sleep -Milliseconds 1500 }
 Start-Sleep -Seconds 1
 Shot 'h7-01-three-columns'
 
@@ -1642,7 +1642,7 @@ $h7WorkspaceIndexBack = ((VisibleCount $sf) -eq 3)
 Press 'ctrl+alt+3'
 $h7QuotedIsAName = ((VisibleCount $sf) -eq 3)
 
-# --- niri's names through wiri-ctl action
+# --- niri's names through panereel-ctl action
 FocusForm $sf[2]
 $null = Ctl 'h7-action-fullscreen' @('action', 'fullscreen-window'); Start-Sleep -Milliseconds 1600
 $r = Rc $sf[2]
@@ -1685,7 +1685,7 @@ Start-Sleep -Milliseconds 1500
 
 # ---- H8: the workspace model: named workspaces that always exist, index addressing, previous, back and forth ----------
 # Config: workspace "mail" (no block) and workspace "web" (block), workspace-auto-back-and-forth in input.
-$log8 = Join-Path $D 'wiri.stderr8.log'
+$log8 = Join-Path $D 'panereel.stderr8.log'
 $h8Config = @"
 input {
     mod-key "ctrl-alt"
@@ -1701,8 +1701,8 @@ binds {
     Mod+F5 focus-workspace 9
 }
 "@
-Stop-WiriGracefully $w 'h8'
-$w8 = Start-WiriWithConfig $h8Config $log8
+Stop-PaneReelGracefully $w 'h8'
+$w8 = Start-PaneReelWithConfig $h8Config $log8
 $w = $w8
 $h8BindWarnings = (LogLines $log8 'Config bind:').Count
 function WsList([string]$tag) {
@@ -1715,7 +1715,7 @@ function WsList([string]$tag) {
     if ($null -eq $primary) { return $all }
     return @($all | Where-Object { [int64]$_.monitor_id -eq $primary })
 }
-# The engine's monitor id of the Windows primary display, from wiri's own monitor list.  Cached: the
+# The engine's monitor id of the Windows primary display, from panereel's own monitor list.  Cached: the
 # answer cannot change without a display change, which is itself a new run of the phase.
 $primaryMonitorIdCache = $null
 function PrimaryMonitorId {
@@ -1732,7 +1732,7 @@ $h8Names = @($wl | ForEach-Object { $_.name })
 # mail and web exist from the start ("web" is empty), the empty workspace below them is the third
 $h8NamedExist = ($wl.Count -eq 3) -and ($h8Names[0] -eq 'mail') -and ($h8Names[1] -eq 'web') -and ($wl[1].window_count -eq 0)
 $sf = @()
-foreach ($i in 1..3) { $sf += [TestForms]::Open("wiri-h8-$i", (50 * $i), 100, 220); Start-Sleep -Milliseconds 1500 }
+foreach ($i in 1..3) { $sf += [TestForms]::Open("panereel-h8-$i", (50 * $i), 100, 220); Start-Sleep -Milliseconds 1500 }
 Start-Sleep -Seconds 1
 Shot 'h8-01-three-forms-on-mail'
 
@@ -1782,10 +1782,10 @@ Start-Sleep -Milliseconds 1500
 # No config file: the only thing under test is what the shipped defaults do. The generated config
 # opts in to the built-in keymap with `extend-defaults` (a decoded `binds {}` counts alone otherwise),
 # so a first run must still register every default chord.
-$log9 = Join-Path $D 'wiri.stderr9.log'
-Stop-WiriGracefully $w 'h9'
+$log9 = Join-Path $D 'panereel.stderr9.log'
+Stop-PaneReelGracefully $w 'h9'
 Remove-Item $cfg -Force -ErrorAction SilentlyContinue
-$w9 = Start-Wiri $log9 ($log9 + '.out')
+$w9 = Start-PaneReel $log9 ($log9 + '.out')
 Start-Sleep -Seconds 4
 $w = $w9
 # The monitor the fixtures are on (the primary).  This used to be the virtual screen, which on a
@@ -1797,8 +1797,8 @@ $h9FailedHotkeys = (LogLines $log9 'FAIL hotkey').Count
 $h9RegisteredHotkeys = (LogLines $log9 'OK hotkey').Count
 
 # --- the key above Tab takes the place of Ctrl+Alt+Tab: back to the window that had the focus before
-$h9A = [TestForms]::Open('wiri-h9-a', 40, 120, 200); Start-Sleep -Milliseconds 1500
-$h9B = [TestForms]::Open('wiri-h9-b', 200, 120, 40); Start-Sleep -Milliseconds 1800
+$h9A = [TestForms]::Open('panereel-h9-a', 40, 120, 200); Start-Sleep -Milliseconds 1500
+$h9B = [TestForms]::Open('panereel-h9-b', 200, 120, 40); Start-Sleep -Milliseconds 1800
 FocusForm $h9A
 $h9FocusedA = ([LT]::GetForegroundWindow() -eq $h9A)
 Chord 'ctrl+alt+grave'; Start-Sleep -Milliseconds 1400
@@ -1830,12 +1830,12 @@ Start-Sleep -Milliseconds 1500
 $topBefore9 = [LT]::TopLevel()
 $cons9 = @()
 foreach ($i in 1..3) {
-    $cons9 += Start-Process -FilePath cmd.exe -ArgumentList '/k', "title wiri-h9-con-$i" -PassThru
+    $cons9 += Start-Process -FilePath cmd.exe -ArgumentList '/k', "title panereel-h9-con-$i" -PassThru
     Start-Sleep -Milliseconds 1600
 }
 Start-Sleep -Seconds 4
 # (an elevated console's title starts with "Administrator: ", as on the hosted CI runners)
-$wts9 = @(NewTopLevel $topBefore9 | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Title($_) -like '*wiri-h9-con-*') })
+$wts9 = @(NewTopLevel $topBefore9 | Where-Object { [LT]::IsWindowVisible($_) -and ([LT]::Title($_) -like '*panereel-h9-con-*') })
 $h9TerminalsOpened = ($wts9.Count -eq 3)
 $r9 = @($wts9 | ForEach-Object { Rc $_ })
 Set-Content (Join-Path $D 'h9-terminal-rects.json') ($r9 | ConvertTo-Json)
@@ -1850,12 +1850,12 @@ for ($a = 0; $a -lt $on9.Count; $a++) { for ($b = $a + 1; $b -lt $on9.Count; $b+
 foreach ($c in $cons9) { if (-not $c.HasExited) { Stop-Process -Id $c.Id -Force } }
 Start-Sleep -Seconds 2
 
-# --- a crash does not cost the windows their old places: wiri dies with some of them parked below the screen, is started
-# --- again, and `quit` puts every window back where it was before the first wiri touched it (it used to pile them up in
+# --- a crash does not cost the windows their old places: panereel dies with some of them parked below the screen, is started
+# --- again, and `quit` puts every window back where it was before the first panereel touched it (it used to pile them up in
 # --- the middle of the screen)
 $cf = @()
 foreach ($i in 1..4) {
-    $cf += [TestForms]::Open("wiri-h9-crash-$i", (40 * $i), 140, (230 - 40 * $i))
+    $cf += [TestForms]::Open("panereel-h9-crash-$i", (40 * $i), 140, (230 - 40 * $i))
     Start-Sleep -Milliseconds 1400
     $null = Ctl "h9-width-$i" @('set-column-width', '700')     # wide columns: the first ones scroll out of view and are parked
     Start-Sleep -Milliseconds 500
@@ -1864,7 +1864,7 @@ Start-Sleep -Seconds 2
 $h9Initial = @{}
 foreach ($f in $cf) { $t = [LT]::Title($f); $h9Initial[$t] = [TestForms]::Initial[$t] }
 $h9Parked = @($cf | Where-Object { (Rc $_).T -ge $sb.Height }).Count
-$hj = Join-Path $wiriData 'hidden.json'
+$hj = Join-Path $panereelData 'hidden.json'
 function H9Originals() {
     if (-not (Test-Path $hj)) { return 0 }
     try {
@@ -1877,19 +1877,19 @@ $h9OriginalsBefore = H9Originals
 if (Test-Path $hj) { Copy-Item $hj (Join-Path $D 'h9-hidden-before-the-crash.json') -Force }
 Stop-Process -Id $w.Id -Force            # a crash: nothing is put back
 Start-Sleep -Seconds 2
-$h9MovedByWiri = 0
+$h9MovedByPaneReel = 0
 foreach ($f in $cf) {
     $init = $h9Initial[[LT]::Title($f)]
     $r = New-Object LT+RECT; [void][LT]::GetWindowRect($f, [ref]$r)
-    if ($r.L -ne $init.L -or $r.T -ne $init.T) { $h9MovedByWiri++ }
+    if ($r.L -ne $init.L -or $r.T -ne $init.T) { $h9MovedByPaneReel++ }
 }
 Shot 'h9-04-after-the-crash'
-$log9b = Join-Path $D 'wiri.stderr9b.log'
-$w9b = Start-Wiri $log9b ($log9b + '.out')
+$log9b = Join-Path $D 'panereel.stderr9b.log'
+$w9b = Start-PaneReel $log9b ($log9b + '.out')
 Start-Sleep -Seconds 5
 $h9OriginalsAfterRestart = H9Originals
 if (Test-Path $hj) { Copy-Item $hj (Join-Path $D 'h9-hidden-after-the-restart.json') -Force }
-Stop-WiriGracefully $w9b 'h9b'
+Stop-PaneReelGracefully $w9b 'h9b'
 $h9Restored = 0
 $h9RestoredRects = @()
 foreach ($f in $cf) {
@@ -1904,16 +1904,16 @@ $h9RecordGoneAfterQuit = -not (Test-Path $hj)
 foreach ($f in $cf) { [TestForms]::CloseForm($f) }
 Start-Sleep -Milliseconds 1500
 # the instance that is left running for the rest of the script
-$log9c = Join-Path $D 'wiri.stderr9c.log'
-$w = Start-Wiri $log9c ($log9c + '.out')
+$log9c = Join-Path $D 'panereel.stderr9c.log'
+$w = Start-PaneReel $log9c ($log9c + '.out')
 Start-Sleep -Seconds 4
 
 # ---- H11: hide-method "cloak" - the windows of another workspace stay visible to the system but are not drawn ---------
 # The default (hide) is what every phase above ran with; this one asks for the shell's cloak.  The windows are plain-coloured
 # forms, so "not drawn" is read off the screenshot: not one pixel of their colour is left.  "In Alt+Tab and on the taskbar" is
 # what the shell itself says (IApplicationView::GetShowInSwitchers), and "Alt+Tab to a window" is the shell's own call
-# (IApplicationView::SwitchTo) - the same interfaces wiri cloaks with, reached from this script through COM interop.
-$log11 = Join-Path $D 'wiri.stderr11.log'
+# (IApplicationView::SwitchTo) - the same interfaces panereel cloaks with, reached from this script through COM interop.
+$log11 = Join-Path $D 'panereel.stderr11.log'
 # (a third of the view per column, so that the three forms are drawn side by side on any screen: with niri's
 # default the windows keep their own width, and two of them fill a 1024 px screen)
 $h11Config = @"
@@ -1922,14 +1922,14 @@ layout {
     default-column-width { proportion 0.33333; }
 }
 "@
-Stop-WiriGracefully $w 'h11'
-$w11 = Start-WiriWithConfig $h11Config $log11
+Stop-PaneReelGracefully $w 'h11'
+$w11 = Start-PaneReelWithConfig $h11Config $log11
 $w = $w11
 $h11Warnings = (LogLines $log11 'hide-method').Count + (LogLines $log11 'does not offer the shell').Count
 $h11Colors = @(@(255, 0, 255), @(0, 255, 255), @(255, 255, 0))
 $cf11 = @()
 foreach ($i in 0..2) {
-    $cf11 += [TestForms]::Open("wiri-h11-$($i + 1)", $h11Colors[$i][0], $h11Colors[$i][1], $h11Colors[$i][2])
+    $cf11 += [TestForms]::Open("panereel-h11-$($i + 1)", $h11Colors[$i][0], $h11Colors[$i][1], $h11Colors[$i][2])
     Start-Sleep -Milliseconds 1500
 }
 Start-Sleep -Seconds 2
@@ -1953,7 +1953,7 @@ $h11Cloaked = H11Cloaked
 $h11Visible = H11Visible
 $h11InSwitchersAway = H11InSwitchers
 $h11DrawnAway = H11Drawn 'h11-02-forms-cloaked'
-$hj11 = Join-Path $wiriData 'hidden.json'
+$hj11 = Join-Path $panereelData 'hidden.json'
 $h11RecordedCloaked = 0
 if (Test-Path $hj11) {
     try {
@@ -1976,20 +1976,20 @@ $h11VisibleAfterAltTab = H11Visible
 $h11DrawnAfterAltTab = H11Drawn 'h11-03-after-alt-tab'
 $null = Ctl 'h11-windows-after-alt-tab' @('--json', 'window-list')
 
-# away again, then wiri dies: the windows stay cloaked (nobody is left to show them)
+# away again, then panereel dies: the windows stay cloaked (nobody is left to show them)
 $null = Ctl 'h11-ws2-again' @('switch-workspace', '2'); Start-Sleep -Milliseconds 2500
 $h11CloakedBeforeCrash = H11Cloaked
 Stop-Process -Id $w.Id -Force
 Start-Sleep -Seconds 2
 $h11CloakedWhileDead = H11Cloaked
-$h11DrawnWhileDead = H11Drawn 'h11-04-wiri-dead'
-# started again, wiri shows (uncloaks) what the dead one had hidden; it tiles in its own order, so only the windows in view are drawn
-$log11b = Join-Path $D 'wiri.stderr11b.log'
-$w11b = Start-Wiri $log11b ($log11b + '.out')
+$h11DrawnWhileDead = H11Drawn 'h11-04-panereel-dead'
+# started again, panereel shows (uncloaks) what the dead one had hidden; it tiles in its own order, so only the windows in view are drawn
+$log11b = Join-Path $D 'panereel.stderr11b.log'
+$w11b = Start-PaneReel $log11b ($log11b + '.out')
 Start-Sleep -Seconds 5
 $h11CloakedAfterRestart = H11Cloaked
 $h11VisibleAfterRestart = H11Visible
-# Which forms are in view depends on how many other windows the new wiri tiles before them; the focused one is.
+# Which forms are in view depends on how many other windows the new panereel tiles before them; the focused one is.
 $null = Ctl 'h11-focus-after-restart' @('focus-window', [string][int64]$cf11[0]); Start-Sleep -Milliseconds 1500
 $h11DrawnAfterRestart = H11Drawn 'h11-05-after-restart'
 
@@ -1997,7 +1997,7 @@ $h11DrawnAfterRestart = H11Drawn 'h11-05-after-restart'
 $null = Ctl 'h11-ws2-third' @('switch-workspace', '2'); Start-Sleep -Milliseconds 2500
 $h11CloakedBeforeQuit = H11Cloaked
 $h11VisibleBeforeQuit = H11Visible
-Stop-WiriGracefully $w11b 'h11b'
+Stop-PaneReelGracefully $w11b 'h11b'
 Start-Sleep -Milliseconds 1500
 $h11CloakedAfterQuit = H11Cloaked
 $h11VisibleAfterQuit = H11Visible
@@ -2018,8 +2018,8 @@ foreach ($f in $cf11) { [TestForms]::CloseForm($f) }
 Start-Sleep -Milliseconds 1500
 # the instance that is left running for the rest of the script: the default method again
 Remove-Item $cfg -Force -ErrorAction SilentlyContinue
-$log11c = Join-Path $D 'wiri.stderr11c.log'
-$w = Start-Wiri $log11c ($log11c + '.out')
+$log11c = Join-Path $D 'panereel.stderr11c.log'
+$w = Start-PaneReel $log11c ($log11c + '.out')
 Start-Sleep -Seconds 4
 
 # ---- H12: the KDL config - niri's binds block loads as written, a mistake is reported with its place and the last good -----
@@ -2027,7 +2027,7 @@ Start-Sleep -Seconds 4
 # The Phase A windows are still open; the binds write marker lines (cmd.exe appending to a file) so that "the bind ran" and
 # "how many times" can be read back.  Everything is written the way a niri user would: a binds block with braces, raw strings,
 # properties (repeat=false, cooldown-ms=, hotkey-overlay-title=), a /- commented bind and a block comment.
-$log12 = Join-Path $D 'wiri.stderr12.log'
+$log12 = Join-Path $D 'panereel.stderr12.log'
 $f12 = @{ bind = (Join-Path $pdir 'h12-bind.txt'); cool = (Join-Path $pdir 'h12-cool.txt'); once = (Join-Path $pdir 'h12-once.txt');
           rep = (Join-Path $pdir 'h12-rep.txt'); new = (Join-Path $pdir 'h12-new.txt'); inc = (Join-Path $pdir 'h12-inc.txt');
           bom = (Join-Path $pdir 'h12-bom.txt'); u16 = (Join-Path $pdir 'h12-u16.txt'); extra = (Join-Path $pdir 'h12-extra.kdl') }
@@ -2050,7 +2050,7 @@ function H12Binds([string]$tag) {
     try { return @(($raw | ConvertFrom-Json).result) } catch { return @() }
 }
 function H12Has($entries, [int]$vkCode) { return (@($entries | Where-Object { $_.vk_code -eq $vkCode -and $_.modifiers -eq 3 }).Count -ge 1) }
-# wiri-ctl called directly: the exit code and the text are the point, so the step list is left alone
+# panereel-ctl called directly: the exit code and the text are the point, so the step list is left alone
 function CtlRaw([string[]]$ctlArgs) {
     $outFile = Join-Path $D ('h12-raw-' + [guid]::NewGuid().ToString('N') + '.txt')
     $p = Start-Process -FilePath $ctl -ArgumentList $ctlArgs -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -WindowStyle Hidden -PassThru
@@ -2089,8 +2089,8 @@ binds {
     /* a block comment */ Mod+F6 { focus-workspace "2"; }
 }
 "@
-Stop-WiriGracefully $w 'h12'
-$w12 = Start-WiriWithConfig $h12Good $log12
+Stop-PaneReelGracefully $w 'h12'
+$w12 = Start-PaneReelWithConfig $h12Good $log12
 $w = $w12
 Shot 'h12-01-niri-config-loaded'
 $h12b = H12Binds 'h12-bindings-good'
@@ -2116,7 +2116,7 @@ $h12Once = MarkerLines $f12.once
 HoldChord 'ctrl+alt+f5' 6; Start-Sleep -Milliseconds 1500
 $h12Rep = MarkerLines $f12.rep
 
-# wiri-ctl validate-config: the niri file is fine (the options wiri lacks are warnings), a mistake names its line and column
+# panereel-ctl validate-config: the niri file is fine (the options panereel lacks are warnings), a mistake names its line and column
 $h12GoodFile = Join-Path $pdir 'h12-good.kdl'
 [IO.File]::WriteAllText($h12GoodFile, ($h12Good + "`nprefer-no-csd`nhotkey-overlay { skip-at-startup }`n"), $utf8NoBom)
 $h12BadFile = Join-Path $pdir 'h12-bad.kdl'
@@ -2204,7 +2204,7 @@ Start-Sleep -Milliseconds 2200
 $h12b = H12Binds 'h12-bindings-include-edited'
 $h12IncludeWatched = (H12Has $h12b 0x78) -and -not (H12Has $h12b 0x75)
 
-# wiri-ctl reload-config tells what is wrong with the file (the same parser)
+# panereel-ctl reload-config tells what is wrong with the file (the same parser)
 [IO.File]::WriteAllText($cfg, $h12BadText, $utf8NoBom)
 Start-Sleep -Milliseconds 2200
 $rBad = CtlRaw @('reload-config')
@@ -2213,12 +2213,12 @@ $h12ReloadCommandSaysWhy = ($rBad.rc -ne 0) -and ($rBad.text -match 'config\.kdl
 
 if ($evProc -and -not $evProc.HasExited) { Stop-Process -Id $evProc.Id -Force }
 
-# a config with a mistake at startup: wiri starts with its defaults and says why
+# a config with a mistake at startup: panereel starts with its defaults and says why
 $h12BadStart = "input {`n    repeat-delay 250`n    repeat-rat 25`n}`n"
-Stop-WiriGracefully $w 'h12b'
-$log12b = Join-Path $D 'wiri.stderr12b.log'
+Stop-PaneReelGracefully $w 'h12b'
+$log12b = Join-Path $D 'panereel.stderr12b.log'
 [IO.File]::WriteAllText($cfg, $h12BadStart, $utf8NoBom)
-$w12b = Start-Wiri $log12b ($log12b + '.out')
+$w12b = Start-PaneReel $log12b ($log12b + '.out')
 Start-Sleep -Seconds 3
 Shot 'h12-03-bad-config-at-startup'
 Start-Sleep -Seconds 2
@@ -2239,18 +2239,18 @@ $h12Values = [ordered]@{
 }
 $h12Values | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $D 'h12-values.json')
 # the instance that is left running for the rest of the script: the default config again
-Stop-WiriGracefully $w12b 'h12c'
+Stop-PaneReelGracefully $w12b 'h12c'
 Remove-Item $cfg -Force -ErrorAction SilentlyContinue
-$log12c = Join-Path $D 'wiri.stderr12c.log'
-$w = Start-Wiri $log12c ($log12c + '.out')
+$log12c = Join-Path $D 'panereel.stderr12c.log'
+$w = Start-PaneReel $log12c ($log12c + '.out')
 Start-Sleep -Seconds 4
 
 # ---- H13: window rules that act -------------------------------------------------------------------------------------
 # One config in niri's syntax, then windows whose titles the rules match.  What a rule did is read from the screen: the visible
 # rectangle of the window (DWM's extended frame bounds), the alpha it is drawn with (GetLayeredWindowAttributes), the workspace
-# `wiri-ctl windows` reports for it, whether it is visible and which window has the foreground.  Every test window is a form of
+# `panereel-ctl windows` reports for it, whether it is visible and which window has the foreground.  Every test window is a form of
 # this PowerShell process, so `app-id` has the process name `powershell.exe` to match.
-$log13 = Join-Path $D 'wiri.stderr13.log'
+$log13 = Join-Path $D 'panereel.stderr13.log'
 $h13Monitors = Ctl 'h13-monitors' @('--json', 'list-monitors')
 $h13Output = ''
 try { $h13Output = [string]@(($h13Monitors | ConvertFrom-Json).result)[0].name } catch { }
@@ -2337,8 +2337,8 @@ window-rule {
 }
 '@
 $h13Config = $h13Template.Replace('@OUTPUT@', $h13Output)
-Stop-WiriGracefully $w 'h13'
-$w13 = Start-WiriWithConfig $h13Config $log13
+Stop-PaneReelGracefully $w 'h13'
+$w13 = Start-PaneReelWithConfig $h13Config $log13
 $w = $w13
 $h13Issues = (LogLines $log13 ': error: ').Count + (LogLines $log13 ': warning: ').Count
 $h13View = $swa.Width - 20            # the work area less the 10 px outer gap on each side
@@ -2449,7 +2449,7 @@ $lq = WinList 'h13-windows-quiet'
 $h13QuietKeepsFocus = ([LT]::GetForegroundWindow() -eq $fA)
 $h13QuietIsTiled = ($null -ne (WinOf $lq $h13Q)) -and ((WinOf $lq $h13Q).column -ge 0) -and ((WinOf $lq $h13Q).workspace -eq 1)
 
-# (k) open-on-output: the name wiri-ctl list-monitors gives places the window, one that no monitor has is ignored
+# (k) open-on-output: the name panereel-ctl list-monitors gives places the window, one that no monitor has is ignored
 $h13OutOk = H13Open 'h13-out-ok' 20;  $h13All += $h13OutOk
 $h13OutNo = H13Open 'h13-out-no' 40;  $h13All += $h13OutNo
 $h13OutputNameReported = ($h13Output -match '^\\\\\.\\DISPLAY\d+$')
@@ -2474,17 +2474,17 @@ $h13Values | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $D 'h13-values.jso
 foreach ($h in $h13All) { [TestForms]::CloseForm($h) }
 Start-Sleep -Milliseconds 2000
 # the instance that is left running for the rest of the script: the default config again
-Stop-WiriGracefully $w13 'h13b'
+Stop-PaneReelGracefully $w13 'h13b'
 Remove-Item $cfg -Force -ErrorAction SilentlyContinue
-$log13b = Join-Path $D 'wiri.stderr13b.log'
-$w = Start-Wiri $log13b ($log13b + '.out')
+$log13b = Join-Path $D 'panereel.stderr13b.log'
+$w = Start-PaneReel $log13b ($log13b + '.out')
 Start-Sleep -Seconds 4
 
 # ---- H14: fullscreen and maximize: the window keeps its place in the strip -------------------------------------------
 # A fullscreen or maximized window stays a participant of the strip (niri): its column stays, the neighbours are not hidden
 # (they stay in Alt+Tab) but out of the way, focusing one of them scrolls the fullscreen window away, the shell is told
 # (the taskbar goes), and an application that goes fullscreen or maximizes itself is followed instead of fought.
-$log14 = Join-Path $D 'wiri.stderr14.log'
+$log14 = Join-Path $D 'panereel.stderr14.log'
 $h14Config = @'
 input {
     mod-key "ctrl-alt"
@@ -2500,8 +2500,8 @@ window-rule {
     open-maximized-to-edges true
 }
 '@
-Stop-WiriGracefully $w 'h14'
-$w14 = Start-WiriWithConfig $h14Config $log14
+Stop-PaneReelGracefully $w 'h14'
+$w14 = Start-PaneReelWithConfig $h14Config $log14
 $w = $w14
 $h14Issues = (LogLines $log14 ': error: ').Count + (LogLines $log14 ': warning: ').Count
 $h14All = @()
@@ -2559,7 +2559,7 @@ $null = Ctl 'h14-maximize-off' @('action', 'maximize-window-to-edges'); Start-Sl
 $rm2 = Rc $g1
 $h14MaxToggles = ($rm2.W -lt ($swa.Width - 100)) -and ((WinOf (WinList 'h14-windows-unmaximized') $g1).maximized -eq $false)
 
-# (c) the maximize button of the title bar (SC_MAXIMIZE): wiri takes the native state away and keeps the window maximized
+# (c) the maximize button of the title bar (SC_MAXIMIZE): panereel takes the native state away and keeps the window maximized
 # to the edges; the button again gives the window its tile back
 function MaximizeButton($h) { [void][LT]::PostMessage($h, 0x0112, [IntPtr]0xF030, [IntPtr]::Zero) }
 FocusForm $g3
@@ -2604,17 +2604,17 @@ Start-Sleep -Milliseconds 2000
 
 # ---- H15: IPC parity (Phase 2A item 4): niri's event stream and actions with niri's arguments ---------------------------
 # A client that subscribes is told the state first (workspaces, windows, overview, config) and then what changes; every change
-# that a key, wiri-ctl, an application or a config reload makes is told once, as niri's events; wiri-ctl action (and the typed
+# that a key, panereel-ctl, an application or a config reload makes is told once, as niri's events; panereel-ctl action (and the typed
 # JSON request behind it) takes niri's arguments, quoted words, and --id for the window to act on.
-$log15 = Join-Path $D 'wiri.stderr15.log'
+$log15 = Join-Path $D 'panereel.stderr15.log'
 $h15Config = @'
 input {
     mod-key "ctrl-alt"
 }
 workspace "chat"
 '@
-Stop-WiriGracefully $w14 'h15'
-$w15 = Start-WiriWithConfig $h15Config $log15
+Stop-PaneReelGracefully $w14 'h15'
+$w15 = Start-PaneReelWithConfig $h15Config $log15
 $w = $w15
 $h15Issues = (LogLines $log15 ': error: ').Count + (LogLines $log15 ': warning: ').Count
 $h15All = @()
@@ -2622,7 +2622,7 @@ $k1 = [TestForms]::Open('h15-1', 60, 120, 200);  Start-Sleep -Milliseconds 2200;
 $k2 = [TestForms]::Open('h15-2', 60, 180, 110);  Start-Sleep -Milliseconds 2200; $h15All += $k2
 $k3 = [TestForms]::Open('h15-3', 200, 120, 60);  Start-Sleep -Milliseconds 2200; $h15All += $k3
 
-# The events as objects, in the order they came; wiri-ctl events --stream writes one JSON object per line.
+# The events as objects, in the order they came; panereel-ctl events --stream writes one JSON object per line.
 function EvList([string]$file) {
     $out = New-Object System.Collections.Generic.List[object]
     if (Test-Path $file) {
@@ -2646,7 +2646,7 @@ function H15Step([scriptblock]$act, [int]$settleMs) {
 }
 # A request written to the pipe as it is, the way a client in another language sends it.
 function PipeRequest([string]$json) {
-    $pipeName = WiriPipeName
+    $pipeName = PaneReelPipeName
     $c = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipeName, [System.IO.Pipes.PipeDirection]::InOut)
     try {
         $c.Connect(5000)
@@ -2781,7 +2781,7 @@ FocusForm $k1
 # observation still in flight can leave the stream on k3 and dedup its return.
 # The OS now and then raises no EVENT_SYSTEM_FOREGROUND for a successful SetForegroundWindow
 # (aa6c884: the single activation of k1 got no notification, so managed and stream focus stayed
-# on k3 for 8 s while the OS foreground was k1, and no later event for k1 ever came; the wiri
+# on k3 for 8 s while the OS foreground was k1, and no later event for k1 ever came; the panereel
 # logs of the r3 run show one more activation without any foreground notice, at another place).
 # Repeating focus-window on the window that already is foreground sends no new notification, so
 # when managed focus has not followed after 1.5 s the precondition is re-created with real
@@ -2872,7 +2872,7 @@ $new = @(H15Step { $null = Ctl 'h15-reload' @('reload-config') } 2200)
 $h15Reload = @(EvOf $new 'config_loaded')
 $h15ReloadTold = ($h15Reload.Count -ge 1) -and ($h15Reload[0].data.failed -eq $false)
 
-# (n) a window that opens and closes: announced with its fields (and by wiri's own window_opened), and closed by id and by handle
+# (n) a window that opens and closes: announced with its fields (and by panereel's own window_opened), and closed by id and by handle
 $k4 = $null
 $new = @(H15Step { $script:k4 = [TestForms]::Open('h15-4', 160, 60, 160) } 2600)
 $h15All += $k4
@@ -2915,10 +2915,10 @@ $h15Values = [ordered]@{
 $h15Values | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $D 'h15-values.json')
 foreach ($h in $h15All) { if ([LT]::IsWindow($h)) { [TestForms]::CloseForm($h) } }
 Start-Sleep -Milliseconds 2000
-Stop-WiriGracefully $w15 'h15b'
+Stop-PaneReelGracefully $w15 'h15b'
 Remove-Item $cfg -Force -ErrorAction SilentlyContinue
-$log15b = Join-Path $D 'wiri.stderr15b.log'
-$w = Start-Wiri $log15b ($log15b + '.out')
+$log15b = Join-Path $D 'panereel.stderr15b.log'
+$w = Start-PaneReel $log15b ($log15b + '.out')
 Start-Sleep -Seconds 4
 
 # ---- Phase D: close one window, quit -----------------------------------------------------------
@@ -2956,15 +2956,15 @@ foreach ($f in $ctlOut) {
     if ($t) { $t = $t.TrimStart([char]0xFEFF) }
     if ($t -and ($t -match '[^\u0000-\u007F]')) { $ctlNonAscii++ }
 }
-$wiriLog = Join-Path $wiriData 'wiri.log'
+$panereelLog = Join-Path $panereelData 'panereel.log'
 $allLogs = @($log1, $log2)
 $summary = [ordered]@{
     settle_positioning_per_s = $settleRate
-    test_windows_moved_by_wiri = $formsTiled
+    test_windows_moved_by_panereel = $formsTiled
     ctl_timeouts = @($steps | Where-Object { $_.rc -eq 'timeout' }).Count
     unknown_key_warnings = (($allLogs | ForEach-Object { (LogLines $_ 'unknown key').Count } | Measure-Object -Sum).Sum)
     config_bind_warnings = (($allLogs | ForEach-Object { (LogLines $_ 'Config bind:').Count } | Measure-Object -Sum).Sum)
-    wiri_exited_on_quit = -not $alive
+    panereel_exited_on_quit = -not $alive
     windows_visible_after_quit = $visibleAfterQuit
     windows_expected_after_quit = @($remaining).Count
     # --- added: layout of the three windows
@@ -2983,14 +2983,14 @@ $summary = [ordered]@{
     activation_failure_lines = ((LogLines $log1 'Could not bring').Count + (LogLines $log1 'failed to bring').Count)
     activation_ok_lines = (LogLines $log1 'activate_window:').Count
     # --- added: console / output / logging
-    wiri_subsystem = $subsystem
-    wiri_ctl_subsystem = $ctlSubsystem
-    wiri_visible_windows_of_its_own = $wiriNewWindows
-    wiri_new_console_windows_at_start = $wiriNewConsole
-    wiri_exe_titled_windows_listed = @(Get-Content (Join-Path $D '02-windows.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'wiri\.exe' }).Count
+    panereel_subsystem = $subsystem
+    panereel_ctl_subsystem = $ctlSubsystem
+    panereel_visible_windows_of_its_own = $panereelNewWindows
+    panereel_new_console_windows_at_start = $panereelNewConsole
+    panereel_exe_titled_windows_listed = @(Get-Content (Join-Path $D '02-windows.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'panereel\.exe' }).Count
     ctl_output_files_with_non_ascii = $ctlNonAscii
-    wiri_log_exists = (Test-Path $wiriLog)
-    wiri_log_bytes = $(if (Test-Path $wiriLog) { (Get-Item $wiriLog).Length } else { 0 })
+    panereel_log_exists = (Test-Path $panereelLog)
+    panereel_log_bytes = $(if (Test-Path $panereelLog) { (Get-Item $panereelLog).Length } else { 0 })
     ctl_max_ms = (($steps | Where-Object { $_.ms } | Measure-Object -Property ms -Maximum).Maximum)
     ctl_max_ms_while_an_app_hung = $hungMaxMs
     ctl_failures_while_an_app_hung = $hungFailures
@@ -2999,7 +2999,7 @@ $summary = [ordered]@{
     windows_hidden_on_workspace_2 = $hiddenOnWs2
     windows_visible_back_on_workspace_1 = $visibleOnWs1
     hidden_json_written_before_kill = $hiddenJsonBeforeKill
-    windows_hidden_while_wiri_dead = $hiddenWhileDead
+    windows_hidden_while_panereel_dead = $hiddenWhileDead
     windows_visible_after_restart = $visibleAfterRestart
     hidden_json_present_after_restart = $hiddenJsonAfterRestart
     # --- added: real key presses
@@ -3129,8 +3129,8 @@ $summary = [ordered]@{
     h7_set_window_height_percent = $h7WindowHeightPercent
     h7_set_window_height_minus_percent = $h7WindowHeightAdjust
     h7_reset_window_height = $h7WindowHeightReset
-    h7_wiri_ctl_set_column_width = $h7CtlSetColumnWidth
-    h7_wiri_ctl_set_column_width_minus_percent = $h7CtlSetColumnWidthMinus
+    h7_panereel_ctl_set_column_width = $h7CtlSetColumnWidth
+    h7_panereel_ctl_set_column_width_minus_percent = $h7CtlSetColumnWidthMinus
     # --- Phase 1 / H8: the workspace model
     h8_config_bind_warnings = $h8BindWarnings
     h8_named_workspaces_exist_from_the_start = $h8NamedExist
@@ -3154,9 +3154,9 @@ $summary = [ordered]@{
     h9_tile_after_fullscreen_is_aligned_with_its_neighbour = $h9TileAfterFullscreenAligned
     h9_three_terminals_opened = $h9TerminalsOpened
     h9_overlapping_terminal_pairs = $h9Overlaps
-    h9_a_window_was_parked_when_wiri_died = ($h9Parked -ge 1)
+    h9_a_window_was_parked_when_panereel_died = ($h9Parked -ge 1)
     h9_originals_recorded_before_the_crash = ($h9OriginalsBefore -eq $cf.Count)
-    h9_wiri_had_moved_the_windows_before_the_crash = ($h9MovedByWiri -ge 3)
+    h9_panereel_had_moved_the_windows_before_the_crash = ($h9MovedByPaneReel -ge 3)
     h9_originals_survive_the_restart = ($h9OriginalsAfterRestart -eq $cf.Count)
     h9_every_window_back_where_it_was_after_crash_and_quit = ($h9Restored -eq $cf.Count)
     h9_record_gone_after_a_graceful_quit = $h9RecordGoneAfterQuit
@@ -3170,8 +3170,8 @@ $summary = [ordered]@{
     h11_hidden_json_marks_them_cloaked = ($h11RecordedCloaked -eq 3)
     h11_alt_tab_changed_the_foreground_window = ($h11ForegroundNow -ne $h11ForegroundBefore)
     h11_alt_tab_to_a_cloaked_window_brings_its_workspace = ((@($h11CloakedAfterAltTab | Where-Object { $_ -eq 0 }).Count -eq 3) -and (@($h11DrawnAfterAltTab | Where-Object { $_ -gt 1000 }).Count -eq 3))
-    h11_windows_stay_cloaked_when_wiri_dies = ((@($h11CloakedBeforeCrash | Where-Object { $_ -gt 0 }).Count -eq 3) -and (@($h11CloakedWhileDead | Where-Object { $_ -gt 0 }).Count -eq 3) -and (@($h11DrawnWhileDead | Where-Object { $_ -eq 0 }).Count -eq 3))
-    h11_restart_uncloaks_what_the_dead_wiri_hid = ((@($h11CloakedAfterRestart | Where-Object { $_ -eq 0 }).Count -eq 3) -and (@($h11VisibleAfterRestart | Where-Object { $_ }).Count -eq 3) -and (@($h11DrawnAfterRestart | Where-Object { $_ -gt 1000 }).Count -ge 1))
+    h11_windows_stay_cloaked_when_panereel_dies = ((@($h11CloakedBeforeCrash | Where-Object { $_ -gt 0 }).Count -eq 3) -and (@($h11CloakedWhileDead | Where-Object { $_ -gt 0 }).Count -eq 3) -and (@($h11DrawnWhileDead | Where-Object { $_ -eq 0 }).Count -eq 3))
+    h11_restart_uncloaks_what_the_dead_panereel_hid = ((@($h11CloakedAfterRestart | Where-Object { $_ -eq 0 }).Count -eq 3) -and (@($h11VisibleAfterRestart | Where-Object { $_ }).Count -eq 3) -and (@($h11DrawnAfterRestart | Where-Object { $_ -gt 1000 }).Count -ge 1))
     h11_windows_are_cloaked_again_before_the_quit = ((@($h11CloakedBeforeQuit | Where-Object { $_ -gt 0 }).Count -eq 3) -and (@($h11VisibleBeforeQuit | Where-Object { $_ }).Count -eq 3))
     h11_quit_uncloaks_everything = ((@($h11CloakedAfterQuit | Where-Object { $_ -eq 0 }).Count -eq 3) -and (@($h11VisibleAfterQuit | Where-Object { $_ }).Count -eq 3))
     # --- Phase 2A / H12: the KDL config
@@ -3381,10 +3381,10 @@ $summary = [ordered]@{
 }
 # One lane's unexpected error must not end the run: its gates stay false and the error is recorded.
 function LanePhaseError([string]$lane, $err) { $summary["phase_error_$lane"] = ($err | Out-String).Trim() }
-# Opt-in subset for a targeted desktop run: WIRI_LIVE_ONLY=lane_d,lane_grid,lane_multimon dot-sources
+# Opt-in subset for a targeted desktop run: PANEREEL_LIVE_ONLY=lane_d,lane_grid,lane_multimon dot-sources
 # only the named lanes (the phrase keys above still run in full).  Unset, empty or absent means every
 # lane runs, so the default full cycle is unchanged; the record-live cycle sets nothing.
-$liveOnly = @($env:WIRI_LIVE_ONLY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+$liveOnly = @($env:PANEREEL_LIVE_ONLY -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 function LaneWanted([string]$lane) { return ($liveOnly.Count -eq 0) -or ($liveOnly -contains $lane) }
 if ($liveOnly.Count) { $summary['live_only'] = $liveOnly }
 if (LaneWanted 'lane_a') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-a.ps1') } catch { LanePhaseError 'lane_a' $_ } }
@@ -3426,7 +3426,7 @@ if (LaneWanted 'lane_cfg') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-
 # string, and that invalid title is warned about once at config load.
 if (LaneWanted 'lane_pango') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-pango.ps1') } catch { LanePhaseError 'lane_pango' $_ } }
 # Lane P: pointer-device settings, the hotkey overlay's startup options and the
-# dry-run audit of pointer writes.  Its daemons carry WIRI_POINTER_SETTINGS_DRY_RUN,
+# dry-run audit of pointer writes.  Its daemons carry PANEREEL_POINTER_SETTINGS_DRY_RUN,
 # so nothing here changes this machine's real pointer or touchpad settings.
 if (LaneWanted 'lane_p') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-p.ps1') } catch { LanePhaseError 'lane_p' $_ } }
 if (LaneWanted 'lane_a11y') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-a11y.ps1') } catch { LanePhaseError 'lane_a11y' $_ } }
@@ -3449,7 +3449,7 @@ if (LaneWanted 'lane_overview') { try { . (Join-Path $PSScriptRoot 'live-phases\
 # H96: niri hides the floating layer while the workspace's active window is a fullscreen tile and the floating
 # layer is not active (workspace.rs:1722-1728); focusing a float or leaving fullscreen brings it back in place.
 if (LaneWanted 'lane_dpi_floats') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-dpi-floats.ps1') } catch { LanePhaseError 'lane_dpi_floats' $_ } }
-# H98: wiri's `layout { unified-grid }` extension.  One shared horizontal camera per monitor, x-matched
+# H98: panereel's `layout { unified-grid }` extension.  One shared horizontal camera per monitor, x-matched
 # vertical moves, the eight diagonal actions, the two-arrow chord and the mode-off identity.
 if (LaneWanted 'lane_grid') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-grid.ps1') } catch { LanePhaseError 'lane_grid' $_ } }
 # H99 MULTIMON: two displays of different size and scale (here DISPLAY1 1366x768 at 100% primary and
@@ -3457,7 +3457,7 @@ if (LaneWanted 'lane_grid') { try { . (Join-Path $PSScriptRoot 'live-phases\lane
 # the border/focus-ring/shadow/window-rule projection, the per-output backdrop, the hotkey overlay, the
 # overview's keyboard binds, per-output hot corners, `msg output scale/mode/position/transform`, and a
 # workspace surviving `output off` and coming back with the output.  It changes DISPLAY2 only, only
-# through wiri's own `msg output`, restores it in a finally block, and skips every gate when fewer than
+# through panereel's own `msg output`, restores it in a finally block, and skips every gate when fewer than
 # two displays are present.
 if (LaneWanted 'lane_multimon') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-multimon.ps1') } catch { LanePhaseError 'lane_multimon' $_ } }
 # Lane EVIDENCE: the precise desktop checks that were missing for rows whose behaviour exists
@@ -3474,7 +3474,7 @@ if (LaneWanted 'lane_resize') { try { . (Join-Path $PSScriptRoot 'live-phases\la
 # synthetic pointer device and a real OLE drag); no digitizer hardware is involved.
 if (LaneWanted 'lane_synth') { try { . (Join-Path $PSScriptRoot 'live-phases\lane-synth.ps1') } catch { LanePhaseError 'lane_synth' $_ } }
 # Keep the normal desktop summary unchanged; only the explicit CI mode may omit a dependency gate.
-if ($env:WIRI_LIVE_CI -eq '1') {
+if ($env:PANEREEL_LIVE_CI -eq '1') {
     $summary['ci_skips'] = @(if ($null -eq $spawnWtWindow) {
         [pscustomobject]@{
             gate = 'h2_wt_exe_found_on_path'
@@ -3504,7 +3504,7 @@ $fgEvents | Set-Content -Encoding UTF8 (Join-Path $D 'foreground-log.tsv')
 $summary['foreground_events'] = $fgEvents.Count
 $summary['foreground_elevated_titles'] = @($fgEvents | ForEach-Object { ($_ -split "`t", 4)[3] } |
     Where-Object { $_ -like 'Administrator:*' } | Sort-Object -Unique)
-# A subset run (WIRI_LIVE_ONLY) never dot-sources the other lanes, whose gates therefore keep the
+# A subset run (PANEREEL_LIVE_ONLY) never dot-sources the other lanes, whose gates therefore keep the
 # placeholders this script declares above and would read as failures.  Drop the ones the skipped lane
 # files name, and count them, so nobody mistakes a subset for the full cycle.
 if ($liveOnly.Count -gt 0) {
@@ -3530,5 +3530,5 @@ if ($liveOnly.Count -gt 0) {
 }
 ([pscustomobject]$summary) | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $D 'summary.json')
 if (Test-Path $cfg) { Copy-Item $cfg (Join-Path $D 'config.kdl.last') -Force }
-if (Test-Path $wiriLog) { Copy-Item $wiriLog (Join-Path $D 'wiri.log.copy') -Force }
+if (Test-Path $panereelLog) { Copy-Item $panereelLog (Join-Path $D 'panereel.log.copy') -Force }
 'done' | Set-Content (Join-Path $D 'DONE')

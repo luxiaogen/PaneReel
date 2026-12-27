@@ -10,18 +10,18 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public sealed class WiriOwnedProcess {
+public sealed class PaneReelOwnedProcess {
     internal IntPtr Handle;
     public uint Id { get; internal set; }
     public string Image { get; internal set; }
-    public bool Alive { get { return WiriNativeDesktop.WaitForSingleObject(Handle, 0) == 258; } }
-    public bool Wait(int milliseconds) { return WiriNativeDesktop.WaitForSingleObject(Handle, (uint)milliseconds) == 0; }
+    public bool Alive { get { return PaneReelNativeDesktop.WaitForSingleObject(Handle, 0) == 258; } }
+    public bool Wait(int milliseconds) { return PaneReelNativeDesktop.WaitForSingleObject(Handle, (uint)milliseconds) == 0; }
     public uint ExitCode {
-        get { uint code; if (!WiriNativeDesktop.GetExitCodeProcess(Handle, out code)) throw new Win32Exception(); return code; }
+        get { uint code; if (!PaneReelNativeDesktop.GetExitCodeProcess(Handle, out code)) throw new Win32Exception(); return code; }
     }
 }
 
-public sealed class WiriNativeDesktop : IDisposable {
+public sealed class PaneReelNativeDesktop : IDisposable {
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     private struct StartupInfo {
         public int cb; public string reserved, desktop, title;
@@ -76,14 +76,14 @@ public sealed class WiriNativeDesktop : IDisposable {
     [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern bool GetUserName(StringBuilder name, ref uint size);
 
     private IntPtr desktop;
-    private readonly List<WiriOwnedProcess> owned = new List<WiriOwnedProcess>();
+    private readonly List<PaneReelOwnedProcess> owned = new List<PaneReelOwnedProcess>();
     private readonly HashSet<string> allowedImages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public string Name { get; private set; }
     public readonly List<string> ForcedCleanup = new List<string>();
     public readonly List<string> OwnershipAudit = new List<string>();
-    public WiriNativeDesktop(string id, string[] expectedImages) {
+    public PaneReelNativeDesktop(string id, string[] expectedImages) {
         foreach (string image in expectedImages) allowedImages.Add(Path.GetFullPath(image));
-        Name = "WiriLifecycle-" + id;
+        Name = "PaneReelLifecycle-" + id;
         desktop = CreateDesktop(Name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
         if (desktop == IntPtr.Zero) throw new Win32Exception();
         // There is deliberately no SwitchDesktop or SetThreadDesktop call.
@@ -107,7 +107,7 @@ public sealed class WiriNativeDesktop : IDisposable {
         foreach (char c in name.ToString()) safe.Append((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
             (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' ? c : '_');
         if (safe.Length == 0) safe.Append("user");
-        return @"\\.\pipe\wiri_control_" + safe + "_" + session;
+        return @"\\.\pipe\panereel_control_" + safe + "_" + session;
     }
     public static bool PipeAbsent(string name) {
         if (WaitNamedPipe(name, 1)) return false;
@@ -116,7 +116,7 @@ public sealed class WiriNativeDesktop : IDisposable {
         if (error == 121 || error == 231 || error == 5) return false;
         throw new Win32Exception(error, "Cannot prove pipe is absent: " + name);
     }
-    public WiriOwnedProcess Launch(string image, string[] arguments, IDictionary overrides) {
+    public PaneReelOwnedProcess Launch(string image, string[] arguments, IDictionary overrides) {
         if (!allowedImages.Contains(Path.GetFullPath(image))) throw new ArgumentException("Image was not registered for this fixture.");
         Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry item in Environment.GetEnvironmentVariables()) variables[(string)item.Key] = (string)item.Value;
@@ -141,7 +141,7 @@ public sealed class WiriNativeDesktop : IDisposable {
             if (!CreateProcess(image, command, IntPtr.Zero, IntPtr.Zero, false, 0x08000400, environment,
                 Path.GetDirectoryName(image), ref startup, out info)) throw new Win32Exception();
             CloseHandle(info.thread);
-            WiriOwnedProcess process = new WiriOwnedProcess { Handle=info.process, Id=info.processId, Image=image };
+            PaneReelOwnedProcess process = new PaneReelOwnedProcess { Handle=info.process, Id=info.processId, Image=image };
             owned.Add(process); OwnershipAudit.Add("OWNED launch " + process.Id + " " + process.Image); return process;
         } finally { Marshal.FreeHGlobal(environment); }
     }
@@ -155,8 +155,8 @@ public sealed class WiriNativeDesktop : IDisposable {
                 ProcessEntry entry = new ProcessEntry(); entry.size = (uint)Marshal.SizeOf(entry);
                 bool more = Process32First(snapshot, ref entry);
                 while (more) {
-                    bool known = owned.Exists(delegate(WiriOwnedProcess p) { return p.Id == entry.processId; });
-                    bool liveParent = owned.Exists(delegate(WiriOwnedProcess p) { return p.Id == entry.parentId && p.Alive; });
+                    bool known = owned.Exists(delegate(PaneReelOwnedProcess p) { return p.Id == entry.processId; });
+                    bool liveParent = owned.Exists(delegate(PaneReelOwnedProcess p) { return p.Id == entry.parentId && p.Alive; });
                     if (!known && liveParent) {
                         IntPtr handle = OpenProcess(0x101001, false, entry.processId);
                         if (handle != IntPtr.Zero) {
@@ -168,7 +168,7 @@ public sealed class WiriNativeDesktop : IDisposable {
                                 OwnershipAudit.Add("EXCLUDED descendant " + entry.processId + " parent " + entry.parentId + " " + path);
                                 throw new InvalidOperationException("Unexpected descendant image; it was not adopted or terminated: " + path);
                             }
-                            WiriOwnedProcess child = new WiriOwnedProcess { Handle=handle, Id=entry.processId, Image=path };
+                            PaneReelOwnedProcess child = new PaneReelOwnedProcess { Handle=handle, Id=entry.processId, Image=path };
                             owned.Add(child); unexpected.Add(child.Id + ": " + child.Image); added = true;
                             OwnershipAudit.Add("OWNED descendant " + child.Id + " parent " + entry.parentId + " " + child.Image);
                         }
@@ -181,10 +181,10 @@ public sealed class WiriNativeDesktop : IDisposable {
     }
     private void RequireOwnedWindow(IntPtr window) {
         uint id; GetWindowThreadProcessId(window, out id);
-        if (!IsWindow(window) || !owned.Exists(delegate(WiriOwnedProcess p) { return p.Id == id && p.Alive; }))
+        if (!IsWindow(window) || !owned.Exists(delegate(PaneReelOwnedProcess p) { return p.Id == id && p.Alive; }))
             throw new InvalidOperationException("Window is not owned by a retained live fixture process.");
     }
-    public IntPtr FindWindow(WiriOwnedProcess process, string className) {
+    public IntPtr FindWindow(PaneReelOwnedProcess process, string className) {
         if (!process.Alive) throw new InvalidOperationException("Owned process exited: " + process.Image + " (" + process.ExitCode + ")");
         IntPtr found = IntPtr.Zero;
         EnumDesktopWindows(desktop, delegate(IntPtr window, IntPtr parameter) {
@@ -195,7 +195,7 @@ public sealed class WiriNativeDesktop : IDisposable {
         }, IntPtr.Zero);
         return found;
     }
-    public bool WindowExists(WiriOwnedProcess process, IntPtr window) {
+    public bool WindowExists(PaneReelOwnedProcess process, IntPtr window) {
         if (!owned.Contains(process)) throw new InvalidOperationException("Process is not retained by this fixture.");
         uint id; GetWindowThreadProcessId(window, out id);
         return process.Alive && IsWindow(window) && id == process.Id;
@@ -349,7 +349,7 @@ public sealed class WiriNativeDesktop : IDisposable {
     }
     public void Dispose() {
         try { DiscoverUnexpectedChildren(); } catch (Exception error) { OwnershipAudit.Add("Cleanup discovery: " + error.Message); }
-        foreach (WiriOwnedProcess process in owned) {
+        foreach (PaneReelOwnedProcess process in owned) {
             if (process.Alive) {
                 ForcedCleanup.Add(process.Id + ": " + process.Image);
                 OwnershipAudit.Add("TERMINATE retained " + process.Id + " " + process.Image);

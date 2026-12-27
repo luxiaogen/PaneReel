@@ -36,7 +36,7 @@ pub fn parse_trigger(name: &str) -> Option<Trigger> {
         _ => return None,
     })
 }
-/// The pointer binds wiri adds when `binds { extend-defaults true }` (niri's default
+/// The pointer binds panereel adds when `binds { extend-defaults true }` (niri's default
 /// config binds the same): Mod+wheel switches workspace (with a cooldown so one flick is
 /// one step) and Mod+Shift+wheel or a sideways wheel moves the focus between columns.
 /// A config bind on the same trigger replaces its default.

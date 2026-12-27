@@ -194,7 +194,7 @@ pub const FIELDS: &[FieldSpec] = &[
     FieldSpec {
         key: "unified_grid",
         label: "Share horizontal position across workspaces",
-        hint: "Wiri’s unified-grid layout",
+        hint: "PaneReel’s unified-grid layout",
         page: 4,
         kind: FieldKind::Boolean,
     },
@@ -410,7 +410,7 @@ pub fn changed_fragment(before: &Values, after: &Values) -> Result<String> {
                         depth.push_str(&format!("on {on};\nlift {lift};\n"));
                     }
                 }
-                // `touchpad { off }` only clears wiri's swipe opt-in; the device stays on.
+                // `touchpad { off }` only clears panereel's swipe opt-in; the device stays on.
                 "touchpad_gestures" => touchpad.push_str(&format!("off {};\n", !boolean(value)?)),
                 "hot_corner" => corners.push_str(&format!("off {};\n", !boolean(value)?)),
                 _ => bail!("Unsupported setting"),
@@ -468,7 +468,7 @@ pub const COMMON_ACTIONS: &[&str] = &[
 ];
 
 /// The same built-in chord table used by the manager, with explicit config
-/// chords replacing collisions. This reference also works while Wiri is stopped.
+/// chords replacing collisions. This reference also works while PaneReel is stopped.
 pub fn shortcut_reference(config: &Config) -> String {
     use crate::input::keynames::{ChordIdentity, ChordTrigger};
     let prefix =
@@ -630,7 +630,7 @@ mod tests {
 
     fn compose(source: &str, fragment: &str) -> crate::config::Decoded {
         let dir = std::env::temp_dir().join(format!(
-            "wiri-field-test-{}-{}",
+            "panereel-field-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -4,7 +4,7 @@
 //   DemoNative - the Win32 calls the choreography needs (real key chords, a real
 //                click, window enumeration, the overview host's tile geometry).
 //   DemoApps   - the windows the video shows.  They are ordinary WinForms windows
-//                (wiri tiles them like any other application) painted to look like
+//                (panereel tiles them like any other application) painted to look like
 //                an editor, a terminal, notes, a browser, a file manager, a chat and
 //                a music player.  Nothing here reads a user file or opens a network
 //                connection: every pixel is drawn from the constants below.
@@ -257,7 +257,7 @@ public static class DemoNative
             string title = Title(hwnd);
             if (title.Length == 0) return true;
             string cls = ClassOf(hwnd);
-            if (cls == "Progman" || cls == "Shell_TrayWnd" || cls == "Button" || cls.StartsWith("Wiri")) return true;
+            if (cls == "Progman" || cls == "Shell_TrayWnd" || cls == "Button" || cls.StartsWith("PaneReel")) return true;
             found.Add(hwnd);
             return true;
         }, IntPtr.Zero);
@@ -341,7 +341,7 @@ public static class DemoNative
     }
 
     // "ctrl+alt+left" -> hold each key in order, then release in reverse.  The waits
-    // match the live harness: wiri's low-level hook must see the chord as one press.
+    // match the live harness: panereel's low-level hook must see the chord as one press.
     public static void Chord(string spec)
     {
         string[] parts = spec.ToLowerInvariant().Split('+');
@@ -352,7 +352,7 @@ public static class DemoNative
         for (int i = keys.Length - 1; i >= 0; i--) { Key(keys[i], true); Thread.Sleep(30); }
     }
 
-    public static IntPtr OverviewHost() { return FindWindow("WiriThumbnailOverviewHost", null); }
+    public static IntPtr OverviewHost() { return FindWindow("PaneReelThumbnailOverviewHost", null); }
 
     public static bool OverviewOpen() { return OverviewHost() != IntPtr.Zero; }
 
@@ -360,7 +360,7 @@ public static class DemoNative
     {
         IntPtr host = OverviewHost();
         if (host == IntPtr.Zero) return long.MinValue;
-        return GetProp(host, "WiriOverview" + name).ToInt64();
+        return GetProp(host, "PaneReelOverview" + name).ToInt64();
     }
 
     // Every tile the overview draws, in the host's client coordinates:
@@ -369,11 +369,11 @@ public static class DemoNative
     {
         IntPtr host = OverviewHost();
         if (host == IntPtr.Zero) return new string[0];
-        long count = GetProp(host, "WiriOverviewTileCount").ToInt64();
+        long count = GetProp(host, "PaneReelOverviewTileCount").ToInt64();
         var tiles = new List<string>();
         for (long i = 0; i < count; i++)
         {
-            string prefix = "WiriOverviewTile" + i;
+            string prefix = "PaneReelOverviewTile" + i;
             tiles.Add(string.Format("{0}|{1}|{2}|{3}|{4}|{5}", i,
                 GetProp(host, prefix + "Window").ToInt64(),
                 GetProp(host, prefix + "X").ToInt64(),
@@ -715,7 +715,7 @@ public static class CaptionBand
                     format.LineAlignment = StringAlignment.Center;
                     var markFormat = new StringFormat(format);
                     float markLeft = 18f * scale;
-                    graphics.DrawString("wiri", mark, markBrush, new RectangleF(markLeft, 0, width, bandHeight), markFormat);
+                    graphics.DrawString("panereel", mark, markBrush, new RectangleF(markLeft, 0, width, bandHeight), markFormat);
                     // The caption is centred on the video, not in the space left of the mark.
                     format.Alignment = StringAlignment.Center;
                     graphics.DrawString(caption, text, textBrush, new RectangleF(0, 0, width, mainHeight), format);
@@ -910,7 +910,7 @@ public static class PopupProbe
     }
 }
 
-// A window that looks like a small, deliberate application.  One form per UI thread,// double buffered, repainted on resize: wiri animates these windows around all day.
+// A window that looks like a small, deliberate application.  One form per UI thread,// double buffered, repainted on resize: panereel animates these windows around all day.
 sealed class DemoForm : Form
 {
     static readonly Color Bg = Color.FromArgb(0x0F, 0x12, 0x17);
@@ -956,9 +956,9 @@ sealed class DemoForm : Form
             case "editor":   accent = Blue;   appName = "Editor";   subtitle = "notes.md"; break;
             case "terminal": accent = Green;  appName = "Terminal"; subtitle = "pwsh"; break;
             case "notes":    accent = Amber;  appName = "Notes";    subtitle = "checklist.md"; break;
-            case "browser":  accent = Purple; appName = "Browser";  subtitle = "wiri.local/docs"; break;
-            case "files":    accent = Cyan;   appName = "Files";    subtitle = "C:\\wiri"; break;
-            case "chat":     accent = Pink;   appName = "Chat";     subtitle = "#wiri"; break;
+            case "browser":  accent = Purple; appName = "Browser";  subtitle = "panereel.local/docs"; break;
+            case "files":    accent = Cyan;   appName = "Files";    subtitle = "C:\\panereel"; break;
+            case "chat":     accent = Pink;   appName = "Chat";     subtitle = "#panereel"; break;
             case "music":    accent = Teal;   appName = "Music";    subtitle = "focus"; break;
             default:         accent = Blue;   appName = kind;       subtitle = ""; break;
         }
@@ -1014,7 +1014,7 @@ sealed class DemoForm : Form
     {
         string[][] lines = new string[][]
         {
-            new string[] { "1",  "// wiri: windows are columns on an endless strip.", "c" },
+            new string[] { "1",  "// panereel: windows are columns on an endless strip.", "c" },
             new string[] { "2",  "", "" },
             new string[] { "3",  "layout {", "k" },
             new string[] { "4",  "    gaps 16", "p" },
@@ -1053,15 +1053,15 @@ sealed class DemoForm : Form
     {
         var lines = new List<object[]>
         {
-            new object[] { "ps", "PS C:\\wiri> ", "cargo build --release" },
-            new object[] { "out", "   Compiling wiri v0.1.0 (C:\\wiri)", "" },
+            new object[] { "ps", "PS C:\\panereel> ", "cargo build --release" },
+            new object[] { "out", "   Compiling panereel v0.1.0 (C:\\panereel)", "" },
             new object[] { "ok",  "    Finished `release` profile in 24.1s", "" },
-            new object[] { "ps", "PS C:\\wiri> ", "wiri-ctl state" },
+            new object[] { "ps", "PS C:\\panereel> ", "panereel-ctl state" },
             new object[] { "out", "outputs                1", "" },
             new object[] { "out", "workspaces             2", "" },
             new object[] { "out", "columns                4", "" },
             new object[] { "out", "focused window         Terminal", "" },
-            new object[] { "ps", "PS C:\\wiri> ", "_" },
+            new object[] { "ps", "PS C:\\panereel> ", "_" },
         };
         int y = area.Top;
         using (var prompt = new SolidBrush(Green)) using (var cmd = new SolidBrush(Ink))
@@ -1134,7 +1134,7 @@ sealed class DemoForm : Form
         var bar = new Rectangle(area.Left, area.Top, area.Width, 30);
         using (var brush = new SolidBrush(Panel)) FillRound(g, brush, bar, 15);
         using (var brush = new SolidBrush(Dim)) FillRound(g, brush, new Rectangle(bar.Left + 12, bar.Top + 10, 10, 10), 5);
-        using (var brush = new SolidBrush(Sub)) g.DrawString("wiri.local/docs", smallFont, brush, bar.Left + 30, bar.Top + 7);
+        using (var brush = new SolidBrush(Sub)) g.DrawString("panereel.local/docs", smallFont, brush, bar.Left + 30, bar.Top + 7);
 
         int y = area.Top + 46;
         using (var brush = new SolidBrush(Ink)) { g.DrawString("Scrollable tiling", headFont, brush, area.Left, y); y += 30; }
@@ -1253,7 +1253,7 @@ sealed class DemoForm : Form
         int y = art.Bottom + 16;
         using (var brush = new SolidBrush(Ink)) g.DrawString("Focus", headFont, brush, area.Left, y);
         y += 30;
-        using (var brush = new SolidBrush(Sub)) g.DrawString("wiri demo playlist - 7 tracks", smallFont, brush, area.Left, y);
+        using (var brush = new SolidBrush(Sub)) g.DrawString("panereel demo playlist - 7 tracks", smallFont, brush, area.Left, y);
         y += 24;
         string[][] tracks = new string[][]
         {

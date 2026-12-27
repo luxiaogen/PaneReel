@@ -1,5 +1,5 @@
-//! Opening Wiri Settings from the manager: the tray menu, the shortcut guide's
-//! "Open Wiri Settings" hint (click or `S`) and the `open-settings` action.
+//! Opening PaneReel Settings from the manager: the tray menu, the shortcut guide's
+//! "Open PaneReel Settings" hint (click or `S`) and the `open-settings` action.
 //!
 //! Settings is a separate program with no single-instance lock, so the manager looks for
 //! an open Settings window first: it is brought forward (and asked to show the requested
@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 pub const SHOW_PAGE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 33;
 
 /// The Settings main window's class, which the manager also leaves untiled.
-pub const WINDOW_CLASS: &str = "WiriSettingsWindow";
+pub const WINDOW_CLASS: &str = "PaneReelSettingsWindow";
 
 /// Page indices, in the order of the Settings navigation.
 pub const PAGE_HOME: u8 = 0;
@@ -107,7 +107,7 @@ fn post_page(hwnd: isize, page: u8) {
 fn start(page: Option<u8>) -> anyhow::Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let path = super::controller::companion_path("wiri-settings.exe")?;
+    let path = super::controller::companion_path("panereel-settings.exe")?;
     let mut command = std::process::Command::new(path);
     if let Some(config) = CONFIG.lock().clone() {
         command.arg("--config").arg(config);

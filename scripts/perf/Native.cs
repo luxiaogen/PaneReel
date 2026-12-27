@@ -31,7 +31,7 @@ namespace LaneE {
         public long Switches;
         public double CpuMs;
     }
-    // Information only: one row per OS thread description at rest, e.g. "wiri-ui" x1.
+    // Information only: one row per OS thread description at rest, e.g. "panereel-ui" x1.
     public sealed class ThreadGroup {
         public string Name;
         public int Count;
@@ -256,7 +256,7 @@ namespace LaneE {
             if (remaining <= 0) throw new TimeoutException("IPC total deadline expired");
             return Math.Max(1, (int)Math.Ceiling(remaining));
         }
-        // Explicitly configured alongside the owned child's WIRI_PIPE override.
+        // Explicitly configured alongside the owned child's PANEREEL_PIPE override.
         // Never fall back to the obsolete machine-global pipe.
         public static string PipeName { get; set; }
         // Keep endpoint discovery identical to ipc::pipe_path, not the retired
@@ -266,7 +266,7 @@ namespace LaneE {
                 const string prefix = @"\\.\pipe\";
                 string path = over.Trim();
                 if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    throw new ArgumentException("WIRI_PIPE must name a local Win32 pipe");
+                    throw new ArgumentException("PANEREEL_PIPE must name a local Win32 pipe");
                 return path.Substring(prefix.Length);
             }
             var clean = new StringBuilder();
@@ -277,7 +277,7 @@ namespace LaneE {
                 // Rust replaces Unicode scalar values, not UTF-16 code units.
                 if (Char.IsHighSurrogate(c) && i + 1 < user.Length && Char.IsLowSurrogate(user[i + 1])) i++;
             }
-            return "wiri_control_" + (clean.Length == 0 ? "user" : clean.ToString()) + "_" + session.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return "panereel_control_" + (clean.Length == 0 ? "user" : clean.ToString()) + "_" + session.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         public static string Request(string json, int timeoutMs, int expectedPid) {
             if (String.IsNullOrWhiteSpace(PipeName)) throw new InvalidOperationException("Owned child's pipe is not configured");
@@ -332,7 +332,7 @@ namespace LaneE {
                             tiled &= IsWindowVisible(windows[i]) && !IsIconic(windows[i]) && r.B - r.T >= minHeight &&
                                 Frame(windows[i]).ToString() != before[i].ToString();
                             // Existing apps can separate the sentinel columns. A scrolled-out tile is parked
-                            // below the monitors by wiri: require disjoint rectangles, not a common Y row.
+                            // below the monitors by panereel: require disjoint rectangles, not a common Y row.
                             foreach (Rect prev in frames) tiled &= r.L >= prev.R - 1 || r.R <= prev.L + 1 ||
                                 r.T >= prev.B - 1 || r.B <= prev.T + 1;
                             var monitor = new MonitorInfo { Size = (uint)Marshal.SizeOf(typeof(MonitorInfo)) };

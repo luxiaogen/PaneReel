@@ -75,15 +75,15 @@
     function VStop {
         if ($null -eq $vOwned -or $vOwned.HasExited) { return }
         try {
-            $wire=New-Object LaneHConnection ('\\.\pipe\'+(WiriPipeName)),$vOwned.Id
+            $wire=New-Object LaneHConnection ('\\.\pipe\'+(PaneReelPipeName)),$vOwned.Id
             try { $wire.Send('{"type":"quit"}'+"`n") } finally { $wire.Dispose() }
         } catch { $vDetails['stop-error']=[string]$_ }
         if (-not $vOwned.WaitForExit(3500)) { $vOwned.Kill(); $null=$vOwned.WaitForExit(5000) }
     }
     function VStart([string]$text,[string]$tag) {
-        if (@(Get-Process -Name wiri -ErrorAction SilentlyContinue).Count) { throw 'Lane V refuses an existing daemon' }
+        if (@(Get-Process -Name panereel -ErrorAction SilentlyContinue).Count) { throw 'Lane V refuses an existing daemon' }
         [IO.File]::WriteAllText($cfg,$text,(New-Object Text.UTF8Encoding($false)))
-        $p=Start-Wiri (Join-Path $vDir ($tag+'.stderr.log')) (Join-Path $vDir ($tag+'.stdout.log'))
+        $p=Start-PaneReel (Join-Path $vDir ($tag+'.stderr.log')) (Join-Path $vDir ($tag+'.stdout.log'))
         $null=$p.Handle
         return $p
     }

@@ -135,6 +135,15 @@ jobs:
           shared-key: ci-${{ matrix.target }}
           save-if: 'false'
 
+      - name: Match the release tag to the PaneReel package
+        run: |
+          $json = cargo metadata --no-deps --locked --format-version 1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read Cargo metadata' }
+          $packages = @(($json | ConvertFrom-Json).packages | Where-Object { $_.name -ceq 'panereel' })
+          if ($packages.Count -ne 1 -or $env:RELEASE_TAG -cne "v$($packages[0].version)") {
+              throw 'The tag must be v followed by the PaneReel version in Cargo.toml.'
+          }
+
       - name: Check release (warnings denied)
         run: cargo check --release --all-targets -j 2 --locked
 
@@ -144,12 +153,16 @@ jobs:
       - name: Native release tests
         run: cargo test --release -j 2 --locked
 
-      - name: Build both release binaries (warnings denied)
+      - name: Build all three release binaries (warnings denied)
         run: cargo build --release -j 2 --locked
 
-      - name: Package native release
+      - name: Package and validate the extracted portable build
         run: |
-          ./scripts/ci/package-release.ps1 -Bin target/release -Out .scratch/release -Tag $env:RELEASE_TAG -Target $env:RELEASE_TARGET
+          $package = ./scripts/ci/package-release.ps1 -Bin target/release -Out .scratch/release -Tag $env:RELEASE_TAG -Target $env:RELEASE_TARGET
+          $checkDir = Join-Path $env:RUNNER_TEMP 'PaneReel portable'
+          Expand-Archive -LiteralPath $package.Zip -DestinationPath $checkDir
+          $check = Start-Process -FilePath (Join-Path $checkDir 'panereel.exe') -WorkingDirectory $checkDir -ArgumentList '--config','panereel.kdl','validate' -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Invalid packaged PaneReel configuration' }
 
       - name: Upload release package
         uses: actions/upload-artifact@v4
@@ -191,7 +204,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:GITHUB_WORKSPACE '.scratch/release'
           $targets = @('aarch64-pc-windows-msvc', 'x86_64-pc-windows-msvc')
-          $names = @($targets | ForEach-Object { "wiri-$env:RELEASE_TAG-$_.zip" })
+          $names = @($targets | ForEach-Object { "PaneReel-$env:RELEASE_TAG-$_.zip" })
           $downloaded = @(Get-ChildItem -LiteralPath $dir -File -Filter '*.zip' | ForEach-Object { $_.Name })
           if (@(Compare-Object -CaseSensitive $names $downloaded).Count -ne 0) { throw 'Unexpected or missing release ZIPs' }
           $lines = foreach ($name in $names) {
@@ -238,7 +251,7 @@ jobs:
           $release = Get-ReleaseForTag
           Assert-TagUnchanged
           if ($null -eq $release) {
-              gh release create $env:RELEASE_TAG --repo $env:GH_REPO --target $env:RELEASE_SHA --verify-tag --draft --generate-notes
+              gh release create $env:RELEASE_TAG --repo $env:GH_REPO --target $env:RELEASE_SHA --verify-tag --draft --title "PaneReel $env:RELEASE_TAG" --generate-notes
               if ($LASTEXITCODE -ne 0) { throw 'Could not create draft release' }
           }
           # Recheck draft status immediately before any clobber, including on reruns. The release
@@ -252,7 +265,7 @@ jobs:
           if ($null -eq $release) { throw 'Draft disappeared before upload' }
           $dir = Join-Path $env:GITHUB_WORKSPACE '.scratch/release'
           $assets = @('aarch64-pc-windows-msvc', 'x86_64-pc-windows-msvc') | ForEach-Object {
-              $zip = Join-Path $dir "wiri-$env:RELEASE_TAG-$_.zip"
+              $zip = Join-Path $dir "PaneReel-$env:RELEASE_TAG-$_.zip"
               $zip
               "$zip.sha256"
           }

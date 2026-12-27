@@ -2,17 +2,17 @@
 
 ## Scope and current behaviour
 
-This is a design note, not an elevation implementation. wiri does not gain a task,
+This is a design note, not an elevation implementation. panereel does not gain a task,
 `uiAccess` manifest, automatic UAC prompt or administrative token from this change.
 The default remains a normal-integrity (normally medium) desktop process.
 
-`wiri.exe --register-autostart` writes the `wiri` value under
+`panereel.exe --register-autostart` writes the `panereel` value under
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. It is a `REG_SZ` command
 line, now always enclosing the executable path in double quotes, including paths
 without spaces. For example, the value for a spaced installation path is:
 
 ```text
-"C:\Program Files\wiri\wiri.exe"
+"C:\Program Files\panereel\panereel.exe"
 ```
 
 The value is still NUL-terminated UTF-16LE, with no extra arguments. Quoting avoids
@@ -28,7 +28,7 @@ process from interacting with higher-integrity applications. Moving, resizing,
 focusing or closing an elevated window, and keyboard/mouse hook behaviour while
 it is foreground, must not be assumed to work. Registering a global hotkey does
 not grant cross-integrity window control. UAC's secure desktop and the lock screen
-are outside wiri's normal interactive desktop, not supported management targets.
+are outside panereel's normal interactive desktop, not supported management targets.
 Users who keep the default should expect elevated applications to need manual
 window management; autostart quoting does not close that parity gap.
 
@@ -60,7 +60,7 @@ inherit that elevated token. Before shipping this option, review those inputs an
 child-token policy. Review named-pipe DACLs **and** mandatory-integrity policy and
 client authorization; a same-user client or owner-only DACL is not by itself an
 adequate privilege boundary. Do not loosen IPC permissions just to make an
-unelevated `wiri-ctl` connect. Per-user/session naming remains a separate concern.
+unelevated `panereel-ctl` connect. Per-user/session naming remains a separate concern.
 
 ### Signed uiAccess design constraints
 

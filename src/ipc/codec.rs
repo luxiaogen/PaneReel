@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn the_niri_events_carry_niris_field_names() {
         // What a client written against niri's event stream reads: the fields of its
-        // `Window` and `Workspace`, in snake_case, inside wiri's {"type","data"} envelope.
+        // `Window` and `Workspace`, in snake_case, inside panereel's {"type","data"} envelope.
         let event = IpcEvent::WindowOpenedOrChanged {
             window: sample_window(),
         };
