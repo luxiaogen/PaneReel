@@ -9,6 +9,17 @@ input {
     touchpad { }
 }
 
+// Persistent workspace picker. Configurable under Displays & workspaces.
+menu-bar {
+    enabled true
+    workspace-style "name"
+    indicator "dot"
+    inactive-style "filled"
+    show "current"
+    columns false
+    // icons { dev "⌘"; web "◎"; }
+}
+
 layout {
     always-center-single-column
     gaps 8

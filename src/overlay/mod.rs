@@ -5,6 +5,7 @@ pub mod decor;
 pub mod guide_paint;
 pub mod hotkey_rows;
 pub mod markup_text;
+pub(crate) mod menu_bar;
 pub mod overview_banner;
 pub mod overview_pointer;
 pub mod pango_markup;

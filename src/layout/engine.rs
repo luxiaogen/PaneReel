@@ -30,6 +30,7 @@ mod foreground_runtime;
 mod insert_move;
 mod ipcview;
 mod lane_l;
+pub mod menu_bar;
 mod scratchpad;
 pub use lane_l::FocusLayer;
 #[cfg(test)]

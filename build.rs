@@ -9,6 +9,36 @@
 
 use std::process::Command;
 
+// Cargo can run outside a VS Developer Prompt. Use the host SDK tool even
+// when targeting ARM64, since .res is architecture independent.
+fn compile_resources() {
+    use std::{env, path::PathBuf};
+
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("panereel.res");
+    let mut rc = Command::new("rc.exe");
+    if Command::new("rc.exe").arg("/?").output().is_err() {
+        let bin =
+            PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join("Windows Kits/10/bin");
+        let compiler = std::fs::read_dir(bin)
+            .expect("Windows SDK not found")
+            .flatten()
+            .map(|entry| entry.path().join("x64/rc.exe"))
+            .filter(|path| path.is_file())
+            .max()
+            .expect("Install the Windows SDK or put rc.exe on PATH");
+        rc = Command::new(compiler);
+    }
+    let status = rc
+        .current_dir("resources")
+        .args(["/nologo", "/fo"])
+        .arg(&out)
+        .arg("panereel.rc")
+        .status()
+        .expect("run rc.exe");
+    assert!(status.success(), "rc.exe failed");
+    println!("cargo:rustc-link-arg={}", out.display());
+}
+
 fn main() {
     // Re-run when git state changes. .git/HEAD covers branch switches; the
     // reflog at .git/logs/HEAD is appended on every commit/reset, so watching
@@ -52,7 +82,10 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=resources/panereel.manifest");
+    println!("cargo:rerun-if-changed=resources/panereel.ico");
+    println!("cargo:rerun-if-changed=resources/panereel.rc");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        compile_resources();
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
             .join("resources/panereel.manifest");
         println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");

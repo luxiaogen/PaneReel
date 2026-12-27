@@ -153,6 +153,20 @@ const GROUPS: &[(usize, &str, &[&str])] = &[
             "unified_grid",
         ],
     ),
+    (
+        4,
+        "Workspace indicator",
+        &[
+            "menu_enabled",
+            "show",
+            "workspace_style",
+            "indicator",
+            "inactive_style",
+            "equal_width",
+            "columns",
+            "columns_width",
+        ],
+    ),
 ];
 
 /// Settings that only matter while a switch is on: (setting, the switch).  They
@@ -160,6 +174,7 @@ const GROUPS: &[(usize, &str, &[&str])] = &[
 const DEPENDS_ON: &[(&str, &str)] = &[
     ("focus_delay_ms", "focus_follows_mouse"),
     ("depth_lift", "depth_enabled"),
+    ("columns_width", "columns"),
     ("animation_slowdown", "animations_enabled"),
 ];
 
@@ -3715,6 +3730,19 @@ unsafe fn close_with_prompt(
     }
     Ok(())
 }
+unsafe fn set_window_icons(hwnd: HWND, dpi: u32) {
+    for (kind, small) in [(ICON_SMALL, true), (ICON_BIG, false)] {
+        if let Ok(icon) = crate::utils::icon::load(small, dpi) {
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(kind as usize),
+                LPARAM(icon.0 as isize),
+            );
+        }
+    }
+}
+
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     // Destruction needs no App state, including cleanup after state detachment.
     if msg == WM_DESTROY {
@@ -3889,6 +3917,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         WM_DPICHANGED if !app.forced_dpi => {
             app.capture();
             app.dpi = (wp.0 & 0xffff) as u32;
+            set_window_icons(hwnd, app.dpi);
             let old = app.make_fonts();
             for child in [
                 app.nav,
@@ -3979,7 +4008,7 @@ impl Window {
             lpfnWndProc: Some(window_proc),
             hInstance: instance.into(),
             hCursor: cursor,
-            hIcon: LoadIconW(None, IDI_APPLICATION)?,
+            hIcon: crate::utils::icon::load(false, GetDpiForSystem())?,
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
             lpszClassName: w!("PaneReelSettingsWindow"),
             ..Default::default()
@@ -4014,6 +4043,7 @@ impl Window {
             (&*state as *const RefCell<App>) as isize,
         );
         state.borrow_mut().hwnd = hwnd;
+        set_window_icons(hwnd, GetDpiForWindow(hwnd));
         // Own cleanup before any initialization or sizing can fail, so no
         // live HWND can outlast the Box stored in GWLP_USERDATA.
         let window = Self { state };

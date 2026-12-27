@@ -114,6 +114,57 @@ fn two_output_fixture() -> (TilingEngine, BackendHandle, OutputId, OutputId) {
     (engine, BackendHandle::default_for_test(), left, right)
 }
 
+#[test]
+fn menu_bar_click_follows_identity_across_reorder_and_outputs() {
+    use super::menu_bar::Target;
+    let (mut e, backend, left, right) = two_output_fixture();
+    let mut config = crate::config::Config::default();
+    config.menu_bar.show = "all";
+    config.input.workspace_auto_back_and_forth = true;
+    e.set_full_config(config);
+    let bar = e.menu_bar().unwrap();
+    let target = bar
+        .items
+        .iter()
+        .find(|item| item.label == "destination")
+        .unwrap()
+        .target;
+    assert!(bar.items.iter().any(|item| item.empty && !item.active));
+    e.monitors
+        .get_mut(&right)
+        .unwrap()
+        .move_workspace_to_position(7, 0);
+    e.select_menu_item(target, &backend);
+    assert_eq!(e.monitors.focused_id(), Some(right));
+    assert_eq!(e.monitors.get(&right).unwrap().active_workspace, 7);
+    assert_eq!(e.monitors.get(&left).unwrap().active_workspace, 40);
+    e.select_menu_item(target, &backend);
+    e.select_menu_item(Target::Workspace(u64::MAX), &backend);
+    assert_eq!(e.monitors.focused().unwrap().active_workspace, 7);
+}
+
+#[test]
+fn menu_bar_columns_keep_focus_and_ignore_stale_clicks() {
+    let (mut e, backend, out) = ordered_fixture();
+    let mut config = crate::config::Config::default();
+    config.menu_bar.columns = true;
+    config.menu_bar.show = "active";
+    e.set_full_config(config);
+    let bar = e.menu_bar().unwrap();
+    assert_eq!(bar.items.len(), 1);
+    assert_eq!(bar.columns.len(), 2);
+    assert!(bar.columns[0].focused);
+    let target = bar.columns[1].target;
+    e.select_menu_item(target, &backend);
+    assert_eq!(
+        e.monitors.focused().unwrap().focus_window,
+        Some(WindowId::new(101))
+    );
+    e.switch_workspace(7, &backend);
+    e.select_menu_item(target, &backend);
+    assert_eq!(e.monitors.get(&out).unwrap().active_workspace, 7);
+}
+
 fn scaled_height_fixture() -> (TilingEngine, BackendHandle, OutputId, OutputId) {
     let mut engine = TilingEngine::new(LayoutConfig {
         outer_gaps: (0, 0, 0, 0),

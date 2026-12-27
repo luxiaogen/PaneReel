@@ -16,6 +16,7 @@
 #endif
 
 [Setup]
+SetupIconFile=..\panereel.ico
 AppId={#ProductId}
 AppName=PaneReel
 AppVersion={#ProductVersion}
@@ -73,8 +74,8 @@ Source: "{#Stage}\package.json"; DestDir: "{app}\.setup"; Flags: ignoreversion
 Source: "{#Stage}\package.ini"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\PaneReel"; Filename: "{app}\panereel.exe"; WorkingDir: "{app}"; Comment: "Start the PaneReel window manager"; Flags: uninsneveruninstall
-Name: "{group}\PaneReel Settings"; Filename: "{app}\panereel-settings.exe"; WorkingDir: "{app}"; Comment: "Configure PaneReel without starting window management"; Flags: uninsneveruninstall
+Name: "{group}\PaneReel"; Filename: "{app}\panereel.exe"; IconFilename: "{app}\panereel.exe"; WorkingDir: "{app}"; Comment: "Start the PaneReel window manager"; Flags: uninsneveruninstall
+Name: "{group}\PaneReel Settings"; Filename: "{app}\panereel-settings.exe"; IconFilename: "{app}\panereel-settings.exe"; WorkingDir: "{app}"; Comment: "Configure PaneReel without starting window management"; Flags: uninsneveruninstall
 
 [Code]
 type

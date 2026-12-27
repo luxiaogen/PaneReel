@@ -901,6 +901,7 @@ async fn run() -> Result<()> {
         // snapshot for the indicator, accessibility announcement and IPC event.
         {
             let eng = engine.read();
+            system.tray_icon().update_menu_bar(eng.menu_bar());
             let monitor = eng.monitors().focused();
             let current = monitor.map(|m| (m.output_id, m.active_workspace_id()));
             if current != last_ws {
@@ -1034,6 +1035,10 @@ async fn run() -> Result<()> {
         // Process tray actions
         while let Some(action) = system.poll_tray_action() {
             match action {
+                TrayAction::Select(target) => {
+                    engine.write().select_menu_item(target, &handle);
+                    panereel::ipc::notify_state_changed();
+                }
                 TrayAction::ShowHide => {
                     // Toggle visibility of all tiled windows. We track the
                     // toggle state across iterations of the main loop so the
