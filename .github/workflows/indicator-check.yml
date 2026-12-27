@@ -1,4 +1,4 @@
-name: PaneReel indicator review
+name: PaneReel language and indicator review
 on:
   push:
     branches: [test/panereel-indicator]
@@ -45,6 +45,7 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
+          Get-ChildItem "$env:WINDIR/Fonts" -Name | Where-Object { $_ -match 'msyh|simsun|simhei|Deng|noto|mingliu|meiryo|yu[Gg]oth' }
           try { ./scripts/ci/test-menu-bar.ps1 | Tee-Object -FilePath picker.log }
           catch { Write-Output $_.Exception.Message | Add-Content picker.log; throw }
           finally { if (Test-Path .scratch/indicator-review) { Copy-Item picker.log .scratch/indicator-review/ } }
@@ -64,6 +65,11 @@ jobs:
           if (Test-Path $compiler) {
             ./scripts/package-windows.ps1 -Bin target/release -Out .scratch/installer -Target x86_64-pc-windows-msvc -Compiler $compiler -BuildCommit $env:GITHUB_SHA
           } else { Write-Host 'Inno Setup unavailable' }
+      - name: Native settings self-test
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
+        run: |
+          $test = Start-Process target/release/panereel-settings.exe -ArgumentList '--self-test','.scratch/settings-self' -PassThru -Wait
+          if ($test.ExitCode -ne 0) { Get-ChildItem .scratch/settings-self; throw "Self-test exit $($test.ExitCode)" }
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: cargo test --release --locked --offline -j 2

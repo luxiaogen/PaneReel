@@ -169,7 +169,7 @@ fn from_settings(
     }
 }
 
-fn registry_dword(subkey: PCWSTR, name: PCWSTR) -> Option<u32> {
+pub(super) fn registry_dword(subkey: PCWSTR, name: PCWSTR) -> Option<u32> {
     let mut value = 0u32;
     let mut bytes = size_of::<u32>() as u32;
     let result = unsafe {

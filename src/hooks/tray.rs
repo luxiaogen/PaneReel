@@ -475,19 +475,23 @@ impl TrayIcon {
                 }
             };
 
-            // Build all menu strings as null-terminated UTF-16. Storing in
-            // locals keeps the wide strings alive for the duration of the
-            // AppendMenuW calls.
-            let focus_prev: Vec<u16> = "Focus previous window\0".encode_utf16().collect();
-            let show_hide_text: Vec<u16> = "Show or hide tiled windows\0".encode_utf16().collect();
-            let screenshot_text: Vec<u16> = "Take screenshot\0".encode_utf16().collect();
-            let capture_window_text: Vec<u16> = "Capture focused window\0".encode_utf16().collect();
-            let reload_text: Vec<u16> = "Reload config\0".encode_utf16().collect();
-            let open_dir_text: Vec<u16> = "Open config folder\0".encode_utf16().collect();
-            let about_text: Vec<u16> = "About PaneReel\0".encode_utf16().collect();
-            let quit_text: Vec<u16> = "Quit PaneReel\0".encode_utf16().collect();
-
-            let settings_text: Vec<u16> = "Settings\0".encode_utf16().collect();
+            let locale = crate::settings::language::Locale::current();
+            let label = |text: &str| {
+                locale
+                    .text(text)
+                    .encode_utf16()
+                    .chain(Some(0))
+                    .collect::<Vec<_>>()
+            };
+            let focus_prev = label("Focus previous window");
+            let show_hide_text = label("Show or hide tiled windows");
+            let screenshot_text = label("Take screenshot");
+            let capture_window_text = label("Capture focused window");
+            let reload_text = label("Reload config");
+            let open_dir_text = label("Open config folder");
+            let about_text = label("About PaneReel");
+            let quit_text = label("Quit PaneReel");
+            let settings_text = label("Settings");
             AppendMenuW(
                 hmenu,
                 MF_STRING,

@@ -1,4 +1,4 @@
-# This test clicks and captures only PaneReel surfaces on a disposable runner.
+﻿# This test clicks and captures only PaneReel surfaces on a disposable runner.
 param([string]$Bin = 'target/release',[switch]$Fixture)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -42,6 +42,21 @@ public class Picker {
     [DllImport("user32")] public static extern bool PostMessage(IntPtr hwnd, uint msg, int wp, int lp);
     [DllImport("user32")] public static extern bool SetCursorPos(int x,int y);
     [DllImport("user32")] static extern void mouse_event(int flags,int x,int y,int data,IntPtr extra);
+    [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, IntPtr title);
+    [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
+    [DllImport("user32", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")]
+    static extern IntPtr ReadText(IntPtr hwnd, uint msg, int count, System.Text.StringBuilder text);
+    [DllImport("user32", CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint id, System.Text.StringBuilder text, int max, uint flags);
+    public static string Title(IntPtr hwnd) {
+        var text = new System.Text.StringBuilder(256);
+        ReadText(hwnd, 13, 256, text);
+        return text.ToString();
+    }
+    public static string MenuItem(IntPtr popup, uint pos) {
+        var text = new System.Text.StringBuilder(256);
+        GetMenuString(SendMessage(popup, 0x1e1, 0, 0), pos, text, 256, 0x400);
+        return text.ToString();
+    }
     public static Rect Tray(IntPtr h) {
         var id = new NotifyId { size=Marshal.SizeOf(typeof(NotifyId)), hwnd=h, id=1 };
         Rect rect;
@@ -176,6 +191,57 @@ try {
     }
     $bar = Find 'PaneReelMenuBar'
     Capture 'columns' (Bounds $bar)
+    # Exercise the native combo, not a registry edit. The tray stays alive.
+    function Language-Combo {
+        $panel = [Picker]::FindWindowEx($settings,[IntPtr]::Zero,'PaneReelSettingsPanel',[IntPtr]::Zero)
+        [Picker]::GetDlgItem($panel,144)
+    }
+    function Check-Language($index,$title) {
+        Wait-For "selection $index and $title" {
+            $combo = Language-Combo
+            $combo -ne [IntPtr]::Zero -and [Picker]::Title($settings) -eq $title -and
+                [Picker]::SendMessage($combo,0x147,0,0).ToInt32() -eq $index
+        }
+    }
+    function Select-Language($index,$title) {
+        $combo = Language-Combo
+        [void][Picker]::SendMessage($combo,0x14e,$index,0)
+        [void][Picker]::PostMessage($settings,0x111,(65536+144),0)
+        Wait-For "language $index persisted" { (Get-ItemPropertyValue 'HKCU:\Software\PaneReel' Language -ErrorAction SilentlyContinue) -eq $index }
+        Check-Language $index $title
+        Start-Sleep -Milliseconds 550
+    }
+    function Capture-Language($code,$first,$last) {
+        Capture "settings-$code" (Bounds $settings)
+        [void][Picker]::SetCursorPos(300,200)
+        [void][Picker]::PostMessage($tray,0x464,1,0x205)
+        Wait-For "tray menu $code" { [Picker]::IsWindowVisible((Find '#32768')) }
+        $popup = Find '#32768'
+        Start-Sleep -Milliseconds 450
+        Capture "menu-$code" (Bounds $popup)
+        $items = @(0,2,3,4,5,7,8,10,11 | ForEach-Object { [Picker]::MenuItem($popup,$_) })
+        Write-Host "Menu $code -> $items"
+        [void][Picker]::PostMessage($tray,0x1f,0,0)
+        Wait-For 'menu dismissed' { ![Picker]::IsWindowVisible((Find '#32768')) }
+        [void][Picker]::SetCursorPos(10,10)
+        if ($items[0] -ne $first -or $items[8] -ne $last -or $items -contains '') { throw "Wrong menu language: $code" }
+    }
+    $originalConfig = (Get-FileHash $env:PANEREEL_CONFIG).Hash
+    $systemTitle = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'zh') { 'PaneReel 设置' } else { 'PaneReel Settings' }
+    Check-Language 0 $systemTitle
+    Select-Language 1 'PaneReel 设置'
+    Capture-Language 'zh' '设置' '退出 PaneReel'
+    [void][Picker]::PostMessage($settings,0x10,0,0)
+    Wait-For 'settings closed after language change' { ![Picker]::IsWindowVisible($settings) }
+    [void][Picker]::PostMessage($tray,0x464,1,0x202)
+    Wait-For 'reopen settings' { [Picker]::IsWindowVisible((Find 'PaneReelSettingsWindow')) }
+    $settings = Find 'PaneReelSettingsWindow'
+    Check-Language 1 'PaneReel 设置'
+    Start-Sleep -Milliseconds 900
+    Select-Language 2 'PaneReel Settings'
+    Capture-Language 'en' 'Settings' 'Quit PaneReel'
+    Select-Language 0 $systemTitle
+    if ((Get-FileHash $env:PANEREEL_CONFIG).Hash -ne $originalConfig) { throw 'Language change modified KDL' }
     [void][Picker]::PostMessage($settings,0x10,0,0)
     Wait-For 'settings closed' { ![Picker]::IsWindowVisible($settings) }
     Start-Sleep -Milliseconds 600
