@@ -1,3 +1,41 @@
+/// The persistent workspace picker is independent of the optional clock/status bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuBarConfig {
+    pub enabled: bool,
+    pub workspace_style: &'static str,
+    pub indicator: &'static str,
+    pub inactive_style: &'static str,
+    pub equal_width: bool,
+    pub show: &'static str,
+    pub columns: bool,
+    pub columns_width: u32,
+    pub icons: std::collections::BTreeMap<String, String>,
+}
+
+impl MenuBarConfig {
+    pub const STYLES: &'static [&'static str] =
+        &["name", "icon", "icon_and_name", "number", "none"];
+    pub const INDICATORS: &'static [&'static str] = &["dot", "pill", "box", "circle"];
+    pub const INACTIVE: &'static [&'static str] = &["filled", "outlined"];
+    pub const SHOW: &'static [&'static str] = &["current", "all", "active"];
+}
+
+impl Default for MenuBarConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            workspace_style: "name",
+            indicator: "dot",
+            inactive_style: "filled",
+            equal_width: true,
+            show: "current",
+            columns: false,
+            columns_width: 60,
+            icons: Default::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub input: InputConfig,
@@ -15,6 +53,7 @@ pub struct Config {
     pub gestures: super::gestures_config::GesturesConfig,
     /// niri `hotkey-overlay { skip-at-startup; hide-not-bound }`.
     pub hotkey_overlay: HotkeyOverlayConfig,
+    pub menu_bar: MenuBarConfig,
     /// niri `cursor { hide-when-typing; hide-after-inactive-ms <ms> }`.
     pub cursor: CursorConfig,
     pub overview: super::overview_config::OverviewConfig,
@@ -78,6 +117,7 @@ impl Default for Config {
             animations: AnimationsConfig::default_config(),
             gestures: super::gestures_config::GesturesConfig::default(),
             hotkey_overlay: HotkeyOverlayConfig::default(),
+            menu_bar: MenuBarConfig::default(),
             cursor: CursorConfig::default(),
             overview: super::overview_config::OverviewConfig::default(),
             screenshot_path: crate::screenshot::path::ScreenshotPath::default(),

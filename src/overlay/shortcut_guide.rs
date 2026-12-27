@@ -46,6 +46,8 @@ impl Chord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub label: String,
+    /// A configured title is user content, even if it coincides with a built-in label.
+    pub custom_title: bool,
     /// A custom title's Pango markup as styled runs (bold, italic, colour...), painted
     /// in place of `label`; `None` for plain words.  `label` is the same text unstyled.
     pub runs: Option<Vec<crate::overlay::pango_markup::Run>>,
@@ -750,6 +752,7 @@ pub fn build(bindings: &[Binding], mod_mask: u32) -> Guide {
                 order,
                 Row {
                     label,
+                    custom_title: true,
                     runs,
                     chords: vec![Chord {
                         mods: chord_mods(b.modifiers, mod_mask),
@@ -857,6 +860,7 @@ pub fn build(bindings: &[Binding], mod_mask: u32) -> Guide {
                 index,
                 Row {
                     label,
+                    custom_title: false,
                     runs: None,
                     chords,
                 },
@@ -875,6 +879,7 @@ pub fn build(bindings: &[Binding], mod_mask: u32) -> Guide {
                 0,
                 Row {
                     label: format!("Open {program}"),
+                    custom_title: false,
                     runs: None,
                     chords: vec![Chord {
                         mods: chord_mods(b.modifiers, mod_mask),
@@ -899,6 +904,7 @@ pub fn build(bindings: &[Binding], mod_mask: u32) -> Guide {
             usize::MAX,
             Row {
                 label: humanize(&b.action),
+                custom_title: false,
                 runs: None,
                 chords: vec![Chord {
                     mods: chord_mods(b.modifiers, mod_mask),
@@ -959,6 +965,7 @@ pub fn pointer_section(config: &crate::config::Config) -> Option<Section> {
         .collect();
     let gesture = |label: &str, mods: Vec<&'static str>, keys: &[&str]| Row {
         label: label.to_string(),
+        custom_title: false,
         runs: None,
         chords: vec![Chord {
             mods,

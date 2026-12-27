@@ -1464,6 +1464,7 @@ mod tests {
                 rows: (0..*n)
                     .map(|i| Row {
                         label: format!("row {i}"),
+                        custom_title: false,
                         runs: None,
                         chords: vec![Chord {
                             mods: vec!["Mod"],

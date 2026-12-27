@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::config::{Config, SizeSpec};
+use crate::config::{Config, MenuBarConfig, SizeSpec};
 use anyhow::{anyhow, bail, ensure, Result};
 
 pub type Values = BTreeMap<String, String>;
@@ -198,6 +198,62 @@ pub const FIELDS: &[FieldSpec] = &[
         page: 4,
         kind: FieldKind::Boolean,
     },
+    FieldSpec {
+        key: "menu_enabled",
+        label: "Show workspace indicator",
+        hint: "Click a workspace to switch, right-click for the tray menu",
+        page: 4,
+        kind: FieldKind::Boolean,
+    },
+    FieldSpec {
+        key: "show",
+        label: "Workspaces to show",
+        hint: "Current display, all displays or active workspace only",
+        page: 4,
+        kind: FieldKind::Choice(MenuBarConfig::SHOW),
+    },
+    FieldSpec {
+        key: "workspace_style",
+        label: "Workspace labels",
+        hint: "Names fall back to numbers. Set custom icons in menu-bar.",
+        page: 4,
+        kind: FieldKind::Choice(MenuBarConfig::STYLES),
+    },
+    FieldSpec {
+        key: "indicator",
+        label: "Indicator shape",
+        hint: "Circles show a number or an icon",
+        page: 4,
+        kind: FieldKind::Choice(MenuBarConfig::INDICATORS),
+    },
+    FieldSpec {
+        key: "inactive_style",
+        label: "Inactive workspaces",
+        hint: "Empty workspaces are dimmer",
+        page: 4,
+        kind: FieldKind::Choice(MenuBarConfig::INACTIVE),
+    },
+    FieldSpec {
+        key: "equal_width",
+        label: "Equal widths",
+        hint: "Applies to pills and boxes",
+        page: 4,
+        kind: FieldKind::Boolean,
+    },
+    FieldSpec {
+        key: "columns",
+        label: "Show column map",
+        hint: "Click a bar to focus that column",
+        page: 4,
+        kind: FieldKind::Boolean,
+    },
+    FieldSpec {
+        key: "columns_width",
+        label: "Column map width",
+        hint: "30–300 logical pixels",
+        page: 4,
+        kind: FieldKind::Text,
+    },
 ];
 
 pub fn initial_values(c: &Config) -> Values {
@@ -207,6 +263,14 @@ pub fn initial_values(c: &Config) -> Values {
         _ => String::new(),
     };
     [
+        ("menu_enabled", c.menu_bar.enabled.to_string()),
+        ("show", c.menu_bar.show.to_string()),
+        ("workspace_style", c.menu_bar.workspace_style.to_string()),
+        ("indicator", c.menu_bar.indicator.to_string()),
+        ("inactive_style", c.menu_bar.inactive_style.to_string()),
+        ("equal_width", c.menu_bar.equal_width.to_string()),
+        ("columns", c.menu_bar.columns.to_string()),
+        ("columns_width", c.menu_bar.columns_width.to_string()),
         ("inner_gaps", c.layout.inner_gaps.to_string()),
         ("outer_gaps", c.layout.outer_gaps.to_string()),
         ("column_width_mode", c.layout.column_width_mode.clone()),
@@ -317,6 +381,7 @@ pub fn changed_fragment(before: &Values, after: &Values) -> Result<String> {
         String::new(),
     );
     let (mut depth, mut touchpad, mut corners) = (String::new(), String::new(), String::new());
+    let mut menu = String::new();
     for (key, value) in after {
         if before.get(key) == Some(value) {
             continue;
@@ -327,6 +392,18 @@ pub fn changed_fragment(before: &Values, after: &Values) -> Result<String> {
             .ok_or_else(|| anyhow!("Unknown setting {key}"))?;
         let result: Result<()> = (|| {
             match key.as_str() {
+                "menu_enabled" | "equal_width" | "columns" => menu.push_str(&format!(
+                    "{} {};\n",
+                    key.trim_start_matches("menu_").replace('_', "-"),
+                    boolean(value)?
+                )),
+                "workspace_style" | "indicator" | "inactive_style" | "show" => {
+                    menu.push_str(&format!("{} {};\n", key.replace('_', "-"), quoted(value)));
+                }
+                "columns_width" => menu.push_str(&format!(
+                    "columns-width {};\n",
+                    number(value, 30.0, 300.0, true)?
+                )),
                 "inner_gaps" | "outer_gaps" => gaps.push_str(&format!(
                     "{} {};\n",
                     if key == "inner_gaps" {
@@ -425,7 +502,8 @@ pub fn changed_fragment(before: &Values, after: &Values) -> Result<String> {
     layout.push_str(&block("depth", &depth));
     input.push_str(&block("touchpad", &touchpad));
     let result = format!(
-        "{}{}{}{}{}",
+        "{}{}{}{}{}{}",
+        block("menu-bar", &menu),
         block("layout", &layout),
         block("input", &input),
         block("animations", &animations),
@@ -818,6 +896,30 @@ mod tests {
         );
         assert!(result.config.layout.effects.border.off);
         assert!(result.config.layout.effects.focus_ring.off);
+    }
+
+    #[test]
+    fn menu_bar_settings_round_trip_without_touching_shortcuts() {
+        let text = r#"menu-bar { icons { dev "★"; }; }"#;
+        let before = initial_values(&decode_text(text, "fixture", None).config);
+        let mut after = before.clone();
+        for (key, value) in [
+            ("menu_enabled", "false"),
+            ("workspace_style", "icon_and_name"),
+            ("indicator", "circle"),
+            ("inactive_style", "outlined"),
+            ("show", "all"),
+            ("columns", "true"),
+            ("columns_width", "84"),
+            ("equal_width", "false"),
+        ] {
+            after.insert(key.into(), value.into());
+        }
+        let fragment = changed_fragment(&before, &after).unwrap();
+        assert!(!fragment.contains("layout") && !fragment.contains("input"));
+        let cfg = compose(text, &fragment).config;
+        assert_eq!(initial_values(&cfg), after);
+        assert_eq!(cfg.menu_bar.icons["dev"], "★");
     }
 
     #[test]

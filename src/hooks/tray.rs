@@ -1,3 +1,5 @@
+use crate::layout::engine::menu_bar::{MenuBar, Target};
+use crate::overlay::menu_bar;
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use std::sync::{mpsc, Arc};
@@ -16,6 +18,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
 
 const WM_TRAYICON: u32 = WM_USER + 100;
+const WM_UPDATE_BAR: u32 = WM_USER + 101;
+static BAR_MODEL: Mutex<Option<MenuBar>> = Mutex::new(None);
 const ID_TRAY_SHOW_HIDE: usize = 1001;
 const ID_TRAY_RELOAD_CONFIG: usize = 1002;
 const ID_TRAY_QUIT: usize = 1003;
@@ -46,6 +50,7 @@ fn send_action(tx: &mpsc::Sender<TrayAction>, action: TrayAction) {
 /// Actions that the tray icon can trigger
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
+    Select(Target),
     /// Open the matching on-demand settings companion.
     Settings,
     /// Show/hide all panereel-managed windows (toggle).
@@ -94,6 +99,22 @@ static HOST_REQUEST: Mutex<Option<HostRequest>> = Mutex::new(None);
 
 /// The tray window, so the icon is removed by the pump that added it.
 static TRAY_HWND: Mutex<Option<isize>> = Mutex::new(None);
+
+/// Explorer raises its taskbar when an unmanaged window (e.g. Settings)
+/// opens, even though the managed window count does not change.
+pub fn refresh_picker_position() {
+    if let Some(model) = BAR_MODEL.lock().as_ref() {
+        menu_bar::refresh_taskbar(model.bounds);
+    }
+}
+
+pub(crate) fn redraw_bar() {
+    if let Some(raw) = *TRAY_HWND.lock() {
+        unsafe {
+            let _ = PostMessageW(HWND(raw as _), WM_UPDATE_BAR, WPARAM(0), LPARAM(0));
+        }
+    }
+}
 
 /// Register the tray window class, create the message-only window and add the icon on the
 /// calling thread, which must pump messages.  Returns once the icon is registered.
@@ -165,19 +186,13 @@ unsafe fn create_icon(
     let tip: Vec<u16> = "PaneReel\0".encode_utf16().collect();
     nid.szTip[..tip.len().min(128)].copy_from_slice(&tip[..tip.len().min(128)]);
 
-    // Use a default system icon
-    nid.hIcon = windows::Win32::UI::WindowsAndMessaging::LoadIconW(
-        None,
-        windows::Win32::UI::WindowsAndMessaging::IDI_APPLICATION,
-    )
-    .ok()
-    .unwrap_or_default();
-    if nid.hIcon.is_invalid() {
-        nid.hIcon = windows::Win32::UI::WindowsAndMessaging::HICON::default();
-    }
+    nid.hIcon = crate::utils::icon::load(true, windows::Win32::UI::HiDpi::GetDpiForSystem())?;
 
     if !Shell_NotifyIconW(NIM_ADD, &nid as *const _ as *const _).as_bool() {
         warn!("Shell_NotifyIconW NIM_ADD failed");
+    }
+    if BAR_MODEL.lock().is_some() {
+        let _ = PostMessageW(hwnd, WM_UPDATE_BAR, WPARAM(0), LPARAM(0));
     }
     info!("System tray icon added");
     Ok(())
@@ -186,6 +201,8 @@ unsafe fn create_icon(
 /// Remove the icon from the thread that added it (a tray icon whose window is destroyed
 /// without `NIM_DELETE` stays in the notification area until it is hovered).
 fn remove_icon() {
+    menu_bar::destroy();
+    *BAR_MODEL.lock() = None;
     let raw = TRAY_HWND.lock().take();
     let Some(raw) = raw else {
         return;
@@ -285,6 +302,44 @@ impl TrayIcon {
         Ok(())
     }
 
+    /// Keep only the latest state if several IPC/layout events arrive together.
+    pub fn update_menu_bar(&self, model: Option<MenuBar>) {
+        let mut current = BAR_MODEL.lock();
+        if *current == model {
+            return;
+        }
+        if let Some(next) = &model {
+            if current.as_ref().map_or(true, |old| {
+                (old.bounds, old.work, old.window_count)
+                    != (next.bounds, next.work, next.window_count)
+            }) {
+                menu_bar::refresh_taskbar(next.bounds);
+            }
+        }
+        *current = model;
+        drop(current);
+        if let Some(raw) = *self.hwnd_raw.lock() {
+            unsafe {
+                let _ = PostMessageW(HWND(raw as _), WM_UPDATE_BAR, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+
+    // Called only by the owned picker on this same UI thread.
+    pub(crate) unsafe fn bar_click(owner: HWND, target: Option<Target>) {
+        if let Some(target) = target {
+            let tx = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(
+                owner,
+                windows::Win32::UI::WindowsAndMessaging::GWLP_USERDATA,
+            ) as *const mpsc::Sender<TrayAction>;
+            if let Some(tx) = tx.as_ref() {
+                send_action(tx, TrayAction::Select(target));
+            }
+        } else {
+            let _ = PostMessageW(owner, WM_TRAYICON, WPARAM(1), LPARAM(0x205));
+        }
+    }
+
     unsafe extern "system" fn tray_window_proc(
         hwnd: HWND,
         msg: u32,
@@ -292,6 +347,13 @@ impl TrayIcon {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_UPDATE_BAR => {
+                let model = BAR_MODEL.lock().clone();
+                if let Err(error) = menu_bar::update(hwnd, model) {
+                    warn!("Workspace indicator: {error}");
+                }
+                LRESULT(0)
+            }
             WM_TRAYICON => {
                 let event = lparam.0 as u32;
                 // WM_RBUTTONUP (0x205): show context menu.
@@ -352,6 +414,7 @@ impl TrayIcon {
                 LRESULT(0)
             }
             WM_DESTROY => {
+                menu_bar::destroy();
                 // Clean up the stored Sender pointer
                 let tx_ptr = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(
                     hwnd,
@@ -412,19 +475,23 @@ impl TrayIcon {
                 }
             };
 
-            // Build all menu strings as null-terminated UTF-16. Storing in
-            // locals keeps the wide strings alive for the duration of the
-            // AppendMenuW calls.
-            let focus_prev: Vec<u16> = "Focus previous window\0".encode_utf16().collect();
-            let show_hide_text: Vec<u16> = "Show or hide tiled windows\0".encode_utf16().collect();
-            let screenshot_text: Vec<u16> = "Take screenshot\0".encode_utf16().collect();
-            let capture_window_text: Vec<u16> = "Capture focused window\0".encode_utf16().collect();
-            let reload_text: Vec<u16> = "Reload config\0".encode_utf16().collect();
-            let open_dir_text: Vec<u16> = "Open config folder\0".encode_utf16().collect();
-            let about_text: Vec<u16> = "About PaneReel\0".encode_utf16().collect();
-            let quit_text: Vec<u16> = "Quit PaneReel\0".encode_utf16().collect();
-
-            let settings_text: Vec<u16> = "Settings\0".encode_utf16().collect();
+            let locale = crate::settings::language::Locale::current();
+            let label = |text: &str| {
+                locale
+                    .text(text)
+                    .encode_utf16()
+                    .chain(Some(0))
+                    .collect::<Vec<_>>()
+            };
+            let focus_prev = label("Focus previous window");
+            let show_hide_text = label("Show or hide tiled windows");
+            let screenshot_text = label("Take screenshot");
+            let capture_window_text = label("Capture focused window");
+            let reload_text = label("Reload config");
+            let open_dir_text = label("Open config folder");
+            let about_text = label("About PaneReel");
+            let quit_text = label("Quit PaneReel");
+            let settings_text = label("Settings");
             AppendMenuW(
                 hmenu,
                 MF_STRING,
@@ -499,6 +566,7 @@ impl TrayIcon {
             )
             .ok();
             DestroyMenu(hmenu).ok();
+            refresh_picker_position();
             // The menu's modal loop eats thread messages: run what was queued while it was
             // open (a shortcut pressed with the menu up) now instead of at the next key.
             crate::input::dispatch::rewake();

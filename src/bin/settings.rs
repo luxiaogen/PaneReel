@@ -3,8 +3,6 @@
 
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
-use windows::core::PCWSTR;
-use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
 #[derive(Clone, Copy, Default, ValueEnum)]
 enum PreviewTheme {
@@ -90,10 +88,6 @@ fn render_guide(
     Ok(())
 }
 
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(Some(0)).collect()
-}
-
 fn main() {
     let args = match Args::try_parse() {
         Ok(args) => args,
@@ -150,16 +144,7 @@ fn main() {
             panereel::logging::attach_parent_console();
             eprintln!("{error:#}");
         } else {
-            unsafe {
-                MessageBoxW(
-                    None,
-                    PCWSTR(
-                        wide(&format!("PaneReel Settings could not open.\n\n{error:#}")).as_ptr(),
-                    ),
-                    PCWSTR(wide("PaneReel Settings").as_ptr()),
-                    MB_OK | MB_ICONERROR,
-                );
-            }
+            panereel::settings::ui::show_open_error(&error);
         }
         std::process::exit(1);
     }

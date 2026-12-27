@@ -11,8 +11,7 @@ target=x86_64-pc-windows-gnullvm
 mkdir -p "$build/static"
 # rustc switches to -Bdynamic before -lunwind. Search the static archive first.
 cp "$llvm/x86_64-w64-mingw32/lib/libunwind.a" "$build/static/"
-echo '1 24 "resources/panereel.manifest"' > "$build/panereel.rc"
-x86_64-w64-mingw32-windres -I "$PWD" -i "$build/panereel.rc" -O coff -o "$build/manifest.o"
+x86_64-w64-mingw32-windres -D PANEREEL_MINGW -I "$PWD/resources" -i resources/panereel.rc -O coff -o "$build/manifest.o"
 # Unit separators keep paths containing spaces intact.
 flags=(-C "link-arg=$build/manifest.o" -C link-arg=-static "-Lnative=$build/static" -Dwarnings)
 CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}")

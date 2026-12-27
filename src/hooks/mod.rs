@@ -55,12 +55,14 @@ impl SystemIntegration {
             let action = self.tray.try_recv_action()?;
             match action {
                 TrayAction::About => {
+                    let locale = crate::settings::language::Locale::current();
                     let _ = self.tray.show_balloon(
                         "PaneReel",
                         &format!(
-                            "Version {}\nA scrollable tiling window manager for Windows.\n\
-                             https://github.com/luxiaogen/PaneReel",
+                            "{} {}\n{}\nhttps://github.com/luxiaogen/PaneReel",
+                            locale.text("Version"),
                             env!("CARGO_PKG_VERSION"),
+                            locale.text("A scrollable tiling window manager for Windows."),
                         ),
                     );
                     continue;
@@ -75,9 +77,11 @@ impl SystemIntegration {
                         }
                         Err(e) => {
                             tracing::warn!("Tray: screenshot failed: {}", e);
-                            let _ = self
-                                .tray
-                                .show_balloon("PaneReel — screenshot failed", &e.to_string());
+                            let _ = self.tray.show_balloon(
+                                crate::settings::language::Locale::current()
+                                    .text("PaneReel — screenshot failed"),
+                                &e.to_string(),
+                            );
                         }
                     }
                     continue;

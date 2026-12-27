@@ -9,6 +9,7 @@ use super::{
     controller::{self, RuntimeSnapshot},
     document::SettingsDocument,
     fields::{self, FieldKind, Values},
+    language::{Locale, Preference},
     theme::{Appearance, Theme},
 };
 use crate::overlay::guide_paint::{self, blend, rgb, Palette, Surface};
@@ -94,6 +95,7 @@ const GUIDE_FULL: usize = 132;
 /// The guide's `[Mod] = [Ctrl] + [Alt]` keycaps beside a shortcuts heading.
 const MOD_LEGEND: usize = 133;
 const ALL_SHORTCUTS: usize = 143;
+const LANGUAGE: usize = 144;
 const FIELD_BASE: usize = 200;
 /// Owner-drawn frame around the edit control whose id is added.
 const FRAME_BASE: usize = 1000;
@@ -153,6 +155,20 @@ const GROUPS: &[(usize, &str, &[&str])] = &[
             "unified_grid",
         ],
     ),
+    (
+        4,
+        "Workspace indicator",
+        &[
+            "menu_enabled",
+            "show",
+            "workspace_style",
+            "indicator",
+            "inactive_style",
+            "equal_width",
+            "columns",
+            "columns_width",
+        ],
+    ),
 ];
 
 /// Settings that only matter while a switch is on: (setting, the switch).  They
@@ -160,6 +176,7 @@ const GROUPS: &[(usize, &str, &[&str])] = &[
 const DEPENDS_ON: &[(&str, &str)] = &[
     ("focus_delay_ms", "focus_follows_mouse"),
     ("depth_lift", "depth_enabled"),
+    ("columns_width", "columns"),
     ("animation_slowdown", "animations_enabled"),
 ];
 
@@ -170,23 +187,38 @@ fn wrap_extra((label_lines, hint_lines): (i32, i32)) -> i32 {
 }
 
 /// The words a choice shows; the stored value stays the config's own word.
-fn choice_label(value: &str) -> String {
-    match value {
-        "proportional" => "Proportional",
-        "fixed" => "Fixed width",
-        "alt-shift" => "Alt + Shift",
-        "ctrl-alt" => "Ctrl + Alt",
-        "alt" => "Alt",
-        "ctrl" => "Ctrl",
-        "super" => "Windows key",
-        "win-alt" => "Windows + Alt",
-        "ctrl-shift" => "Ctrl + Shift",
-        "never" => "Never",
-        "always" => "Always",
-        "on-overflow" => "When columns overflow",
-        other => other,
-    }
-    .to_string()
+fn choice_label(locale: Locale, value: &str) -> String {
+    locale
+        .text(match value {
+            "proportional" => "Proportional",
+            "fixed" => "Fixed width",
+            "alt-shift" => "Alt + Shift",
+            "ctrl-alt" => "Ctrl + Alt",
+            "alt" => "Alt",
+            "ctrl" => "Ctrl",
+            "super" => "Windows key",
+            "win-alt" => "Windows + Alt",
+            "ctrl-shift" => "Ctrl + Shift",
+            "never" => "Never",
+            "always" => "Always",
+            "on-overflow" => "When columns overflow",
+            "name" => "Name",
+            "icon" => "Icon",
+            "icon_and_name" => "Icon and name",
+            "number" => "Number",
+            "none" => "No label",
+            "dot" => "Dot",
+            "box" => "Box",
+            "pill" => "Pill",
+            "circle" => "Circle",
+            "outlined" => "Outlined",
+            "filled" => "Filled",
+            "current" => "Current display",
+            "all" => "All displays",
+            "active" => "Active workspace",
+            other => return other.to_string(),
+        })
+        .to_string()
 }
 
 /// Plain words for a bind action name (`focus-column-left` -> "Focus left").
@@ -347,7 +379,7 @@ impl Colors {
 }
 
 /// Short summaries of the manager's outputs reply ("DISPLAY1  1440 × 900 at 200%").
-fn describe_outputs(raw: &str) -> String {
+fn describe_outputs(locale: Locale, raw: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
         return raw.to_string();
     };
@@ -359,11 +391,18 @@ fn describe_outputs(raw: &str) -> String {
             let logical = &output["logical"];
             let size = match (logical["width"].as_u64(), logical["height"].as_u64()) {
                 (Some(w), Some(h)) => format!("{w} × {h}"),
-                _ => "size unknown".into(),
+                _ => locale.text("size unknown").into(),
             };
             let scale = logical["scale"]
                 .as_f64()
-                .map(|s| format!(" at {}%", (s * 100.0).round()))
+                .map(|s| {
+                    let scale = (s * 100.0).round();
+                    if locale == Locale::Chinese {
+                        format!("，缩放 {scale}%")
+                    } else {
+                        format!(" at {scale}%")
+                    }
+                })
                 .unwrap_or_default();
             let model = [output["make"].as_str(), output["model"].as_str()]
                 .into_iter()
@@ -387,7 +426,7 @@ fn describe_outputs(raw: &str) -> String {
 }
 
 /// Short summaries of the workspaces reply ("Workspace 2 on DISPLAY1, active").
-fn describe_workspaces(raw: &str) -> String {
+fn describe_workspaces(locale: Locale, raw: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
         return raw.to_string();
     };
@@ -406,7 +445,9 @@ fn describe_workspaces(raw: &str) -> String {
                 .as_str()
                 .map(|n| format!(" “{n}”"))
                 .unwrap_or_default();
-            let output = w["output"].as_str().unwrap_or("an unknown display");
+            let output = w["output"]
+                .as_str()
+                .unwrap_or(locale.text("an unknown display"));
             let state = if w["is_focused"].as_bool() == Some(true) {
                 ", focused"
             } else if w["is_active"].as_bool() == Some(true) {
@@ -414,11 +455,15 @@ fn describe_workspaces(raw: &str) -> String {
             } else {
                 ""
             };
-            format!("Workspace {number}{name} on {output}{state}")
+            if locale == Locale::Chinese {
+                format!("工作区 {number}{name} · {output}{}", locale.text(state))
+            } else {
+                format!("Workspace {number}{name} on {output}{state}")
+            }
         })
         .collect();
     if lines.is_empty() {
-        "No workspaces reported.".into()
+        locale.text("No workspaces reported.").into()
     } else {
         lines.join("\n")
     }
@@ -580,6 +625,8 @@ struct App {
     status: String,
     rebuilding: bool,
     appearance: Appearance,
+    language: Preference,
+    locale: Locale,
     theme: Theme,
     paint: Option<Paint>,
     /// On/off state of the owner-drawn switches on this page, by control id.
@@ -635,11 +682,16 @@ unsafe fn class_name(hwnd: HWND) -> String {
     let n = GetClassNameW(hwnd, &mut name);
     String::from_utf16_lossy(&name[..n.max(0) as usize])
 }
-fn switch_text(name: &str, on: bool) -> String {
-    format!("{name}: {}", if on { "On" } else { "Off" })
+fn switch_text(locale: Locale, name: &str, on: bool) -> String {
+    format!(
+        "{}: {}",
+        locale.text(name),
+        locale.text(if on { "On" } else { "Off" })
+    )
 }
 impl App {
     fn new(o: &Options, offline: bool) -> Self {
+        let language = Preference::load();
         let (document, load_error) = match SettingsDocument::load(&o.config) {
             Ok(d) => (Some(d), String::new()),
             Err(e) => (None, format!("{e:#}")),
@@ -720,6 +772,8 @@ impl App {
             status: String::new(),
             rebuilding: false,
             appearance: o.appearance,
+            language,
+            locale: language.locale(),
             theme: Theme::load(o.appearance),
             paint: None,
             switches: BTreeMap::new(),
@@ -829,6 +883,10 @@ impl App {
     ) -> Result<HWND> {
         // SS_NOPREFIX (0x80): page headings display literal ampersands.
         let name = class.to_string().unwrap_or_default();
+        let value = match name.as_str() {
+            "STATIC" | "BUTTON" => self.locale.text(value),
+            _ => value,
+        };
         let style = match name.as_str() {
             "STATIC" => style | WINDOW_STYLE(0x80),
             "BUTTON" if style.0 & 0xf <= BS_DEFPUSHBUTTON as u32 => {
@@ -931,6 +989,53 @@ impl App {
         }
         Ok(())
     }
+    unsafe fn fill_navigation(&self) {
+        SendMessageW(self.nav, LB_RESETCONTENT, WPARAM(0), LPARAM(0));
+        for page in PAGES {
+            SendMessageW(
+                self.nav,
+                LB_ADDSTRING,
+                WPARAM(0),
+                LPARAM(wide(self.locale.text(page)).as_ptr() as isize),
+            );
+        }
+        SendMessageW(self.nav, LB_SETCURSEL, WPARAM(self.page), LPARAM(0));
+    }
+
+    unsafe fn change_language(&mut self, preference: Preference) -> Result<()> {
+        let locale = preference.locale();
+        if preference == self.language && locale == self.locale {
+            return Ok(());
+        }
+        if preference != self.language && !self.offline {
+            if let Err(error) = preference.save() {
+                SendMessageW(
+                    self.controls[&LANGUAGE],
+                    CB_SETCURSEL,
+                    WPARAM(self.language as usize),
+                    LPARAM(0),
+                );
+                return Err(error)
+                    .context(self.locale.text("Could not save the language preference"));
+            }
+        }
+        self.capture();
+        self.language = preference;
+        self.locale = locale;
+        self.fill_navigation();
+        for (control, label) in [
+            (self.byline, "Window manager"),
+            (self.save_button, "&Save changes"),
+            (self.revert_button, "&Revert"),
+            (self.refresh_button, "Re&fresh"),
+        ] {
+            set_text(control, locale.text(label));
+        }
+        // Let the combo finish its notification before rebuilding its page.
+        PostMessageW(self.hwnd, REBUILD, WPARAM(0), LPARAM(0))?;
+        Ok(())
+    }
+
     unsafe fn init(&mut self) -> Result<()> {
         if !self.forced_dpi {
             self.dpi = GetDpiForWindow(self.hwnd).max(96);
@@ -965,21 +1070,13 @@ impl App {
             WS_TABSTOP | WINDOW_STYLE((LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32),
             NAV,
         )?;
-        for page in PAGES {
-            SendMessageW(
-                self.nav,
-                LB_ADDSTRING,
-                WPARAM(0),
-                LPARAM(wide(page).as_ptr() as isize),
-            );
-        }
+        self.fill_navigation();
         SendMessageW(
             self.nav,
             LB_SETITEMHEIGHT,
             WPARAM(0),
             LPARAM(self.scale(36) as isize),
         );
-        SendMessageW(self.nav, LB_SETCURSEL, WPARAM(self.page), LPARAM(0));
         self.title = self.control(
             self.hwnd,
             w!("STATIC"),
@@ -1230,7 +1327,7 @@ impl App {
         self.switches.insert(id, on);
         self.child_ex(
             w!("BUTTON"),
-            &switch_text(name, on),
+            &switch_text(self.locale, name, on),
             WS_TABSTOP,
             id,
             (margin, y, 104, 32),
@@ -1271,6 +1368,7 @@ impl App {
     }
     /// Lines `text` takes in `font` when wrapped to `width` device pixels, at most `max`.
     unsafe fn wrapped_lines(&self, text: &str, font: HFONT, width: i32, max: i32) -> i32 {
+        let text = self.locale.text(text);
         if text.is_empty() {
             return 1;
         }
@@ -1361,7 +1459,10 @@ impl App {
                 self.switch(id, value == "true", f.label, INSET, y + 16, true)?;
             }
             FieldKind::Choice(choices) => {
-                let mut items: Vec<String> = choices.iter().map(|c| choice_label(c)).collect();
+                let mut items: Vec<String> = choices
+                    .iter()
+                    .map(|c| choice_label(self.locale, c))
+                    .collect();
                 // A valid alias the list does not name keeps its own word, and the saved
                 // one stays in the list while another is picked, so it can be picked back.
                 let saved = self.baseline.get(f.key).cloned().unwrap_or_default();
@@ -1505,7 +1606,26 @@ impl App {
         }
     }
     /// A card that paints `sections` with the shortcut guide's painter; returns its bottom.
-    unsafe fn guide_card(&mut self, id: usize, sections: Vec<Section>, y: i32) -> Result<i32> {
+    unsafe fn guide_card(&mut self, id: usize, mut sections: Vec<Section>, y: i32) -> Result<i32> {
+        // Home picks its essential actions by their canonical English names first.
+        if self.locale == Locale::Chinese {
+            for section in &mut sections {
+                section.title = self.locale.text(section.title);
+                for row in &mut section.rows {
+                    if !row.custom_title {
+                        row.label = self.locale.action(&row.label);
+                    }
+                    for chord in &mut row.chords {
+                        for key in &mut chord.keys {
+                            *key = self.locale.text(key).to_owned();
+                        }
+                        for modifier in &mut chord.mods {
+                            *modifier = self.locale.text(modifier);
+                        }
+                    }
+                }
+            }
+        }
         let home = id == GUIDE_HOME;
         let cols = self.guide_columns(&sections, home);
         let scale = self.dpi as f64 / 96.0;
@@ -1588,8 +1708,8 @@ impl App {
                 &config,
             )
         });
-        set_text(self.title, PAGES[self.page]);
-        set_text(self.subtitle, DESCRIPTIONS[self.page]);
+        set_text(self.title, self.locale.text(PAGES[self.page]));
+        set_text(self.subtitle, self.locale.text(DESCRIPTIONS[self.page]));
         let _ = ShowWindow(
             self.refresh_button,
             if matches!(self.page, 0 | 4 | 5) {
@@ -1659,7 +1779,7 @@ impl App {
             let detail = s
                 .identity
                 .as_ref()
-                .map(|id| format!("{}, process {}", id.version, id.pid))
+                .map(|id| format!("{}, {} {}", id.version, self.locale.text("process"), id.pid))
                 .unwrap_or_else(|| s.message.clone());
             ("PaneReel is running".into(), detail, c.ok)
         } else if s.stopped {
@@ -1677,13 +1797,14 @@ impl App {
     }
     unsafe fn build_home(&mut self) -> Result<()> {
         let (headline, detail, _) = self.runtime_line();
+        let (headline, detail) = (self.locale.text(&headline), self.locale.text(&detail));
         // The status is painted, and also the card's text for screen readers.
         self.child(
             w!("STATIC"),
             &format!("{headline}. {detail}"),
             SS_OWNERDRAW_STYLE | WS_CLIPSIBLINGS,
             HOME_SURFACE,
-            (0, 0, -8, 140),
+            (0, 0, -8, 192),
         )?;
         let running = self.snapshot.compatible && !self.snapshot.stopped;
         self.button_right("&Start PaneReel", START, INSET, 24, 128, true)?;
@@ -1715,7 +1836,29 @@ impl App {
             self.startup_error.is_empty() && self.document.is_some(),
         );
 
-        let mut y = 164;
+        self.label(
+            "Language / 语言",
+            (20, 151, -262, 22),
+            self.font,
+            true,
+            false,
+            false,
+        )?;
+        self.combo(
+            LANGUAGE,
+            &[
+                self.locale.text("Follow system").into(),
+                "简体中文".into(),
+                "English".into(),
+            ],
+            self.language as usize,
+            INSET,
+            145,
+            220,
+            true,
+        )?;
+
+        let mut y = 216;
         // The "Mod is ..." note only when the row has room for it beside the heading.
         let mod_line = self.mod_line();
         let show_mod = !mod_line.is_empty() && self.wide;
@@ -1808,7 +1951,7 @@ impl App {
         )?;
         let items: Vec<String> = fields::COMMON_ACTIONS
             .iter()
-            .map(|a| action_label(a))
+            .map(|a| self.locale.action(&action_label(a)))
             .collect();
         let selected = fields::COMMON_ACTIONS
             .iter()
@@ -1847,6 +1990,9 @@ impl App {
             &match staged {
                 0 => "Added shortcuts take effect when you save.".to_string(),
                 1 => "1 shortcut change added. Save changes applies it.".to_string(),
+                n if self.locale == Locale::Chinese => {
+                    format!("已添加 {n} 个快捷键更改，保存后生效。")
+                }
                 n => format!("{n} shortcut changes added. Save changes applies them."),
             },
             y,
@@ -1891,7 +2037,7 @@ impl App {
                     list,
                     LB_ADDSTRING,
                     WPARAM(0),
-                    LPARAM(wide(&rule.summary).as_ptr() as isize),
+                    LPARAM(wide(self.locale.text(&rule.summary)).as_ptr() as isize),
                 );
             }
             if self.selected_rule.is_none() {
@@ -2018,7 +2164,7 @@ impl App {
         self.card(y, rows_h)?;
         let modes: Vec<String> = ["Use default", "Floating", "Tiled"]
             .iter()
-            .map(|s| s.to_string())
+            .map(|s| self.locale.text(s).to_string())
             .collect();
         let selected = match self.floating {
             None => 0,
@@ -2071,6 +2217,7 @@ impl App {
             &match staged {
                 0 => "Preview matches checks the windows PaneReel saw last.".to_string(),
                 1 => "1 new rule added. Save changes applies it.".to_string(),
+                n if self.locale == Locale::Chinese => format!("已添加 {n} 条规则，保存后生效。"),
                 n => format!("{n} new rules added. Save changes applies them."),
             },
             y + 44,
@@ -2084,13 +2231,15 @@ impl App {
         let observed = if self.snapshot.compatible {
             format!(
                 "{}\n\n{}",
-                describe_outputs(&self.snapshot.outputs),
-                describe_workspaces(&self.snapshot.workspaces)
+                describe_outputs(self.locale, &self.snapshot.outputs),
+                describe_workspaces(self.locale, &self.snapshot.workspaces)
             )
         } else {
             format!(
-                "{}\nStart PaneReel, then refresh to see your displays and workspaces.",
-                self.snapshot.message
+                "{}\n{}",
+                self.locale.status(&self.snapshot.message),
+                self.locale
+                    .text("Start PaneReel, then refresh to see your displays and workspaces.")
             )
         };
         let lines = observed.lines().count().max(2) as i32;
@@ -2118,11 +2267,19 @@ impl App {
         let health = if !self.load_error.is_empty() {
             self.load_error.clone()
         } else if let Some(document) = self.document.as_ref().filter(|d| !d.warnings.is_empty()) {
-            format!(
-                "Valid configuration with {} warning(s):\n{}",
-                document.warnings.len(),
-                document.warnings.join("\n")
-            )
+            if self.locale == Locale::Chinese {
+                format!(
+                    "配置有效，有 {} 条警告：\n{}",
+                    document.warnings.len(),
+                    document.warnings.join("\n")
+                )
+            } else {
+                format!(
+                    "Valid configuration with {} warning(s):\n{}",
+                    document.warnings.len(),
+                    document.warnings.join("\n")
+                )
+            }
         } else {
             "Valid. The root and included files passed PaneReel’s decoder.".into()
         };
@@ -2132,14 +2289,15 @@ impl App {
             .as_ref()
             .map(|id| {
                 format!(
-                    "{}\n{}\n{}\nProcess {}",
+                    "{}\n{}\n{}\n{} {}",
                     id.version,
                     id.executable.display(),
                     id.config_path.display(),
+                    self.locale.text("Process"),
                     id.pid
                 )
             })
-            .unwrap_or_else(|| self.snapshot.message.clone());
+            .unwrap_or_else(|| self.locale.status(&self.snapshot.message));
         let backup = self
             .document
             .as_ref()
@@ -2195,7 +2353,7 @@ impl App {
             )?;
             self.child_ex(
                 w!("EDIT"),
-                &crlf(value),
+                &crlf(self.locale.text(value)),
                 WS_TABSTOP | WINDOW_STYLE((ES_MULTILINE | ES_READONLY) as u32),
                 0,
                 (196, y, -24, *height),
@@ -2419,7 +2577,7 @@ impl App {
         } else {
             self.status.as_str()
         };
-        set_text(self.status_label, status);
+        set_text(self.status_label, &self.locale.status(status));
         let _ = EnableWindow(
             self.save_button,
             self.document.is_some() && !self.busy && dirty,
@@ -2444,11 +2602,11 @@ impl App {
         }
         set_text(
             self.hwnd,
-            if dirty {
+            self.locale.text(if dirty {
                 "PaneReel Settings (unsaved changes)"
             } else {
                 "PaneReel Settings"
-            },
+            }),
         );
         for button in [self.save_button, self.revert_button, self.refresh_button] {
             let _ = InvalidateRect(button, None, false);
@@ -2575,7 +2733,7 @@ impl App {
             };
             s.text(
                 self.font,
-                if on { "On" } else { "Off" },
+                self.locale.text(if on { "On" } else { "Off" }),
                 words,
                 if disabled { c.muted } else { c.text },
                 DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
@@ -2733,7 +2891,7 @@ impl App {
             let flags = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX;
             s.text(
                 self.title_font,
-                &headline,
+                self.locale.text(&headline),
                 RECT {
                     left: self.scale(40),
                     top: self.scale(15),
@@ -2745,7 +2903,7 @@ impl App {
             );
             s.text(
                 self.small_font,
-                &detail,
+                self.locale.text(&detail),
                 RECT {
                     left: self.scale(40),
                     top: self.scale(47),
@@ -3343,6 +3501,11 @@ impl App {
         if self.rebuilding {
             return Ok(());
         }
+        if id == LANGUAGE && n == CBN_SELCHANGE as u16 {
+            let index =
+                SendMessageW(self.controls[&LANGUAGE], CB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
+            return self.change_language(Preference::from_index(index as u32));
+        }
         if id == NAV && n == LBN_SELCHANGE as u16 {
             self.capture();
             let page = SendMessageW(self.nav, LB_GETCURSEL, WPARAM(0), LPARAM(0)).0;
@@ -3392,7 +3555,7 @@ impl App {
                     .rsplit_once(": ")
                     .map(|(name, _)| name.to_string())
                     .unwrap_or_default();
-                set_text(hwnd, &switch_text(&name, on));
+                set_text(hwnd, &switch_text(self.locale, &name, on));
                 let _ = InvalidateRect(hwnd, None, false);
             }
             self.capture();
@@ -3542,7 +3705,8 @@ impl App {
                         !self.app_id.trim().is_empty(),
                         "Enter an executable name first."
                     );
-                    self.status = observed_matches(&self.snapshot.windows, &self.app_id);
+                    self.status =
+                        observed_matches(self.locale, &self.snapshot.windows, &self.app_id);
                 }
                 _ => self.capture(),
             }
@@ -3590,7 +3754,7 @@ impl App {
     }
 }
 
-fn observed_matches(value: &serde_json::Value, app: &str) -> String {
+fn observed_matches(locale: Locale, value: &serde_json::Value, app: &str) -> String {
     let names = value
         .get("windows")
         .and_then(|v| v.as_array())
@@ -3605,10 +3769,16 @@ fn observed_matches(value: &serde_json::Value, app: &str) -> String {
         .map(|v| {
             v.get("title")
                 .and_then(|v| v.as_str())
-                .unwrap_or("Untitled window")
+                .unwrap_or(locale.text("Untitled window"))
         })
         .collect::<Vec<_>>();
-    if names.is_empty() {
+    if locale == Locale::Chinese {
+        if names.is_empty() {
+            format!("最近的窗口中没有匹配 {app} 的项。")
+        } else {
+            format!("匹配窗口：{}", names.join("、"))
+        }
+    } else if names.is_empty() {
         format!("No observed matches for {app} in the latest snapshot.")
     } else {
         format!("Matches: {}", names.join(", "))
@@ -3715,6 +3885,19 @@ unsafe fn close_with_prompt(
     }
     Ok(())
 }
+unsafe fn set_window_icons(hwnd: HWND, dpi: u32) {
+    for (kind, small) in [(ICON_SMALL, true), (ICON_BIG, false)] {
+        if let Ok(icon) = crate::utils::icon::load(small, dpi) {
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(kind as usize),
+                LPARAM(icon.0 as isize),
+            );
+        }
+    }
+}
+
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     // Destruction needs no App state, including cleanup after state detachment.
     if msg == WM_DESTROY {
@@ -3726,11 +3909,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     if msg == WM_CLOSE {
+        let Ok(locale) = (*ptr).try_borrow().map(|app| app.locale) else {
+            return LRESULT(0);
+        };
         if let Err(error) = close_with_prompt(hwnd, &*ptr, |question| {
             MessageBoxW(
                 hwnd,
-                PCWSTR(wide(question).as_ptr()),
-                w!("PaneReel Settings"),
+                PCWSTR(wide(locale.text(question)).as_ptr()),
+                PCWSTR(wide(locale.text("PaneReel Settings")).as_ptr()),
                 MB_YESNOCANCEL | MB_ICONQUESTION,
             )
         }) {
@@ -3782,6 +3968,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             return LRESULT(0);
         }
+        WM_SETTINGCHANGE if app.language == Preference::System => app
+            .change_language(Preference::System)
+            .and_then(|()| app.refresh_theme()),
         WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => app.refresh_theme(),
         WM_SYSCOLORCHANGE => app.refresh_theme().map(|()| {
             for control in [
@@ -3889,6 +4078,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         WM_DPICHANGED if !app.forced_dpi => {
             app.capture();
             app.dpi = (wp.0 & 0xffff) as u32;
+            set_window_icons(hwnd, app.dpi);
             let old = app.make_fonts();
             for child in [
                 app.nav,
@@ -3979,7 +4169,7 @@ impl Window {
             lpfnWndProc: Some(window_proc),
             hInstance: instance.into(),
             hCursor: cursor,
-            hIcon: LoadIconW(None, IDI_APPLICATION)?,
+            hIcon: crate::utils::icon::load(false, GetDpiForSystem())?,
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
             lpszClassName: w!("PaneReelSettingsWindow"),
             ..Default::default()
@@ -3997,7 +4187,7 @@ impl Window {
         let hwnd = CreateWindowExW(
             WS_EX_CONTROLPARENT,
             w!("PaneReelSettingsWindow"),
-            w!("PaneReel Settings"),
+            PCWSTR(wide(state.borrow().locale.text("PaneReel Settings")).as_ptr()),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             if offline { -30000 } else { CW_USEDEFAULT },
             if offline { -30000 } else { CW_USEDEFAULT },
@@ -4014,6 +4204,7 @@ impl Window {
             (&*state as *const RefCell<App>) as isize,
         );
         state.borrow_mut().hwnd = hwnd;
+        set_window_icons(hwnd, GetDpiForWindow(hwnd));
         // Own cleanup before any initialization or sizing can fail, so no
         // live HWND can outlast the Box stored in GWLP_USERDATA.
         let window = Self { state };
@@ -4142,6 +4333,22 @@ impl Drop for Window {
         }
     }
 }
+pub fn show_open_error(error: &anyhow::Error) {
+    let locale = Locale::current();
+    let message = format!(
+        "{}\n\n{error:#}",
+        locale.text("PaneReel Settings could not open.")
+    );
+    unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(wide(&message).as_ptr()),
+            PCWSTR(wide(locale.text("PaneReel Settings")).as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
 pub fn run(options: Options) -> Result<()> {
     unsafe {
         ensure!(
@@ -4377,6 +4584,30 @@ pub fn self_test(out: &Path) -> Result<()> {
                 window.capture(&out.join(format!("{name}-page-{page}-96.bmp")))?;
             }
             window.page(1);
+        }
+        // Exercise the same combo notification as a user change. Offline
+        // windows keep their preference in memory so this never writes HKCU.
+        let original_language = window.state.borrow().language;
+        for language in [Preference::Chinese, Preference::English, original_language] {
+            window.page(0);
+            let combo = window.state.borrow().controls[&LANGUAGE];
+            SendMessageW(combo, CB_SETCURSEL, WPARAM(language as usize), LPARAM(0));
+            window.send(LANGUAGE, CBN_SELCHANGE as u16);
+            SendMessageW(window.hwnd(), REBUILD, WPARAM(0), LPARAM(0));
+            for (index, page) in PAGES.iter().enumerate() {
+                window.page(index);
+                let app = window.state.borrow();
+                ensure!(
+                    text(app.title) == language.locale().text(page),
+                    "Wrong language on {page}"
+                );
+            }
+            window.page(1);
+            ensure!(
+                window.state.borrow().dirty()
+                    && text(window.state.borrow().controls[&FIELD_BASE]) == "27.5",
+                "Changing language lost a draft"
+            );
         }
         window.state.borrow_mut().appearance = Appearance::System;
         SendMessageW(window.hwnd(), WM_THEMECHANGED, WPARAM(0), LPARAM(0));
@@ -4628,7 +4859,11 @@ pub fn self_test(out: &Path) -> Result<()> {
             .collect::<Vec<_>>()
             .join("\n");
         ensure!(
-            warning_text.contains("1 warning(s)") && warning_text.contains("left unapplied"),
+            warning_text.contains(if warning.state.borrow().locale == Locale::Chinese {
+                "1 条警告"
+            } else {
+                "1 warning(s)"
+            }) && warning_text.contains("left unapplied"),
             "Diagnostics hid a valid-but-unapplied setting warning"
         );
         warning.capture(&out.join("diagnostics-warning-96.bmp"))?;
@@ -4714,7 +4949,7 @@ pub fn self_test(out: &Path) -> Result<()> {
         std::fs::write(
             out.join("result.json"),
             serde_json::to_vec_pretty(
-                &serde_json::json!({"passed":true,"native_controls":true,"checks":["lifecycle buttons disable during refresh and recover after reply","compact Home configuration links and concise content","live light/dark/system themes preserve draft fields","captionless ownerdraw surfaces render without callback exceptions","draft navigation and configured modifier aliases","save/decoder readback","invalid draft retention","revert including unstaged forms","included-file conflict","explicit shortcut replacement","application rule save","friendly selected rule edit preserving advanced content","common-editor selection target and unstaged-form protection","unstaged shortcut protection","mixed-page save keeps new rule editable","own-window captures","compact bounds and keyboard reveal","invalid config retains lifecycle controls","located decoder warnings shown in Diagnostics","direct and caption closing end message loop","worker reply during close question retains draft"],"preview_scales":[96,192],"scale_note":"Authored preview scales; not a physical monitor DPI transition test.","daemon_started":false,"startup_written":false}),
+                &serde_json::json!({"passed":true,"native_controls":true,"checks":["lifecycle buttons disable during refresh and recover after reply","compact Home configuration links and concise content","live light/dark/system themes preserve draft fields","live language switch on six pages preserves drafts","captionless ownerdraw surfaces render without callback exceptions","draft navigation and configured modifier aliases","save/decoder readback","invalid draft retention","revert including unstaged forms","included-file conflict","explicit shortcut replacement","application rule save","friendly selected rule edit preserving advanced content","common-editor selection target and unstaged-form protection","unstaged shortcut protection","mixed-page save keeps new rule editable","own-window captures","compact bounds and keyboard reveal","invalid config retains lifecycle controls","located decoder warnings shown in Diagnostics","direct and caption closing end message loop","worker reply during close question retains draft"],"preview_scales":[96,192],"scale_note":"Authored preview scales; not a physical monitor DPI transition test.","daemon_started":false,"startup_written":false}),
             )?,
         )?;
         Ok(())
@@ -4894,6 +5129,21 @@ unsafe fn capture_by_printing(hwnd: HWND, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chinese_covers_the_six_pages_groups_and_common_shortcut_actions() {
+        for label in PAGES
+            .into_iter()
+            .chain(DESCRIPTIONS)
+            .chain(GROUPS.iter().map(|g| g.1))
+        {
+            assert_ne!(Locale::Chinese.text(label), label);
+        }
+        for action in fields::COMMON_ACTIONS {
+            let label = action_label(action);
+            assert_ne!(Locale::Chinese.action(&label), label);
+        }
+    }
 
     #[test]
     fn every_dependent_setting_follows_a_switch_in_its_own_group() {

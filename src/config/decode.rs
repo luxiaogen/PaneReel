@@ -314,6 +314,7 @@ const TOP_LEVEL: &[&str] = &[
     "environment",
     "switch-events",
     "hotkey-overlay",
+    "menu-bar",
     "cursor",
     "overview",
     "spawn-at-startup",
@@ -1113,6 +1114,7 @@ impl Decoder {
                 "binds" => self.decode_binds(node, cfg),
                 "recent-windows" => self.decode_recent_windows(node, &mut cfg.recent_windows),
                 "hotkey-overlay" => self.decode_hotkey_overlay(node, cfg),
+                "menu-bar" => self.decode_menu_bar(node, &mut cfg.menu_bar),
                 "cursor" => self.decode_cursor(node, cfg),
                 "animations" => self.decode_animations(node, cfg),
                 "gestures" => self.decode_gestures(node, &mut cfg.gestures),
@@ -1170,6 +1172,73 @@ impl Decoder {
                         self.error(node.pos, message);
                     }
                 },
+            }
+        }
+    }
+
+    fn decode_menu_bar(&mut self, node: &Node, m: &mut MenuBarConfig) {
+        self.section(node);
+        for child in node.kids() {
+            let key = norm(&child.name);
+            match key.as_str() {
+                "enabled" | "columns" | "equal-width" => {
+                    if let Some(value) = self.flag(child) {
+                        match key.as_str() {
+                            "enabled" => m.enabled = value,
+                            "columns" => m.columns = value,
+                            _ => m.equal_width = value,
+                        }
+                    }
+                }
+                "columns-width" => {
+                    if let Some(n) = self.arg_integer(child, 30.0, 300.0) {
+                        m.columns_width = n as u32;
+                    }
+                }
+                "icons" => {
+                    self.section(child);
+                    for icon in child.kids() {
+                        if let Some(symbol) = self.arg_text(icon) {
+                            m.icons.insert(icon.name.clone(), symbol);
+                        }
+                    }
+                }
+                key => {
+                    let (slot, choices) = match key {
+                        "workspace-style" => (&mut m.workspace_style, MenuBarConfig::STYLES),
+                        "indicator" => (&mut m.indicator, MenuBarConfig::INDICATORS),
+                        "inactive-style" => (&mut m.inactive_style, MenuBarConfig::INACTIVE),
+                        "show" => (&mut m.show, MenuBarConfig::SHOW),
+                        _ => {
+                            self.unknown(
+                                child,
+                                "'menu-bar'",
+                                &[
+                                    "enabled",
+                                    "workspace-style",
+                                    "indicator",
+                                    "inactive-style",
+                                    "show",
+                                    "equal-width",
+                                    "columns",
+                                    "columns-width",
+                                    "icons",
+                                ],
+                            );
+                            continue;
+                        }
+                    };
+                    if let Some(choice) = self.enum_arg(
+                        child,
+                        |s| {
+                            let value = s.replace('-', "_");
+                            choices.iter().copied().find(|v| *v == value)
+                        },
+                        &choices.join(", "),
+                    ) {
+                        *slot = choice;
+                    }
+                }
             }
         }
     }
@@ -4288,6 +4357,49 @@ mod tests {
         assert!(cfg.input.mouse_off);
         // A bare touchpad block is panereel's opt-in for reading its raw contacts.
         assert!(clean("input { touchpad { dwt } }").input.touchpad_enabled);
+    }
+
+    #[test]
+    fn menu_bar_defaults_aliases_and_bounds() {
+        let defaults = clean("");
+        assert!(defaults.menu_bar.enabled);
+        assert!(!defaults.menu_bar.columns);
+        assert!(!defaults.layout.status_bar);
+        let cfg = clean(
+            r#"
+            menu_bar {
+                workspace_style "icon_and_name"
+                inactive_style "outlined"
+                indicator "pill"
+                show "all"
+                icons { dev "⌘"; }
+                columns true
+                columns-width 100
+                equal-width false
+            }
+        "#,
+        );
+        let m = cfg.menu_bar;
+        assert_eq!(
+            (m.workspace_style, m.indicator, m.inactive_style, m.show),
+            ("icon_and_name", "pill", "outlined", "all")
+        );
+        assert_eq!(m.icons["dev"], "⌘");
+        assert!(m.columns && !m.equal_width);
+        assert_eq!(m.columns_width, 100);
+        for bad in [
+            r#"show "both""#,
+            r#"indicator "hex""#,
+            "columns-width 29",
+            "columns-width 301",
+            "columns-width 30.5",
+            "columns 4",
+        ] {
+            assert!(
+                load(&format!("menu-bar {{ {bad}; }}")).has_errors(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

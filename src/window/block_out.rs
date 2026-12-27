@@ -92,6 +92,7 @@ pub enum Overlay {
     OverviewBanner,
     OverviewHost,
     StatusBar,
+    MenuBar,
     HotkeyList,
     RecentWindows,
     ScreenshotUi,
@@ -103,11 +104,12 @@ pub enum Overlay {
 pub const OVERLAY_CLASS: &str = "panereel-overlay";
 
 impl Overlay {
-    pub const ALL: [Overlay; 9] = [
+    pub const ALL: [Overlay; 10] = [
         Overlay::WorkspaceIndicator,
         Overlay::OverviewBanner,
         Overlay::OverviewHost,
         Overlay::StatusBar,
+        Overlay::MenuBar,
         Overlay::HotkeyList,
         Overlay::RecentWindows,
         Overlay::ScreenshotUi,
@@ -122,6 +124,7 @@ impl Overlay {
             Self::OverviewBanner => "overview-banner",
             Self::OverviewHost => "overview",
             Self::StatusBar => "status-bar",
+            Self::MenuBar => "menu-bar",
             Self::HotkeyList => "hotkeys",
             Self::RecentWindows => "recent-windows",
             Self::ScreenshotUi => "screenshot-ui",
@@ -137,6 +140,7 @@ impl Overlay {
             Self::OverviewBanner => "PaneReelOverviewBanner",
             Self::OverviewHost => "PaneReelThumbnailOverviewHost",
             Self::StatusBar => "PaneReelStatusBar",
+            Self::MenuBar => "PaneReelMenuBar",
             Self::HotkeyList => "PaneReelBindingsCheatsheet",
             Self::RecentWindows => "PaneReelRecentWindowsHost",
             Self::ScreenshotUi => "PaneReelScreenshotUI",
