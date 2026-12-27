@@ -1618,6 +1618,9 @@ fn handle_backend_event(
                 windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize == hwnd
             };
             if current_before_retry {
+                if !was_managed {
+                    panereel::hooks::tray::refresh_picker_position();
+                }
                 add_window_if_tileable(hwnd, "via foreground retry", handle, engine, ipc_server);
                 // Ask outside the engine lock, using native freshness/backoff.
                 // Stale notices must not admit/activate an old foreground through this path.

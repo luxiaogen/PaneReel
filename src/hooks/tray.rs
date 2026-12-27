@@ -100,6 +100,14 @@ static HOST_REQUEST: Mutex<Option<HostRequest>> = Mutex::new(None);
 /// The tray window, so the icon is removed by the pump that added it.
 static TRAY_HWND: Mutex<Option<isize>> = Mutex::new(None);
 
+/// Explorer raises its taskbar when an unmanaged window (e.g. Settings)
+/// opens, even though the managed window count does not change.
+pub fn refresh_picker_position() {
+    if let Some(model) = BAR_MODEL.lock().as_ref() {
+        menu_bar::refresh_taskbar(model.bounds);
+    }
+}
+
 pub(crate) fn redraw_bar() {
     if let Some(raw) = *TRAY_HWND.lock() {
         unsafe {
@@ -554,6 +562,7 @@ impl TrayIcon {
             )
             .ok();
             DestroyMenu(hmenu).ok();
+            refresh_picker_position();
             // The menu's modal loop eats thread messages: run what was queued while it was
             // open (a shortcut pressed with the menu up) now instead of at the next key.
             crate::input::dispatch::rewake();

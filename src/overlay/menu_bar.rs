@@ -49,7 +49,7 @@ impl View {
                 let w = match bar.style.indicator {
                     "circle" => 24,
                     "dot" if text == 0 => 18,
-                    "dot" => 19 + text,
+                    "dot" => 25 + text,
                     _ => 14 + text,
                 };
                 s(w.clamp(18, 124))
@@ -109,6 +109,9 @@ impl View {
 
     fn avoid_buttons(&mut self, blocked: &[(i32, i32)]) {
         let pad = px(self.bar.dpi, 6);
+        // Centred taskbar groups can grow half a button on each side
+        // while Explorer is still animating the new foreground app.
+        let guard = px(self.bar.dpi, 24);
         let w = self.area.size.w as i32;
         let work = self.bar.work;
         let mut start = work.loc.x + pad;
@@ -117,12 +120,17 @@ impl View {
             .iter()
             .chain(std::iter::once(&(work.right(), work.right())))
         {
-            if left - pad - start >= w {
-                let x = self.area.loc.x.clamp(start, left - pad - w);
+            let end = if left == work.right() {
+                left - pad
+            } else {
+                left - guard
+            };
+            if end - start >= w {
+                let x = self.area.loc.x.clamp(start, end - w);
                 let distance = self.area.loc.x.abs_diff(x);
                 best = Some(best.map_or((distance, x), |old| std::cmp::min(old, (distance, x))));
             }
-            start = start.max(right + pad);
+            start = start.max(right + guard);
         }
         if let Some((_, x)) = best {
             self.area.loc.x = x;
@@ -288,14 +296,11 @@ pub(crate) fn refresh_taskbar(bounds: Rect) {
                 std::thread::sleep(std::time::Duration::from_millis(180));
                 let bounds = rx.try_iter().last().unwrap_or(bounds);
                 if let Ok(spans) = taskbar_controls(bounds) {
-                    let next = Some((bounds, spans));
-                    let mut old = BUTTONS.lock();
-                    if next != *old {
-                        *old = next;
-                        drop(old);
-                        crate::hooks::tray::redraw_bar();
-                    }
+                    *BUTTONS.lock() = Some((bounds, spans));
                 }
+                // Explorer can raise the taskbar without moving its buttons.
+                // Reassert the non-activating picker once after the shell settles.
+                crate::hooks::tray::redraw_bar();
             }
             CoUninitialize();
         });
@@ -392,17 +397,17 @@ pub(crate) unsafe fn update(owner: HWND, model: Option<MenuBar>) -> Result<()> {
         return Ok(());
     };
     let mut view = View::new(model);
+    if let Some((bounds, x)) = POSITION.get() {
+        if bounds == view.bar.bounds {
+            view.area.loc.x = view.clamp_x(x);
+        }
+    }
     if view.area.loc.y >= view.bar.work.bottom() || view.area.bottom() <= view.bar.work.loc.y {
         let cache = BUTTONS.lock();
         if let Some((bounds, buttons)) = &*cache {
             if *bounds == view.bar.bounds {
                 view.avoid_buttons(buttons);
             }
-        }
-    }
-    if let Some((bounds, x)) = POSITION.get() {
-        if bounds == view.bar.bounds {
-            view.area.loc.x = view.clamp_x(x);
         }
     }
     let area = view.area;

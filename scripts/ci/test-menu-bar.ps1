@@ -24,6 +24,13 @@ public class Picker {
     [StructLayout(LayoutKind.Sequential)]
     struct NotifyId { public int size; public IntPtr hwnd; public uint id; public Guid guid; }
     [DllImport("shell32")] static extern int Shell_NotifyIconGetRect(ref NotifyId id, out Rect rect);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point { public int X,Y; }
+    [DllImport("user32")] static extern IntPtr WindowFromPoint(Point pt);
+    public static bool Exposed(IntPtr bar) {
+        Rect r;
+        return GetWindowRect(bar, out r) && WindowFromPoint(new Point { X=(r.L+r.R)/2, Y=(r.T+r.B)/2 }) == bar;
+    }
     [DllImport("user32")] public static extern bool SetProcessDPIAware();
     [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, IntPtr title);
     [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr hwnd);
@@ -164,7 +171,9 @@ try {
     $sr.R = $sr.L + 342
     $sr.B = $sr.T + 92
     Capture 'settings' $sr
-    Wait-For 'picker still visible' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
+    Wait-For 'picker remains above taskbar while settings is open' {
+        [Picker]::Exposed((Find 'PaneReelMenuBar'))
+    }
     $bar = Find 'PaneReelMenuBar'
     Capture 'columns' (Bounds $bar)
     [void][Picker]::PostMessage($settings,0x10,0,0)
@@ -188,6 +197,7 @@ try {
     & "$Bin\panereel-ctl.exe" reload-config
     Wait-For 'default picker returns after reload' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
     Start-Sleep -Milliseconds 700
+    Wait-For 'default picker is clickable' { [Picker]::Exposed((Find 'PaneReelMenuBar')) }
     Capture 'default' (Bounds (Find 'PaneReelMenuBar'))
 } finally {
     if (!$apps.HasExited) { $apps.Kill() }
