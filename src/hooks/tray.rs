@@ -100,6 +100,14 @@ static HOST_REQUEST: Mutex<Option<HostRequest>> = Mutex::new(None);
 /// The tray window, so the icon is removed by the pump that added it.
 static TRAY_HWND: Mutex<Option<isize>> = Mutex::new(None);
 
+pub(crate) fn redraw_bar() {
+    if let Some(raw) = *TRAY_HWND.lock() {
+        unsafe {
+            let _ = PostMessageW(HWND(raw as _), WM_UPDATE_BAR, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 /// Register the tray window class, create the message-only window and add the icon on the
 /// calling thread, which must pump messages.  Returns once the icon is registered.
 unsafe fn create_icon(
@@ -291,6 +299,14 @@ impl TrayIcon {
         let mut current = BAR_MODEL.lock();
         if *current == model {
             return;
+        }
+        if let Some(next) = &model {
+            if current.as_ref().map_or(true, |old| {
+                (old.bounds, old.work, old.window_count)
+                    != (next.bounds, next.work, next.window_count)
+            }) {
+                menu_bar::refresh_taskbar(next.bounds);
+            }
         }
         *current = model;
         drop(current);

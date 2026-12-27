@@ -1230,7 +1230,10 @@ impl Decoder {
                     };
                     if let Some(choice) = self.enum_arg(
                         child,
-                        |s| choices.iter().copied().find(|v| *v == s.replace('-', "_")),
+                        |s| {
+                            let value = s.replace('-', "_");
+                            choices.iter().copied().find(|v| *v == value)
+                        },
                         &choices.join(", "),
                     ) {
                         *slot = choice;
@@ -4357,7 +4360,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_defaults_aliases_and_incremental_settings() {
+    fn menu_bar_defaults_aliases_and_bounds() {
         let defaults = clean("");
         assert!(defaults.menu_bar.enabled);
         assert!(!defaults.menu_bar.columns);
@@ -4371,8 +4374,9 @@ mod tests {
                 show "all"
                 icons { dev "⌘"; }
                 columns true
+                columns-width 100
+                equal-width false
             }
-            menu-bar { columns-width 100; equal-width false; }
         "#,
         );
         let m = cfg.menu_bar;

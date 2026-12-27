@@ -1,8 +1,18 @@
 # This test clicks and captures only PaneReel surfaces on a disposable runner.
-param([string]$Bin = 'target/release')
+param([string]$Bin = 'target/release',[switch]$Fixture)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Run only on a fresh GitHub-hosted Windows desktop.'
+}
+if ($Fixture) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $a = New-Object System.Windows.Forms.Form
+    $a.Text = 'PaneReel editor'
+    $a.Show()
+    $b = New-Object System.Windows.Forms.Form
+    $b.Text = 'PaneReel browser'
+    [System.Windows.Forms.Application]::Run($b)
+    exit
 }
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -11,7 +21,7 @@ using System.Runtime.InteropServices;
 public class Picker {
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int L,T,R,B; }
-    [StructLayout(LayoutKind.Sequential, Pack=1)]
+    [StructLayout(LayoutKind.Sequential)]
     struct NotifyId { public int size; public IntPtr hwnd; public uint id; public Guid guid; }
     [DllImport("shell32")] static extern int Shell_NotifyIconGetRect(ref NotifyId id, out Rect rect);
     [DllImport("user32")] public static extern bool SetProcessDPIAware();
@@ -76,6 +86,8 @@ workspace "Web" {}
 workspace "Doc" {}
 menu-bar { indicator "pill"; inactive-style "outlined"; columns true; }
 '@ | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
+$apps = Start-Process powershell.exe -ArgumentList '-NoProfile','-STA','-File',('"' + $PSCommandPath + '"'),'-Fixture' -PassThru -NoNewWindow
+Start-Sleep -Milliseconds 2200
 $wm = Start-Process "$Bin\panereel.exe" -ArgumentList '--no-autostart' -PassThru
 try {
     Wait-For 'non-activating workspace picker' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
@@ -85,16 +97,36 @@ try {
     Start-Sleep -Milliseconds 900
     $tray = Find 'PaneReelTrayWnd'
     $t = [Picker]::Tray($tray)
+    if ($t.R -le $t.L) {
+        # Open Explorer's own overflow through its accessible button.
+        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+        $shell = Find 'Shell_TrayWnd'
+        if ($shell -ne [IntPtr]::Zero) {
+            $root = [Windows.Automation.AutomationElement]::FromHandle($shell)
+            $elements = $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+            foreach ($item in $elements) {
+                if ($item.Current.Name -match 'Show hidden icons|Show hidden tray icons') {
+                    $rect = $item.Current.BoundingRectangle
+                    [Picker]::Click($rect.X+$rect.Width/2,$rect.Y+$rect.Height/2)
+                    Start-Sleep -Milliseconds 500
+                    $t = [Picker]::Tray($tray)
+                    break
+                }
+            }
+        }
+    }
     if ($t.R -gt $t.L -and $t.B -gt $t.T) {
-        $t.L-=8; $t.R+=8; $t.T-=4; $t.B+=4
+        $t.L-=6; $t.R+=6
         Capture 'tray' $t
     }
     $r = Bounds $bar
     Capture 'workspaces' $r
+    Write-Host "Picker $($r.L),$($r.T) to $($r.R),$($r.B)"
     Workspaces | Format-Table idx,name,is_focused
     $scale = [Picker]::GetDpiForWindow($bar)/96
     # Equal-width pills. The first two cell centres are 27 and 68 DIPs.
     foreach ($i in 2,1) {
+        $r = Bounds $bar
         $x = $r.L + [int]((27 + 41*($i-1))*$scale)
         [Picker]::Click($x,($r.T+$r.B)/2)
         Wait-For "mouse selects workspace $i" { (Workspaces | Where-Object is_focused).idx -eq $i }
@@ -102,6 +134,8 @@ try {
         Start-Sleep -Milliseconds 600
     }
     [void][Picker]::SetCursorPos(10,10)
+    Start-Sleep -Milliseconds 300
+    Capture 'active' (Bounds $bar)
     # Shell callback for a single left click, even when Explorer hides the icon.
     [void][Picker]::PostMessage($tray,0x464,1,0x202)
     Wait-For 'tray left click opens settings' { [Picker]::IsWindowVisible((Find 'PaneReelSettingsWindow')) }
@@ -114,20 +148,28 @@ try {
     $sr.R = $sr.L + 342
     $sr.B = $sr.T + 92
     Capture 'settings' $sr
+    Wait-For 'picker still visible' { [Picker]::IsWindowVisible((Find 'PaneReelMenuBar')) }
+    $bar = Find 'PaneReelMenuBar'
     Capture 'columns' (Bounds $bar)
     [void][Picker]::PostMessage($settings,0x10,0,0)
+    Wait-For 'settings closed' { ![Picker]::IsWindowVisible($settings) }
+    Start-Sleep -Milliseconds 600
+    $bar = Find 'PaneReelMenuBar'
     foreach ($event in 0x205,0x202) {
+        [void][Picker]::PostMessage($bar,($event-1),0,0x100003)
         [void][Picker]::PostMessage($bar,$event,0,0x100003)
         Wait-For 'right-click or padding opens tray menu' { [Picker]::IsWindowVisible((Find '#32768')) }
         [void][Picker]::PostMessage($tray,0x1f,0,0)
         Wait-For 'menu dismissed' { ![Picker]::IsWindowVisible((Find '#32768')) }
     }
-    Add-Content $env:PANEREEL_CONFIG 'menu-bar { enabled false; }' -Encoding Ascii
+    $fixture = Get-Content $env:PANEREEL_CONFIG -Raw
+    $fixture.Replace('columns true;', 'enabled false;') | Set-Content $env:PANEREEL_CONFIG -Encoding Ascii
     & "$Bin\panereel-ctl.exe" reload-config
     Wait-For 'disabling only the indicator leaves tray available' {
         (Find 'PaneReelMenuBar') -eq [IntPtr]::Zero -and (Find 'PaneReelTrayWnd') -eq $tray
     }
 } finally {
+    if (!$apps.HasExited) { $apps.Kill() }
     if (!$wm.HasExited) {
         & "$Bin\panereel-ctl.exe" quit
         if (!$wm.WaitForExit(10000)) { $wm.Kill() }

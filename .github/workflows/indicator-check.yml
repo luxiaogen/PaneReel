@@ -9,7 +9,15 @@ env:
   CARGO_TERM_COLOR: always
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -17,10 +25,10 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable-x86_64-pc-windows-msvc
+          toolchain: stable-${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-x86_64-pc-windows-msvc
+          shared-key: ci-${{ matrix.target }}
           save-if: false
       - name: Restore locked crates.io index metadata for offline resolver
         run: |
@@ -31,19 +39,26 @@ jobs:
       - name: Verify icons
         run: ./scripts/ci/test-icon-resources.ps1
       - name: Native UI
-        if: ${{ !cancelled() && hashFiles('scripts/ci/test-menu-bar.ps1') != '' }}
+        if: ${{ success() && matrix.os == 'windows-latest' }}
         shell: powershell
         timeout-minutes: 3
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: ./scripts/ci/test-menu-bar.ps1
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         with:
           name: windows-review
           path: .scratch/indicator-review/*.png
           if-no-files-found: warn
           retention-days: 3
+      - name: Compile local installer if Inno Setup is present
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (Test-Path $compiler) {
+            ./scripts/package-windows.ps1 -Bin target/release -Out .scratch/installer -Target x86_64-pc-windows-msvc -Compiler $compiler -BuildCommit $env:GITHUB_SHA
+          } else { Write-Host 'Inno Setup unavailable' }
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: cargo test --release --locked --offline -j 2

@@ -33,6 +33,7 @@ pub struct MenuBar {
     pub bounds: Rect,
     pub work: Rect,
     pub dpi: i32,
+    pub window_count: usize,
     pub items: Vec<Item>,
     pub columns: Vec<ColumnMark>,
 }
@@ -85,10 +86,9 @@ impl TilingEngine {
                     continue;
                 }
                 let empty = ws.columns.is_empty()
-                    && !self
-                        .float_homes
-                        .values()
-                        .any(|h| h.output == m.output_id && h.workspace == key)
+                    && !self.float_homes.iter().any(|(id, h)| {
+                        !self.parked(*id) && h.output == m.output_id && h.workspace == key
+                    })
                     && !self
                         .minimized
                         .values()
@@ -145,6 +145,7 @@ impl TilingEngine {
             style,
             bounds: current.bounds,
             work: current.work_area,
+            window_count: self.tiled_windows.len(),
             dpi: (current.scale_factor * 96.0).round() as i32,
             items,
             columns,

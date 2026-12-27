@@ -13,7 +13,10 @@ use windows::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
-        UI::WindowsAndMessaging::*,
+        UI::{
+            Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
+            WindowsAndMessaging::*,
+        },
     },
 };
 
@@ -102,6 +105,37 @@ impl View {
             area: Rect::new(x, y, w as u32, h as u32),
             slots,
         }
+    }
+
+    fn avoid_buttons(&mut self, blocked: &[(i32, i32)]) {
+        let pad = px(self.bar.dpi, 6);
+        let w = self.area.size.w as i32;
+        let work = self.bar.work;
+        let mut start = work.loc.x + pad;
+        let mut best = None;
+        for &(left, right) in blocked
+            .iter()
+            .chain(std::iter::once(&(work.right(), work.right())))
+        {
+            if left - pad - start >= w {
+                let x = self.area.loc.x.clamp(start, left - pad - w);
+                let distance = self.area.loc.x.abs_diff(x);
+                best = Some(best.map_or((distance, x), |old| std::cmp::min(old, (distance, x))));
+            }
+            start = start.max(right + pad);
+        }
+        if let Some((_, x)) = best {
+            self.area.loc.x = x;
+        } else {
+            // A crowded taskbar has no safe slot. Stay draggable above it.
+            self.area.loc.y = work.bottom() - self.area.size.h as i32 - pad;
+        }
+    }
+
+    fn clamp_x(&self, x: i32) -> i32 {
+        let left = self.bar.work.loc.x;
+        let right = (self.bar.work.right() - self.area.size.w as i32).max(left);
+        x.clamp(left, right)
     }
 
     fn hit(&self, x: i32, y: i32) -> Option<Target> {
@@ -232,9 +266,111 @@ impl View {
     }
 }
 
+// Query only the shell's taskbar controls, never other applications. Explorer
+// may be busy, so keep COM off the engine, tray and input threads.
+type ButtonSpans = Vec<(i32, i32)>;
+static BUTTONS: parking_lot::Mutex<Option<(Rect, ButtonSpans)>> = parking_lot::Mutex::new(None);
+
+pub(crate) fn refresh_taskbar(bounds: Rect) {
+    use std::sync::{mpsc, OnceLock};
+    static REQUESTS: OnceLock<mpsc::Sender<Rect>> = OnceLock::new();
+    let tx = REQUESTS.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            use windows::Win32::System::Com::{
+                CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
+            };
+            if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+                return;
+            }
+            while let Ok(bounds) = rx.recv() {
+                // Collapse a burst of window creations into one lookup.
+                std::thread::sleep(std::time::Duration::from_millis(180));
+                let bounds = rx.try_iter().last().unwrap_or(bounds);
+                if let Ok(spans) = taskbar_controls(bounds) {
+                    let next = Some((bounds, spans));
+                    let mut old = BUTTONS.lock();
+                    if next != *old {
+                        *old = next;
+                        drop(old);
+                        crate::hooks::tray::redraw_bar();
+                    }
+                }
+            }
+            CoUninitialize();
+        });
+        tx
+    });
+    let _ = tx.send(bounds);
+}
+
+unsafe fn taskbar_controls(bounds: Rect) -> Result<ButtonSpans> {
+    use windows::Win32::{
+        System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
+        UI::Accessibility::*,
+    };
+    let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+    let mut spans = Vec::new();
+    for name in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+        let mut last = HWND::default();
+        while let Ok(hwnd) = FindWindowExW(None, last, name, None) {
+            last = hwnd;
+            let mut band = RECT::default();
+            GetWindowRect(hwnd, &mut band)?;
+            if band.left >= bounds.right()
+                || band.right <= bounds.loc.x
+                || band.top >= bounds.bottom()
+                || band.bottom <= bounds.loc.y
+            {
+                continue;
+            }
+            let controls = automation
+                .ElementFromHandle(hwnd)?
+                .FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for i in 0..controls.Length()? {
+                let Ok(element) = controls.GetElement(i) else {
+                    continue;
+                };
+                let Ok(kind) = element.CurrentControlType() else {
+                    continue;
+                };
+                if ![
+                    UIA_ButtonControlTypeId,
+                    UIA_ListItemControlTypeId,
+                    UIA_MenuItemControlTypeId,
+                    UIA_CheckBoxControlTypeId,
+                    UIA_EditControlTypeId,
+                    UIA_SplitButtonControlTypeId,
+                ]
+                .contains(&kind)
+                {
+                    continue;
+                }
+                let Ok(r) = element.CurrentBoundingRectangle() else {
+                    continue;
+                };
+                if r.right > r.left
+                    && r.top < band.bottom
+                    && r.bottom > band.top
+                    && r.right > bounds.loc.x
+                    && r.left < bounds.right()
+                {
+                    spans.push((r.left, r.right));
+                }
+            }
+        }
+    }
+    spans.sort_unstable();
+    Ok(spans)
+}
+
 // Only the UI thread ever sees these. Do not hold a borrow across calls
 // that can synchronously deliver another window message.
 thread_local! {
+    // A user can slide the picker out of the way on a busy or auto-hidden
+    // taskbar. Keep the local offset only for this monitor and session.
+    static POSITION: Cell<Option<(Rect,i32)>> = const { Cell::new(None) };
+    static PRESS: Cell<Option<(i32,bool)>> = const { Cell::new(None) };
     static WINDOW: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static VIEW: RefCell<Option<View>> = const { RefCell::new(None) };
 }
@@ -246,6 +382,7 @@ pub(crate) fn destroy() {
             let _ = DestroyWindow(hwnd);
         }
     }
+    PRESS.set(None);
     VIEW.replace(None);
 }
 
@@ -254,7 +391,20 @@ pub(crate) unsafe fn update(owner: HWND, model: Option<MenuBar>) -> Result<()> {
         destroy();
         return Ok(());
     };
-    let view = View::new(model);
+    let mut view = View::new(model);
+    if view.area.loc.y >= view.bar.work.bottom() || view.area.bottom() <= view.bar.work.loc.y {
+        let cache = BUTTONS.lock();
+        if let Some((bounds, buttons)) = &*cache {
+            if *bounds == view.bar.bounds {
+                view.avoid_buttons(buttons);
+            }
+        }
+    }
+    if let Some((bounds, x)) = POSITION.get() {
+        if bounds == view.bar.bounds {
+            view.area.loc.x = view.clamp_x(x);
+        }
+    }
     let area = view.area;
     let mut hwnd = WINDOW.get();
     if hwnd.is_invalid() {
@@ -320,7 +470,45 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             });
             let _ = EndPaint(hwnd, &ps);
         }
+        WM_LBUTTONDOWN => {
+            PRESS.set(Some((lp.0 as i16 as i32, false)));
+            SetCapture(hwnd);
+        }
+        WM_CAPTURECHANGED => PRESS.set(None),
+        WM_MOUSEMOVE if PRESS.get().is_some() => {
+            let delta = lp.0 as i16 as i32;
+            let pos = VIEW.with_borrow_mut(|view| {
+                let view = view.as_mut()?;
+                let (grab, dragged) = PRESS.get()?;
+                if !dragged && (delta - grab).abs() < px(view.bar.dpi, 5) {
+                    return None;
+                }
+                PRESS.set(Some((grab, true)));
+                let x = view.clamp_x(view.area.loc.x + delta - grab);
+                POSITION.set(Some((view.bar.bounds, x)));
+                view.area.loc.x = x;
+                Some((x, view.area.loc.y))
+            });
+            if let Some((x, y)) = pos {
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    x,
+                    y,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                );
+            }
+        }
         WM_LBUTTONUP | WM_RBUTTONUP => {
+            if msg == WM_LBUTTONUP {
+                let press = PRESS.take();
+                let _ = ReleaseCapture();
+                if !matches!(press, Some((_, false))) {
+                    return LRESULT(0);
+                }
+            }
             let target = VIEW.with_borrow(|v| {
                 v.as_ref()?
                     .hit(lp.0 as i16 as i32, (lp.0 >> 16) as i16 as i32)
@@ -332,4 +520,62 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::MenuBarConfig,
+        layout::engine::menu_bar::{ColumnMark, Item},
+        utils::WindowId,
+    };
+
+    #[test]
+    fn menu_bar_hit_regions_match_each_scaled_workspace_and_column() {
+        for dpi in [96, 120, 144, 192] {
+            for shape in MenuBarConfig::INDICATORS {
+                let mut style = MenuBarConfig::default();
+                style.indicator = shape;
+                style.columns = true;
+                let mut view = View::new(MenuBar {
+                    style,
+                    dpi,
+                    window_count: 1,
+                    bounds: Rect::new(-1920, 0, 1920, 1080),
+                    work: Rect::new(-1920, 0, 1920, 1000),
+                    items: (1..=3)
+                        .map(|id| Item {
+                            target: Target::Workspace(id),
+                            label: format!("Dev {id}"),
+                            active: id == 2,
+                            empty: id == 3,
+                            local: true,
+                            divider: false,
+                        })
+                        .collect(),
+                    columns: vec![ColumnMark {
+                        target: Target::Column(2, WindowId::new(12)),
+                        visible: true,
+                        focused: true,
+                    }],
+                });
+                assert!(view.area.loc.y >= view.bar.work.bottom());
+                assert!(view.area.bottom() <= view.bar.bounds.bottom());
+                assert_eq!(view.slots.len(), 4);
+                let mid = view.area.size.h as i32 / 2;
+                assert_eq!(view.hit(2, mid), None);
+                for &(l, r, target) in &view.slots {
+                    assert_eq!(view.hit((l + r) / 2, mid), Some(target));
+                    assert_eq!(view.hit(l, 0), None);
+                }
+                assert_eq!(view.clamp_x(100), -(view.area.size.w as i32));
+                assert_eq!(view.clamp_x(-3000), -1920);
+                view.avoid_buttons(&[(-1920, -1820), (-1070, 0)]);
+                assert!(view.area.loc.x > -1820 && view.area.right() < -1070);
+                view.avoid_buttons(&[(-1920, 0)]);
+                assert!(view.area.bottom() < view.bar.work.bottom());
+            }
+        }
+    }
 }
