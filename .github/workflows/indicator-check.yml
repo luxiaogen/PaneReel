@@ -33,6 +33,9 @@ jobs:
       - name: Native UI
         if: ${{ !cancelled() && hashFiles('scripts/ci/test-menu-bar.ps1') != '' }}
         shell: powershell
+        timeout-minutes: 3
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: ./scripts/ci/test-menu-bar.ps1
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
