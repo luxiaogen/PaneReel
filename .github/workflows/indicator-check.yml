@@ -22,6 +22,10 @@ jobs:
         with:
           shared-key: ci-x86_64-pc-windows-msvc
           save-if: false
+      - name: Restore locked crates.io index metadata for offline resolver
+        run: |
+          Get-ChildItem "$env:USERPROFILE/.cargo/registry/cache"
+          Expand-Archive locked-index.zip -DestinationPath "$env:USERPROFILE/.cargo/registry/index" -Force
       - name: Offline native build
         run: cargo build --release --locked --offline -j 2
       - name: Verify icons
