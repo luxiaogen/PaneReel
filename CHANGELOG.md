@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-### v0.5.0 预览
+## [0.5.0] — 2026-12-27
 
 - 统一使用 PaneReel 名称。主程序、命令行和设置程序分别为 `panereel.exe`、`panereel-ctl.exe`、`panereel-settings.exe`。新安装使用 `%APPDATA%\PaneReel`，已有 Drift 配置可继续使用。
+- 工作区指示条默认开启，可点击切换工作区、右键打开托盘菜单，也可显示列地图。
+- 托盘和六个设置页面支持简体中文与英文，默认跟随 Windows 显示语言。主程序、设置和托盘使用 PaneReel 图标。
 - 默认修饰键为 `Win+Alt`，支持设置面板改键、长按查看快捷键、中文总览搜索和触控板手势。
 - 固定列可跨工作区保留，暂存组可随工作区切换。总览支持跨屏搜索、窗口激活和拖放整理。
 - 修复宽窗从自动最小化状态恢复后被原焦点列拉回的问题。
@@ -1426,7 +1428,8 @@ Initial public release. See `docs/PROGRESS.md` for the full feature matrix.
 - A handful of anti-cheat shims dislike `WH_MOUSE_LL` — disable the mouse
   hook in those games
 
-[Unreleased]: https://github.com/luxiaogen/PaneReel/compare/f6c44cc...main
+[Unreleased]: https://github.com/luxiaogen/PaneReel/compare/v0.5.0...main
+[0.5.0]: https://github.com/luxiaogen/PaneReel/releases/tag/v0.5.0
 [0.3.0]: https://github.com/jolionlands/wiri/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jolionlands/wiri/releases/tag/v0.2.0
 [0.1.2]: https://github.com/jolionlands/wiri/releases/tag/v0.1.2

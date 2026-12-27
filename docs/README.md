@@ -4,13 +4,13 @@
 
 ## 第一次运行
 
-当前为预览版。可以按[编译指南](QUICKSTART.md)从源码构建。已有便携包时，按下面的步骤试用。
+从[发布页](https://github.com/luxiaogen/PaneReel/releases/tag/v0.5.0)下载未签名的便携 ZIP。Intel 或 AMD 电脑选 `x86_64`，Windows on Arm 选 `aarch64`。
 
 1. 保存工作，正常退出旧版 Drift、Wiri 和其他平铺窗口管理器。完整解压便携包，保留同目录下的 `panereel.exe`、`panereel-ctl.exe` 和 `panereel-settings.exe`。
 2. 打开记事本和浏览器，双击 **Try PaneReel.cmd**。脚本会先校验随包的 [panereel.kdl](../resources/panereel.kdl)，然后启动平铺。资源管理器、微信和系统设置默认浮动。
 3. 按 `Win+Alt+R` 切换列宽，按 `Win+Alt+P` 将当前列固定到左边，再用 `Win+Alt+→` 切换右边的窗口。聚焦固定列后再按一次 `Win+Alt+P` 即可取消固定。
 
-按 `Ctrl+Alt+Shift+Q`、在托盘菜单选择 **Quit PaneReel** 或双击 **Exit PaneReel.cmd** 正常退出。程序会尝试恢复窗口原来的位置和样式。
+按 `Ctrl+Alt+Shift+Q`、在托盘菜单选择 **退出 PaneReel（Quit PaneReel）** 或双击 **Exit PaneReel.cmd** 正常退出。程序会尝试恢复窗口原来的位置和样式。
 
 ### 从 Drift 升级
 
@@ -30,13 +30,13 @@
 
 ### 用设置面板改焦点环
 
-单击托盘里的 PaneReel 图标，或双击 **panereel-settings.exe**。打开 **Layout**，按下表修改，再点 **Save changes**。切回一个平铺窗口查看效果。
+单击托盘里的 PaneReel 图标，打开当前运行配置的设置。进入 **布局（Layout）**，按下表修改，再点 **保存更改（Save changes）**。切回一个平铺窗口查看效果。
 
 | 设置项 | 作用 | 示例值 |
 | --- | --- | --- |
-| Active border color | 当前窗口的边框 | `#5EEAD4` |
-| Focus ring color | 边框外的焦点环 | `#5EEAD4` |
-| Focus ring width | 环的宽度，填 0 隐藏 | `3` |
+| 活动窗口边框颜色（Active border color） | 当前窗口的边框 | `#5EEAD4` |
+| 焦点环颜色（Focus ring color） | 边框外的焦点环 | `#5EEAD4` |
+| 焦点环宽度（Focus ring width） | 环的宽度，填 0 隐藏 | `3` |
 
 ### 应用整套配色
 
@@ -56,7 +56,7 @@
 include "night.kdl"
 ```
 
-4. 从托盘菜单选择 **Reload config**。按 `Win+Alt+O` 检查总览背景，按 `Esc` 返回，再切换窗口看焦点环。
+4. 从托盘菜单选择 **重新加载配置（Reload config）**。按 `Win+Alt+O` 检查总览背景，按 `Esc` 返回，再切换窗口看焦点环。
 
 - **切换到晴空**　把刚才那一行改为 `include "sky.kdl"`，保存并重载。
 - **恢复原配色**　删掉自己加的那一行，保存并重载。
@@ -80,8 +80,8 @@ include "night.kdl"
 
 新安装和 **Try PaneReel.cmd** 默认用 `Win+Alt`，避开 Windows 的 `Alt+Shift` 输入语言切换。升级会保留已有配置。要从旧版切换，可以任选一种方式。
 
-- **设置面板**　单击 PaneReel 托盘图标，进入 **Input & shortcuts → Keyboard → Mod shortcut prefix**，选 **Windows + Alt**，点 **Save changes**。想用旧键位可选 **Alt + Shift**。
-- **配置文件**　用 **Try PaneReel.cmd** 启动时编辑同目录的 [panereel.kdl](../resources/panereel.kdl)。直接运行 **panereel.exe** 时编辑正在使用的 `config.kdl`。将已有 `input` 块里的那一行改为 `mod-key "win-alt"`，保存后在托盘选择 **Reload config**。改回 `mod-key "alt-shift"` 即可恢复旧键位。
+- **设置面板**　单击 PaneReel 托盘图标，进入 **输入与快捷键 → 键盘 → 快捷键修饰键 Mod**，选 **Windows + Alt**，点 **保存更改**。想用旧键位可选 **Alt + Shift**。
+- **配置文件**　用 **Try PaneReel.cmd** 启动时编辑同目录的 [panereel.kdl](../resources/panereel.kdl)。直接运行 **panereel.exe** 时编辑正在使用的 `config.kdl`。将已有 `input` 块里的那一行改为 `mod-key "win-alt"`，保存后在托盘选择 **重新加载配置（Reload config）**。改回 `mod-key "alt-shift"` 即可恢复旧键位。
 
 按 `Win+Alt+O` 打开总览，单独按住 `Win+Alt` 约 600 毫秒显示快捷键。下表中的 `Win+Alt` 随 Mod 改变，鼠标操作也一样。**退出始终用 `Ctrl+Alt+Shift+Q`**。如果选择 `ctrl-alt`，还要把 `Ctrl+Mod+` 改成 `Shift+Mod+`，避免移动和聚焦使用同一组合键。
 
@@ -133,15 +133,15 @@ include "night.kdl"
 在解压目录打开 PowerShell，检查默认配置和它引用的主题文件。若启动时指定了其他配置，请将实际路径作为参数传给 `validate-config`。
 
 ```powershell
-.\panereel-ctl.exe validate-config
+.\panereel-ctl.exe validate-config .\panereel.kdl
 ```
 
-按报错中的文件名和行号定位问题。检查主题文件是否存在、色值是否带引号，修正后再选 **Reload config**。重载失败时会沿用上一次有效配置。日志位于 `%LOCALAPPDATA%\panereel\panereel.log`。
+按报错中的文件名和行号定位问题。检查主题文件是否存在、色值是否带引号，修正后再选 **重新加载配置（Reload config）**。重载失败时会沿用上一次有效配置。日志位于 `%LOCALAPPDATA%\panereel\panereel.log`。
 
 如果异常退出后有窗口不可见，重新启动 PaneReel，再正常退出。恢复前保留 `%LOCALAPPDATA%\panereel\hidden.json`。
 
 ## 验证范围
 
-改名前的 v0.5 通过了 [Windows x64 原生测试和 WinForms 真窗测试](https://github.com/luxiaogen/PaneReel/actions/runs/51951685367)，包括宽窗缩窄、滚回还原和外部请求恢复。任务栏实际点击、物理双屏热插拔与混合 DPI、精确式触控板及不同输入法仍需实机验证。
+[Windows 双架构云测](https://github.com/luxiaogen/PaneReel/actions/runs/52052352949)覆盖了原生测试，并在 x64 上验证了工作区指示条、语言切换和托盘菜单。改名前的 v0.5 通过了 [Windows x64 原生测试和 WinForms 真窗测试](https://github.com/luxiaogen/PaneReel/actions/runs/51951685367)，包括宽窗缩窄、滚回还原和外部请求恢复。任务栏实际点击、物理双屏热插拔与混合 DPI、精确式触控板及不同输入法仍需实机验证。
 
 [设置面板](reference/NATIVE-SETTINGS.md) · [故障排查](TROUBLESHOOTING.md) · [开发文档](reference/DOCUMENTATION.md) · [项目沿革](archive/README.md) · [返回首页](../README.md)

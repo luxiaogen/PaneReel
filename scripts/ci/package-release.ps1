@@ -48,7 +48,7 @@ $files = [ordered]@{
     'panereel-ctl.exe' = (Join-Path $Bin 'panereel-ctl.exe')
     # PaneReel opens Settings (tray, shortcut guide) from this file next to panereel.exe.
     'panereel-settings.exe' = (Join-Path $Bin 'panereel-settings.exe')
-    'README.md' = (Join-Path $SourceRoot 'README.md')
+    'README.md' = (Join-Path $SourceRoot 'resources/PaneReel-README.md')
     'README.txt' = (Join-Path $SourceRoot 'resources/PaneReel-README.txt')
     'LICENSE' = (Join-Path $SourceRoot 'LICENSE')
     'panereel.kdl' = (Join-Path $SourceRoot 'resources/panereel.kdl')

@@ -156,6 +156,10 @@ jobs:
       - name: Build all three release binaries (warnings denied)
         run: cargo build --release -j 2 --locked
 
+      - name: Verify embedded PaneReel icons
+        shell: pwsh
+        run: ./scripts/ci/test-icon-resources.ps1
+
       - name: Package and validate the extracted portable build
         run: |
           $package = ./scripts/ci/package-release.ps1 -Bin target/release -Out .scratch/release -Tag $env:RELEASE_TAG -Target $env:RELEASE_TARGET
@@ -163,6 +167,16 @@ jobs:
           Expand-Archive -LiteralPath $package.Zip -DestinationPath $checkDir
           $check = Start-Process -FilePath (Join-Path $checkDir 'panereel.exe') -WorkingDirectory $checkDir -ArgumentList '--config','panereel.kdl','validate' -PassThru -Wait
           if ($check.ExitCode -ne 0) { throw 'Invalid packaged PaneReel configuration' }
+          $settings = Start-Process -FilePath (Join-Path $checkDir 'panereel-settings.exe') -WorkingDirectory $checkDir -ArgumentList '--config','panereel.kdl','--validate' -PassThru -Wait
+          if ($settings.ExitCode -ne 0) { throw 'Packaged Settings could not load the configuration' }
+          $cli = Join-Path $checkDir 'panereel-ctl.exe'
+          foreach ($theme in 'night.kdl','sky.kdl') {
+              $config = Join-Path $checkDir "check-$theme"
+              $source = [IO.File]::ReadAllText((Join-Path $checkDir 'panereel.kdl'))
+              [IO.File]::WriteAllText($config, $source + "`ninclude `"$theme`"`n")
+              & $cli validate-config $config
+              if ($LASTEXITCODE -ne 0) { throw "Invalid packaged theme: $theme" }
+          }
 
       - name: Upload release package
         uses: actions/upload-artifact@v4

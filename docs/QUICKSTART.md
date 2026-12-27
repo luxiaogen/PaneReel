@@ -1,6 +1,6 @@
 # Run PaneReel on Windows
 
-PaneReel is a Rust / Win32 window manager built on [Wiri 0.3.0](archive/README.md). For the portable ZIP, see the [Chinese quick start](README.md#第一次运行). This guide covers a source build.
+PaneReel is a Rust / Win32 window manager built on [Wiri 0.3.0](archive/README.md). For a portable build, [download a ZIP](https://github.com/luxiaogen/PaneReel/releases/tag/v0.5.0) for your processor and follow the [English instructions](../resources/PaneReel-README.md). This guide covers a source build.
 
 ## Build
 

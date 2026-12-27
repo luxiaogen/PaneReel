@@ -8,6 +8,7 @@
   `-D warnings`, test, and build release binaries, with locked dependencies and
   two Cargo workers. There is no redundant ARM cross-build. Identical `RUSTFLAGS`
   across check/test/build avoid flag-induced rebuilds.
+- A push to main also runs `test-menu-bar.ps1` on the hosted x64 desktop to exercise the tray, workspace switches and language preference.
 - **live**: experimental, `continue-on-error`, weekly on `main` (Monday 07:30 UTC)
   and on manual CI dispatch, never on pull requests. On hosted runners a few gates
   depend on the image (no default terminal, the desktop's own windows around
@@ -102,10 +103,10 @@ Do not run the full desktop harness on a shared build host just to validate CI.
   run native release tests, and build all three release EXEs. Packaging fixture tests
   run without executing their synthetic PE files. The tag must match the package version
   (for example, `v0.5.0`). Each job also extracts its ZIP to a directory with spaces
-  and runs `panereel.exe --config panereel.kdl validate` without managing the desktop. `package-release.ps1` verifies
+  and validates the bundled configuration in the manager and Settings. The CLI checks the configuration with each bundled theme. These checks leave the desktop unmanaged. `package-release.ps1` verifies
   each real EXE's PE machine type. The ZIP root contains panereel.exe,
   panereel-ctl.exe, panereel-settings.exe, both launchers (Try and Exit),
-  panereel.kdl, night.kdl, sky.kdl, README.md, README.txt and LICENSE.
+  panereel.kdl, night.kdl, sky.kdl, README.md (English), README.txt (Chinese) and LICENSE.
   All files are required. Fixed entry ordering/timestamps make repeated packaging
   of the same bytes reproducible under the same runtime; Rust builds are not promised
   to be reproducible.

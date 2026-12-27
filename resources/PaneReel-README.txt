@@ -1,11 +1,15 @@
-PaneReel  ·  Windows  ·  v0.5 试用
+PaneReel  ·  Windows  ·  v0.5.0 便携版
 
 先保存工作，退出其他平铺窗口管理器（包括旧版 Drift 和 Wiri）。解压整个文件夹，
 用普通用户双击 Try PaneReel.cmd。它先校验随包配置，再启动 PaneReel 并重排窗口。
 默认不开机启动。第一次试用建议只打开记事本和浏览器等几个普通窗口。
 
+语言和工作区
+  单击托盘图标，打开“主页 → 语言 / Language”，可选跟随系统、简体中文或 English。
+  单击工作区指示条切换工作区，右键打开菜单。可在“显示器与工作区”中调整或隐藏指示条。
+
 退出和恢复
-  按 Ctrl + Alt + Shift + Q，或在托盘右键 PaneReel，选择 Quit PaneReel。
+  按 Ctrl + Alt + Shift + Q，或在托盘右键 PaneReel，选择“退出 PaneReel”（Quit PaneReel）。
   也可以双击 Exit PaneReel.cmd，通过同目录的 panereel-ctl.exe 请求正常退出。
   正常退出时会尝试恢复窗口的位置和样式。避免在任务管理器中强制结束。
   如果异常结束后有窗口不可见，请重新启动 panereel.exe，再正常退出。
@@ -14,7 +18,7 @@ PaneReel  ·  Windows  ·  v0.5 试用
 先试这几个操作
   Win + Alt + 左 / 右     在各列之间切换，也可以用 H / L
   Win + Alt + 上 / 下     切换同列中的窗口，也可以用 K / J
-  Win + Alt + I / U       上一个 / 下一个工作区，屏幕上方的实心圆表示当前位置
+  Win + Alt + I / U       上一个 / 下一个工作区，工作区指示条上的实心圆表示当前位置
   Win + Alt + O           打开或关闭总览
   Win + Alt + R           切换列宽，预设为 33%、50%、66%、80%
   Win + Alt + F           最大化当前列，再按一次恢复
@@ -59,17 +63,17 @@ PaneReel  ·  Windows  ·  v0.5 试用
   已有配置会保留。要试用本版全部默认操作，请双击 Try PaneReel.cmd。
   试用脚本加载同目录的 panereel.kdl。直接双击 panereel.exe 使用用户配置。
   试用夜航主题时，在 panereel.kdl 末尾另起一行加入 include "night.kdl"。
-  换成 include "sky.kdl" 可试晴空主题。只保留一行，保存后用托盘 Reload config 重载。
-  默认 Win + Alt，升级保留旧配置。单击托盘图标，在 Input & shortcuts → Keyboard
-  → Mod shortcut prefix 选 Windows + Alt 或旧版 Alt + Shift，点 Save changes。也可以在当前配置的
-  input 段把 mod-key 改为 "win-alt"，保存后用托盘 Reload config 重载。
+  换成 include "sky.kdl" 可试晴空主题。只保留一行，保存后用托盘菜单的“重新加载配置”。
+  默认 Win + Alt，升级保留旧配置。单击托盘图标，在 “输入与快捷键 → 键盘
+  → 快捷键修饰键 Mod” 选 Windows + Alt 或旧版 Alt + Shift，点“保存更改”。也可以在当前配置的
+  input 段把 mod-key 改为 "win-alt"，保存后用托盘菜单的“重新加载配置”。
   默认按 Win + Alt + O 打开总览，长按 Win + Alt 显示提示。退出键不变。
   若使用 "ctrl-alt"，请把 Ctrl+Mod+ 同步改为 Shift+Mod+，避免绑定冲突。
   默认让文件资源管理器、微信和系统设置浮动。日志在 %LOCALAPPDATA%\panereel\panereel.log。
   如需单独检查配置，可在解压目录的命令提示符运行 panereel.exe --config panereel.kdl validate。
 
 PaneReel 基于 jolionlands 的 Wiri 0.3.0（f6c44cc）开发，操作方式参考 macOS 的 Defi。
-三份 exe 请放在同一目录。本预览版未签名。旧版有隐藏窗口时，请先用旧版恢复并正常退出。
+三份 exe 请放在同一目录。本版未签名。旧版有隐藏窗口时，请先用旧版恢复并正常退出。
 许可和原作者版权声明见随包的 LICENSE。
 https://github.com/luxiaogen/PaneReel
 https://github.com/jolionlands/wiri

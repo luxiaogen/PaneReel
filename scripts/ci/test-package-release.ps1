@@ -33,7 +33,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $source = Join-Path $root 'source [fixture]'
     $payload = [ordered]@{
-        'README.md' = 'README.md'
+        'README.md' = 'resources/PaneReel-README.md'
         'README.txt' = 'resources/PaneReel-README.txt'
         'LICENSE' = 'LICENSE'
         'panereel.kdl' = 'resources/panereel.kdl'
