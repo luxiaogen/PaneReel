@@ -1,6 +1,6 @@
 # PaneReel — Technical reference
 
-> This reference describes the Rust and Win32 architecture inherited from [Wiri](UPSTREAM.md). For the current user experience and shortcuts see the [quick start](QUICKSTART.md) and [shipped configuration](../resources/panereel.kdl).
+> This reference describes the Rust and Win32 architecture inherited from [Wiri](../archive/README.md). For the current user experience and shortcuts see the [quick start](../QUICKSTART.md) and [shipped configuration](../../resources/panereel.kdl).
 
 ---
 
@@ -145,7 +145,7 @@ Shared mutable state is protected by `Arc<RwLock<T>>`:
 
 ### Building
 
-Follow the [Windows build guide](QUICKSTART.md). Keep `panereel.exe`, `panereel-ctl.exe` and `panereel-settings.exe` together in the release directory.
+Follow the [Windows build guide](../QUICKSTART.md). Keep `panereel.exe`, `panereel-ctl.exe` and `panereel-settings.exe` together in the release directory.
 
 ### Running
 
@@ -177,7 +177,7 @@ RUST_LOG=panereel::layout=trace panereel
 
 ## 4. Configuration Guide
 
-PaneReel reads KDL. A fresh profile starts from [resources/panereel.kdl](../resources/panereel.kdl) at `%APPDATA%\PaneReel\config.kdl`. The [configuration search order](QUICKSTART.md#configuration) also covers existing Drift profiles, command-line paths and environment variables. The older `resources/default_config.kdl` illustrates additional syntax for compatibility tests.
+PaneReel reads KDL. A fresh profile starts from [resources/panereel.kdl](../../resources/panereel.kdl) at `%APPDATA%\PaneReel\config.kdl`. The [configuration search order](../QUICKSTART.md#configuration) also covers existing Drift profiles, command-line paths and environment variables. The older `resources/default_config.kdl` illustrates additional syntax for compatibility tests.
 
 ### The syntax
 
@@ -268,7 +268,7 @@ niri's `touchpad`, `trackpoint`, `trackball`, `tablet`, `xkb`, `track-layout`, `
 | `column-width N`, `column-width-mode "proportional"` or `"fixed"`, `max-visible-columns N`, `scroll-step N` | panereel's column sizing |
 | `dim-unfocused 0.92`, `strip-frame`, `snap-on-drag`, `snap-threshold-px N`, `smart-borders`, `status-bar` | |
 | `hide-method "hide"` or `"cloak"` | how the windows of other workspaces are hidden |
-| `unified-grid` / `unified-grid true` / `unified-grid false` | **panereel extension.** One horizontal camera shared by every workspace row of a monitor, so the desktop is one XY grid and vertical moves land on the column under the camera. Off by default; also accepted in a per-output `layout {}` override. See `docs/design/unified-grid.md` |
+| `unified-grid` / `unified-grid true` / `unified-grid false` | **panereel extension.** One horizontal camera shared by every workspace row of a monitor, so the desktop is one XY grid and vertical moves land on the column under the camera. Off by default; also accepted in a per-output `layout {}` override. See `docs/reference/design/unified-grid.md` |
 | `unified-grid-chord-ms N` | **panereel extension.** Integer `0..=1000`, default 150: how long two arrow presses count as one diagonal chord, measured from the input events' own timestamps. `0` disables merging |
 
 niri's `center-focused-column`, `preset-column-widths`, `default-column-width`, `tab-indicator`,
@@ -438,7 +438,7 @@ all of these in its "Mouse and touchpad" section.
 
 ### Default Key Bindings
 
-The shipped [configuration](../resources/panereel.kdl) sets `mod-key "win-alt"` and `extend-defaults false`. See the [shortcut table](../README.md#默认键位). Hold Win+Alt for about 600 ms to see the actual bindings in the running session. Ctrl+Alt+Shift+Q quits independently of Mod.
+The shipped [configuration](../../resources/panereel.kdl) sets `mod-key "win-alt"` and `extend-defaults false`. See the [shortcut table](../README.md#默认键位). Hold Win+Alt for about 600 ms to see the actual bindings in the running session. Ctrl+Alt+Shift+Q quits independently of Mod.
 
 ### Mouse Bindings
 
@@ -671,8 +671,8 @@ workspace and window with niri's fields, which window has the focus, how the con
 `window_layouts_changed`, `workspace_activated`, `workspace_active_window_changed`, `workspace_urgency_changed`,
 `workspaces_changed` and `overview_opened_or_closed` as things change.  A client that keeps a model from them
 never has to ask or to poll.  panereel's older events (`window_opened`, `window_focused`, `workspace_switched`,
-`column_focused`, ...) are still sent.  Everything is in [IPC_PROTOCOL.md](IPC_PROTOCOL.md) (§6.2) and
-[IPC_SCHEMA.json](IPC_SCHEMA.json).
+`column_focused`, ...) are still sent.  Everything is in [IPC_PROTOCOL.md](../IPC_PROTOCOL.md) (§6.2) and
+[IPC_SCHEMA.json](../IPC_SCHEMA.json).
 
 ### Using panereel-ctl
 
@@ -1441,9 +1441,9 @@ WM/panereel/
 │       ├── id.rs            # OutputId, WindowId
 │       └── rect.rs          # Point, Size, Rect
 ├── docs/
-│   ├── SPEC.md              # Full specification
-│   ├── PROGRESS.md          # Implementation progress
-│   └── DOCUMENTATION.md     # This file
+│   ├── README.md            # User guide
+│   ├── archive/             # Upstream reports
+│   └── reference/           # Technical documentation
 └── resources/               # Resources
 ```
 

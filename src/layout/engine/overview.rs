@@ -521,7 +521,7 @@ impl TilingEngine {
             for (wid, rect) in normal {
                 push(wid, rect, camera);
             }
-            // Floating windows are not part of the grid (`docs/design/unified-grid.md`):
+            // Floating windows are not part of the grid (`docs/reference/design/unified-grid.md`):
             // their rects are already screen positions in their own workspace, so the
             // shared camera never shifts them (and never shifts them with the mode off).
             for (wid, rect) in self.float_homes.iter().filter_map(|(wid, home)| {

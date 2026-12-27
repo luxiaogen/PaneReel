@@ -13,7 +13,7 @@
 
 ## Inspiration
 
-PaneReel builds on [Wiri 0.3.0](UPSTREAM.md), which brought core niri concepts to Windows. Features such as pinning and scratchpad groups follow Defi workflows.
+PaneReel builds on [Wiri 0.3.0](../archive/README.md), which brought core niri concepts to Windows. Features such as pinning and scratchpad groups follow Defi workflows.
 - Scrollable tiling (columns extend infinitely to the right)
 - Dynamic workspace management
 - Window focus management with MRU (Most Recently Used)
@@ -65,7 +65,7 @@ panereel/
 │       ├── mod.rs
 │       └── rect.rs          # Rectangle operations
 │
-├── docs/
+├── docs/reference/
 │   ├── SPEC.md              # This document
 │   └── modules/             # Detailed module specifications
 │       ├── BACKEND.md

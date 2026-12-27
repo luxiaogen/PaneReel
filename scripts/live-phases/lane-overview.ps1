@@ -2,7 +2,7 @@
 # (x = each workspace's own strip of columns, y = the workspaces stacked vertically), not a
 # "fit every column and every workspace on one screen" zoom.
 #
-# niri source pinned in docs/parity/niri-gaps-layout-behaviour.md section 9:
+# niri source pinned in docs/archive/parity/niri-gaps-layout-behaviour.md section 9:
 #  * compute_overview_zoom (src/layout/mod.rs:5034): zoom = clamp(overview{zoom}, 0.0001, 0.75),
 #    animated as 1 - progress*(1-zoom).
 #  * Monitor::workspaces_render_geo (src/layout/monitor.rs:1467): workspace size = view*zoom,

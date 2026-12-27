@@ -21,7 +21,7 @@ are meaningful at the same time, the grid can be traversed **diagonally**.
 
 The mode is **opt-in** (`layout { unified-grid }`) and **off by default**. With it off,
 every code path in this document is bypassed and behaviour is bit-identical to niri
-parity, which is what the rest of `docs/parity/` measures.
+parity, which is what the rest of `docs/archive/parity/` measures.
 
 ## Configuration
 
@@ -114,7 +114,7 @@ Nothing here changes when the mode is off.
 ## Rule 4 — diagonal actions
 
 New wiri actions (not part of niri's vocabulary; see
-`docs/parity/action-census.md`):
+`docs/archive/parity/action-census.md`):
 
 | action | meaning (unified mode on) |
 | --- | --- |

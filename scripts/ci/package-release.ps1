@@ -52,8 +52,8 @@ $files = [ordered]@{
     'README.txt' = (Join-Path $SourceRoot 'resources/PaneReel-README.txt')
     'LICENSE' = (Join-Path $SourceRoot 'LICENSE')
     'panereel.kdl' = (Join-Path $SourceRoot 'resources/panereel.kdl')
-    'night.kdl' = (Join-Path $SourceRoot 'examples/themes/night.kdl')
-    'sky.kdl' = (Join-Path $SourceRoot 'examples/themes/sky.kdl')
+    'night.kdl' = (Join-Path $SourceRoot 'resources/examples/themes/night.kdl')
+    'sky.kdl' = (Join-Path $SourceRoot 'resources/examples/themes/sky.kdl')
     'Try PaneReel.cmd' = (Join-Path $SourceRoot 'resources/Try PaneReel.cmd')
     'Exit PaneReel.cmd' = (Join-Path $SourceRoot 'resources/Exit PaneReel.cmd')
 }

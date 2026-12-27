@@ -177,13 +177,13 @@ mod tests {
     #[test]
     fn the_example_configs_ship_clean() {
         assert_ships_clean(
-            "examples/cheatsheet.kdl",
-            include_str!("../../examples/cheatsheet.kdl"),
+            "resources/examples/cheatsheet.kdl",
+            include_str!("../../resources/examples/cheatsheet.kdl"),
             true,
         );
         assert_ships_clean(
-            "examples/minimal.kdl",
-            include_str!("../../examples/minimal.kdl"),
+            "resources/examples/minimal.kdl",
+            include_str!("../../resources/examples/minimal.kdl"),
             false,
         );
     }
@@ -213,7 +213,10 @@ mod tests {
                 "default_config",
                 include_str!("../../resources/default_config.kdl"),
             ),
-            ("minimal", include_str!("../../examples/minimal.kdl")),
+            (
+                "minimal",
+                include_str!("../../resources/examples/minimal.kdl"),
+            ),
         ] {
             let cfg = parse_kdl_config(text).unwrap();
             assert!(cfg.binds.extend_defaults, "{name} must say extend-defaults");

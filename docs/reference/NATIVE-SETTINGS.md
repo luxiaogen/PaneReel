@@ -2,7 +2,7 @@
 
 Open **PaneReel Settings** from Start, run `panereel-settings.exe`, or click PaneReel's tray icon. Settings runs only while its window is open and does not start the manager automatically. Use **Start PaneReel** when ready. **Stop PaneReel** requests graceful shutdown and confirms the known process has exited.
 
-[Configuration selection](QUICKSTART.md#configuration) is shared with the manager. Existing Drift profiles remain in place. Validation and preview commands do not create configuration files.
+[Configuration selection](../QUICKSTART.md#configuration) is shared with the manager. Existing Drift profiles remain in place. Validation and preview commands do not create configuration files.
 
 The pages cover:
 

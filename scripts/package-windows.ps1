@@ -95,7 +95,7 @@ try {
     if ($fixture) {
         $defines += @('/DFixture=1', ('/DFixtureRoot=' + $FixtureRoot), ('/DFixtureId=' + $FixtureId), ('/DFixtureLegacy=' + $FixtureLegacyBin), ('/DLegacyDaemonHash=' + (Hash (Join-Path $FixtureLegacyBin 'panereel.exe'))), ('/DLegacyCtlHash=' + (Hash (Join-Path $FixtureLegacyBin 'panereel-ctl.exe'))))
     }
-    $compilerArgs = @($defines + (Join-Path $repo 'packaging\windows\panereel.iss') | ForEach-Object { '"' + $_ + '"' })
+    $compilerArgs = @($defines + (Join-Path $repo 'resources\installer\panereel.iss') | ForEach-Object { '"' + $_ + '"' })
     $stdout = Join-Path $stage 'compiler.stdout'
     $stderr = Join-Path $stage 'compiler.stderr'
     $process = Start-Process -FilePath $Compiler -ArgumentList $compilerArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr

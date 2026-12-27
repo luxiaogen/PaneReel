@@ -7,7 +7,7 @@
 //! niri:niri-ipc/src/lib.rs:194-962), runs it through the very functions the daemon uses and
 //! asserts the outcome: accepted for every action panereel has an executor for, rejected with an
 //! explicit error for the actions that are N/A on Windows.  The table is also the source of
-//! `docs/parity/action-census.md`: `cargo test --lib print_census_markdown -- --ignored
+//! `docs/archive/parity/action-census.md`: `cargo test --lib print_census_markdown -- --ignored
 //! --nocapture` prints it with the *measured* KDL / CLI / typed-IPC columns.
 //!
 //! The pipeline mirrors `IpcServer::process_message` for `RunAction` up to the effect
@@ -1104,7 +1104,7 @@ fn every_pinned_action_behaves_as_the_census_says() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
-/// Prints the markdown table of `docs/parity/action-census.md`.
+/// Prints the markdown table of `docs/archive/parity/action-census.md`.
 #[test]
 #[ignore = "prints the census table; run with --ignored --nocapture"]
 fn print_census_markdown() {

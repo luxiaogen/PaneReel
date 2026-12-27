@@ -2,13 +2,21 @@
 
 PaneReel builds on [Wiri 0.3.0](https://github.com/jolionlands/wiri/tree/f6c44cc4b39a2d1e552cc931cf0a4666c2b91084) and follows several [Defi](https://github.com/qeude/Defi) workflows. Please preserve the original [MIT notice](LICENSE). Use [PaneReel issues](https://github.com/luxiaogen/PaneReel/issues) for this fork.
 
-## Quick orientation
+## Project layout
+
+- `src/` contains the Rust manager, CLI and native settings.
+- `resources/` contains the default preset, [KDL examples and themes](resources/examples/), launchers and installer templates.
+- `scripts/` contains cross-build, packaging and Windows test helpers.
+- `docs/` separates the [user guide](docs/README.md), technical references and archived Wiri reports.
+- `.github/` contains workflows and issue templates.
+
+## Quick links
 
 - [Build and run on Windows](docs/QUICKSTART.md)
 - [Shipped shortcuts and configuration](resources/panereel.kdl)
-- [Architecture](docs/SPEC.md) and [IPC](docs/IPC_PROTOCOL.md)
+- [Architecture](docs/reference/SPEC.md) and [IPC](docs/IPC_PROTOCOL.md)
 - [CI, portable ZIP tests and draft releases](scripts/ci/README.md)
-- [Upstream history](docs/UPSTREAM.md)
+- [Upstream history](docs/archive/README.md)
 
 ## Development loop
 

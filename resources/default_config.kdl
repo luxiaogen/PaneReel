@@ -14,7 +14,7 @@
 //
 // A string that starts like a Windows path ("C:\Program Files\x") may keep its backslashes as they are.
 //
-// Reference: https://github.com/luxiaogen/PaneReel/blob/main/docs/SPEC.md
+// Reference: https://github.com/luxiaogen/PaneReel/blob/main/docs/reference/SPEC.md
 //
 
 version "1.0"

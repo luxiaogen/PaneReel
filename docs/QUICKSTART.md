@@ -1,6 +1,6 @@
 # Run PaneReel on Windows
 
-PaneReel is a Rust / Win32 window manager built on [Wiri 0.3.0](UPSTREAM.md). For the portable ZIP, see the [Chinese quick start](../README.md#第一次运行). This guide covers a source build.
+PaneReel is a Rust / Win32 window manager built on [Wiri 0.3.0](archive/README.md). For the portable ZIP, see the [Chinese quick start](README.md#第一次运行). This guide covers a source build.
 
 ## Build
 
@@ -41,4 +41,4 @@ To quit from PowerShell, use `.\target\release\panereel-ctl.exe quit`.
 
 A fresh install writes `%APPDATA%\PaneReel\config.kdl`. When that file is absent and `%APPDATA%\Drift\config.kdl` exists, PaneReel uses the existing file in place. Overrides take precedence in this order: `--config`, `PANEREEL_CONFIG`, `WIRI_CONFIG`, `NIRI_CONFIG`. A portable **Try PaneReel.cmd** launch explicitly selects `panereel.kdl` next to the executable.
 
-Use the tray menu to open [Settings](NATIVE-SETTINGS.md) or reload the configuration. See [troubleshooting](TROUBLESHOOTING.md) for logging and recovery.
+Use the tray menu to open [Settings](reference/NATIVE-SETTINGS.md) or reload the configuration. See [troubleshooting](TROUBLESHOOTING.md) for logging and recovery.

@@ -37,8 +37,8 @@ try {
         'README.txt' = 'resources/PaneReel-README.txt'
         'LICENSE' = 'LICENSE'
         'panereel.kdl' = 'resources/panereel.kdl'
-        'night.kdl' = 'examples/themes/night.kdl'
-        'sky.kdl' = 'examples/themes/sky.kdl'
+        'night.kdl' = 'resources/examples/themes/night.kdl'
+        'sky.kdl' = 'resources/examples/themes/sky.kdl'
         'Try PaneReel.cmd' = 'resources/Try PaneReel.cmd'
         'Exit PaneReel.cmd' = 'resources/Exit PaneReel.cmd'
     }

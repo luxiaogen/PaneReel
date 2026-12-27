@@ -1269,7 +1269,7 @@ mod tests {
 
     #[test]
     fn an_escaped_unc_or_device_name_is_decoded_with_kdl_escapes() {
-        // `\\.\DISPLAY1` as KDL spells it (docs/modules/CONFIG.md, the IPC JSON, niri). The
+        // `\\.\DISPLAY1` as KDL spells it (docs/reference/modules/CONFIG.md, the IPC JSON, niri). The
         // path rule used to keep all four leading backslashes, so `output "\\\\.\\DISPLAY1"`
         // named no monitor at all.
         let d = doc(r#"a "\\\\.\\DISPLAY1" "\\\\server\\share\\f" "\\\\?\\C:\\x""#);
